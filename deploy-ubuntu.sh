@@ -59,10 +59,14 @@ if [ ! -f .env ]; then
   cp .env.example .env
   GEN_SECRET=$(openssl rand -hex 32)
   sed -i "s|^SESSION_SECRET=.*|SESSION_SECRET=\"${GEN_SECRET}\"|" .env
-  if [ ! -s data/sispol_database.json ]; then
+  USER_COUNT=0
+  if [ -s data/sispol_database.json ]; then
+    USER_COUNT=$(node -e "try{const d=JSON.parse(require('fs').readFileSync('data/sispol_database.json','utf8'));console.log(Array.isArray(d.usuarios)?d.usuarios.length:0)}catch{console.log(0)}" 2>/dev/null || echo 0)
+  fi
+  if [ "$USER_COUNT" -eq 0 ]; then
     GEN_ADMIN_PASS="Sp$(openssl rand -base64 12 | tr -dc 'A-Za-z0-9' | head -c 12)9a"
     sed -i "s|^INITIAL_ADMIN_PASSWORD=.*|INITIAL_ADMIN_PASSWORD=\"${GEN_ADMIN_PASS}\"|" .env
-    echo "Credencial inicial generada de forma segura dentro de $APP_DIR/.env (no se imprime en consola)."
+    echo "Credencial inicial del Superusuario generada de forma segura dentro de $APP_DIR/.env (no se imprime en consola)."
   fi
   echo "Recuerde configurar APP_URL y GEMINI_API_KEY en $APP_DIR/.env."
 fi
