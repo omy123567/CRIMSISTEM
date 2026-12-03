@@ -3,6 +3,8 @@ export const TRUSTED_DEVICES_STORAGE_KEY = 'sispol_trusted_devices';
 
 type AuthExpiredListener = () => void;
 let authExpiredListeners: AuthExpiredListener[] = [];
+let inMemoryAuthToken: string | null = null;
+let cookieSessionActive = false;
 
 export function getTrustedDevicesMap(): Record<string, { token: string; deviceId?: string }> {
   try {
@@ -49,21 +51,40 @@ export function removeTrustedDeviceTokenForUser(userId: string): void {
 
 export function getAuthToken(): string | null {
   try {
-    return sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+    sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   } catch {
-    return null;
+    // ignore
   }
+  return inMemoryAuthToken;
 }
 
 export function setAuthToken(token: string): void {
+  inMemoryAuthToken = token || null;
+  if (token) {
+    cookieSessionActive = true;
+  }
   try {
-    sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   } catch {
-    // ignore storage quota errors
+    // ignore
   }
 }
 
+export function setCookieSessionActive(active: boolean): void {
+  cookieSessionActive = Boolean(active);
+}
+
+export function isCookieSessionActive(): boolean {
+  return cookieSessionActive;
+}
+
+export function hasActiveAuthContext(): boolean {
+  return Boolean(inMemoryAuthToken || cookieSessionActive);
+}
+
 export function clearAuthToken(): void {
+  inMemoryAuthToken = null;
+  cookieSessionActive = false;
   try {
     sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   } catch {
@@ -90,6 +111,9 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
   const headers = new Headers(init.headers || {});
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
+  }
+  if (!headers.has('X-Requested-With')) {
+    headers.set('X-Requested-With', 'SisPol-Client');
   }
 
   const response = await fetch(input, {
@@ -205,6 +229,43 @@ function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
+function constantTimeStringEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function derivePbkdf2VerifierHash(
+  username: string,
+  password: string,
+  saltHex: string,
+  iterations: number
+): Promise<string> {
+  const input = `${username.trim().toLowerCase()}:${password.trim()}`;
+  const rawKey = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(input),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const saltBytes = new TextEncoder().encode(saltHex);
+  const derived = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: saltBytes as BufferSource,
+      iterations,
+      hash: 'SHA-256',
+    },
+    rawKey,
+    256
+  );
+  return bytesToHex(new Uint8Array(derived));
+}
+
 export async function calcularSha256(texto: string): Promise<string> {
   const enc = new TextEncoder().encode(texto);
   const digest = await crypto.subtle.digest('SHA-256', enc);
@@ -212,10 +273,11 @@ export async function calcularSha256(texto: string): Promise<string> {
 }
 
 export async function crearOfflineVerifier(username: string, password: string): Promise<string> {
+  const iterations = 100000;
   const saltBytes = crypto.getRandomValues(new Uint8Array(16));
-  const salt = bytesToHex(saltBytes);
-  const hash = await calcularSha256(`${salt}:${username.trim().toLowerCase()}:${password.trim()}`);
-  return `sha256$${salt}$${hash}`;
+  const saltHex = bytesToHex(saltBytes);
+  const hash = await derivePbkdf2VerifierHash(username, password, saltHex, iterations);
+  return `pbkdf2-sha256$${iterations}$${saltHex}$${hash}`;
 }
 
 export async function verificarOfflineVerifier(
@@ -223,12 +285,24 @@ export async function verificarOfflineVerifier(
   password: string,
   verifier?: string
 ): Promise<boolean> {
-  if (!verifier || !verifier.startsWith('sha256$')) return false;
-  const parts = verifier.split('$');
-  if (parts.length !== 3) return false;
-  const [, salt, expectedHash] = parts;
-  const actualHash = await calcularSha256(`${salt}:${username.trim().toLowerCase()}:${password.trim()}`);
-  return actualHash === expectedHash;
+  if (!verifier) return false;
+  if (verifier.startsWith('pbkdf2-sha256$')) {
+    const parts = verifier.split('$');
+    if (parts.length !== 4) return false;
+    const [, iterStr, saltHex, expectedHash] = parts;
+    const iterations = Number(iterStr);
+    if (!Number.isFinite(iterations) || iterations < 10000 || iterations > 1000000) return false;
+    const actualHash = await derivePbkdf2VerifierHash(username, password, saltHex, iterations);
+    return constantTimeStringEqual(actualHash, expectedHash);
+  }
+  if (verifier.startsWith('sha256$')) {
+    const parts = verifier.split('$');
+    if (parts.length !== 3) return false;
+    const [, salt, expectedHash] = parts;
+    const actualHash = await calcularSha256(`${salt}:${username.trim().toLowerCase()}:${password.trim()}`);
+    return constantTimeStringEqual(actualHash, expectedHash);
+  }
+  return false;
 }
 
 // --- CIFRADO AES-GCM-256 DE RESPALDOS (PBKDF2-SHA256) ---

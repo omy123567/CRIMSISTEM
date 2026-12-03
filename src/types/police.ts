@@ -916,6 +916,7 @@ export interface UsuarioSistema {
   perfilFolio?: PerfilAccesoFolio;
 
   activo: boolean;
+  debeCambiarPassword?: boolean;
   dni?: string;
   nombre?: string; // Compatibilidad
   ultimoAcceso?: string;

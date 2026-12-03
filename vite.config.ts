@@ -56,6 +56,9 @@ export default defineConfig(() => {
         '@': path.resolve('.'),
       },
     },
+    build: {
+      sourcemap: false,
+    },
     server: {
       hmr: false,
       watch: process.env.DISABLE_HMR === 'true' ? null : {},

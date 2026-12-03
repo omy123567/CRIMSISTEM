@@ -20,13 +20,19 @@ APP_DIR="/var/www/sispol"
 CURRENT_DIR=$(pwd)
 
 # 2. Actualizar repositorios e instalar paquetes base
-echo "--> [1/6] Actualizando paquetes del sistema..."
+echo "--> [1/7] Actualizando paquetes del sistema..."
 apt-get update -y
-apt-get install -y curl git ufw nginx
+apt-get install -y curl git ufw nginx rsync openssl
 
-# 3. Instalar Node.js 22 LTS si no está disponible
+# 3. Crear usuario de servicio sin privilegios
+if ! id -u sispol >/dev/null 2>&1; then
+  echo "--> [2/7] Creando usuario de servicio 'sispol'..."
+  useradd --system --shell /usr/sbin/nologin --home-dir "$APP_DIR" sispol
+fi
+
+# 4. Instalar Node.js 22 LTS si no está disponible
 if ! command -v node &> /dev/null || [ "$(node -v | cut -d'.' -f1 | tr -d 'v')" -lt 20 ]; then
-  echo "--> [2/6] Instalando Node.js 22 LTS..."
+  echo "--> [3/7] Instalando Node.js 22 LTS..."
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
   apt-get install -y nodejs
 else
@@ -39,50 +45,58 @@ if ! command -v pm2 &> /dev/null; then
   npm install -g pm2
 fi
 
-# 4. Copiar o preparar directorio en /var/www/sispol
+# 5. Copiar o preparar directorio en /var/www/sispol
 if [ "$CURRENT_DIR" != "$APP_DIR" ]; then
-  echo "--> [3/6] Sincronizando archivos a $APP_DIR..."
+  echo "--> [4/7] Sincronizando archivos a $APP_DIR..."
   mkdir -p "$APP_DIR"
-  rsync -av --exclude 'node_modules' --exclude 'dist' --exclude '.git' "$CURRENT_DIR/" "$APP_DIR/"
+  rsync -av --exclude 'node_modules' --exclude 'dist' --exclude '.git' --exclude 'data' --exclude '.env' --exclude 'logs' "$CURRENT_DIR/" "$APP_DIR/"
   cd "$APP_DIR"
 fi
 
-# 5. Configurar archivo .env
+# 6. Configurar archivo .env seguro (permisos 600)
 if [ ! -f .env ]; then
-  echo "--> [4/6] Creando archivo .env desde .env.example..."
+  echo "--> [5/7] Creando archivo .env seguro desde .env.example..."
   cp .env.example .env
-  echo "Recuerde configurar su GEMINI_API_KEY en $APP_DIR/.env si usará asistencia de IA."
+  GEN_SECRET=$(openssl rand -hex 32)
+  sed -i "s|^SESSION_SECRET=.*|SESSION_SECRET=\"${GEN_SECRET}\"|" .env
+  if [ ! -s data/sispol_database.json ]; then
+    GEN_ADMIN_PASS="Sp$(openssl rand -base64 12 | tr -dc 'A-Za-z0-9' | head -c 12)9a"
+    sed -i "s|^INITIAL_ADMIN_PASSWORD=.*|INITIAL_ADMIN_PASSWORD=\"${GEN_ADMIN_PASS}\"|" .env
+    echo "Credencial inicial generada de forma segura dentro de $APP_DIR/.env (no se imprime en consola)."
+  fi
+  echo "Recuerde configurar APP_URL y GEMINI_API_KEY en $APP_DIR/.env."
 fi
+chmod 600 .env
 
-# 6. Instalar dependencias del proyecto y compilar
-echo "--> [5/6] Instalando dependencias de Node.js y compilando producción..."
-npm install
+# 7. Instalar dependencias del proyecto, compilar y proteger almacenamiento
+echo "--> [6/7] Instalando dependencias de Node.js y compilando producción..."
+npm ci || npm install
 npm run build
 
-# 7. Configurar servicio PM2
-echo "--> [6/6] Iniciando la aplicación con PM2..."
-mkdir -p logs
-pm2 start ecosystem.config.cjs || pm2 reload ecosystem.config.cjs
-pm2 save
-pm2 startup systemd -u root --hp /root || true
+mkdir -p "$APP_DIR/data" "$APP_DIR/logs"
+chmod 700 "$APP_DIR/data"
+chmod 600 "$APP_DIR/data"/* 2>/dev/null || true
+chown -R sispol:sispol "$APP_DIR"
 
-# Configurar Firewall UFW (Permitir HTTP, HTTPS y SSH)
+# 8. Configurar servicio PM2 bajo usuario sin privilegios 'sispol'
+echo "--> [7/7] Iniciando la aplicación con PM2 como usuario 'sispol'..."
+su -s /bin/bash sispol -c "cd '$APP_DIR' && (pm2 reload ecosystem.config.cjs --env production || pm2 start ecosystem.config.cjs --env production)"
+su -s /bin/bash sispol -c "pm2 save"
+pm2 startup systemd -u sispol --hp "$APP_DIR" || true
+
+# Configurar Firewall UFW (Solo SSH, HTTP y HTTPS; puerto 3000 queda cerrado al exterior)
 echo "--> Ajustando reglas de Firewall (UFW)..."
 ufw allow 22/tcp || true
 ufw allow 80/tcp || true
 ufw allow 443/tcp || true
-ufw allow 3000/tcp || true
+ufw delete allow 3000/tcp || true
 
 echo "=========================================================="
 echo "    ¡Despliegue completado con éxito!                     "
 echo "=========================================================="
-echo "La aplicación está corriendo en: http://localhost:3000"
-echo ""
-echo "Para publicar con Nginx y dominio:"
-echo "1. Copie nginx.conf.example a /etc/nginx/sites-available/sispol"
-echo "2. Ejecute: ln -s /etc/nginx/sites-available/sispol /etc/nginx/sites-enabled/"
-echo "3. Ejecute: systemctl reload nginx"
+echo "Backend escuchando exclusivamente en loopback: http://127.0.0.1:3000"
+echo "Configure Nginx con HTTPS (nginx.conf.example + certbot) para publicar el acceso."
 echo ""
 echo "Ver logs de la aplicación:"
-echo "pm2 logs sispol-server"
+echo "sudo -u sispol pm2 logs sispol-server"
 echo "=========================================================="

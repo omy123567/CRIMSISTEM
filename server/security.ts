@@ -56,9 +56,19 @@ export function getSessionSecret(): string {
 
   try {
     if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+    }
+    try {
+      fs.chmodSync(DATA_DIR, 0o700);
+    } catch {
+      // ignore
     }
     if (fs.existsSync(SECRET_FILE)) {
+      try {
+        fs.chmodSync(SECRET_FILE, 0o600);
+      } catch {
+        // ignore
+      }
       const stored = fs.readFileSync(SECRET_FILE, 'utf8').trim();
       if (stored.length >= 32) {
         cachedSecret = stored;
@@ -67,12 +77,34 @@ export function getSessionSecret(): string {
     }
     const generated = crypto.randomBytes(48).toString('hex');
     fs.writeFileSync(SECRET_FILE, generated, { encoding: 'utf8', mode: 0o600 });
+    try {
+      fs.chmodSync(SECRET_FILE, 0o600);
+    } catch {
+      // ignore
+    }
     cachedSecret = generated;
     return cachedSecret;
   } catch {
     cachedSecret = crypto.randomBytes(48).toString('hex');
     return cachedSecret;
   }
+}
+
+export function validatePasswordPolicy(password: string): { valid: boolean; error?: string } {
+  const pass = typeof password === 'string' ? password.trim() : '';
+  if (pass.length < 8) {
+    return { valid: false, error: 'La contraseña debe tener al menos 8 caracteres.' };
+  }
+  if (pass.length > 128) {
+    return { valid: false, error: 'La contraseña no puede superar los 128 caracteres.' };
+  }
+  if (!/[A-Z]/.test(pass) || !/[a-z]/.test(pass) || !/[0-9]/.test(pass)) {
+    return {
+      valid: false,
+      error: 'La contraseña debe incluir al menos una letra mayúscula, una minúscula y un número.',
+    };
+  }
+  return { valid: true };
 }
 
 /**
@@ -172,6 +204,7 @@ export function sanitizeUserForClient<T extends Record<string, any>>(user: T): T
   delete copy.totpSecret;
   delete copy.totpPendingSecret;
   delete copy.totpBackupCodesHashes;
+  delete copy.tokenVersion;
   copy.password = '';
   copy.totpEnabled = Boolean(copy.totpEnabled);
 
@@ -203,6 +236,7 @@ export interface TokenPayload {
   uid: string;
   username: string;
   rol: string;
+  tv?: number;
   purpose?: 'session' | '2fa_pending';
   iat: number;
   exp: number;
@@ -260,6 +294,7 @@ export function signSessionToken(user: any): string {
     uid: String(user.id),
     username: String(user.username),
     rol: String(user.rol || 'Operador'),
+    tv: Number(user.tokenVersion || 1),
     purpose: 'session',
     iat: now,
     exp: now + SESSION_TTL_SECONDS,
@@ -316,17 +351,10 @@ export function extractTokenFromRequest(req: Request): string | null {
 }
 
 export function getClientIp(req: Request): string {
-  const xff = req.headers['x-forwarded-for'];
-  if (typeof xff === 'string' && xff.trim().length > 0) {
-    return xff.split(',')[0].trim();
-  }
-  if (Array.isArray(xff) && xff.length > 0) {
-    return xff[0].trim();
-  }
-  return req.socket?.remoteAddress || req.ip || 'desconocida';
+  return req.ip || req.socket?.remoteAddress || 'desconocida';
 }
 
-// --- RATE LIMITING ANTI-FUERZA BRUTA ---
+// --- RATE LIMITING ANTI-FUERZA BRUTA (CON LÍMITE DE MEMORIA) ---
 interface RateRecord {
   attempts: number[];
   lockedUntil?: number;
@@ -338,6 +366,38 @@ const apiRateMap = new Map<string, number[]>();
 const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutos
 const LOGIN_MAX_FAILS = 5;
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
+const MAX_RATE_MAP_ENTRIES = 5000;
+
+function pruneRateMaps(now: number): void {
+  if (loginAttemptsMap.size > MAX_RATE_MAP_ENTRIES) {
+    for (const [k, rec] of loginAttemptsMap.entries()) {
+      const hasRecent = rec.attempts.some((ts) => now - ts < LOGIN_WINDOW_MS);
+      const locked = Boolean(rec.lockedUntil && rec.lockedUntil > now);
+      if (!hasRecent && !locked) {
+        loginAttemptsMap.delete(k);
+      }
+      if (loginAttemptsMap.size <= MAX_RATE_MAP_ENTRIES * 0.8) break;
+    }
+    if (loginAttemptsMap.size > MAX_RATE_MAP_ENTRIES) {
+      const oldestKey = loginAttemptsMap.keys().next().value;
+      if (oldestKey) loginAttemptsMap.delete(oldestKey);
+    }
+  }
+
+  if (apiRateMap.size > MAX_RATE_MAP_ENTRIES) {
+    const maxApiWindow = 60 * 60 * 1000;
+    for (const [k, list] of apiRateMap.entries()) {
+      if (!list.some((ts) => now - ts < maxApiWindow)) {
+        apiRateMap.delete(k);
+      }
+      if (apiRateMap.size <= MAX_RATE_MAP_ENTRIES * 0.8) break;
+    }
+    if (apiRateMap.size > MAX_RATE_MAP_ENTRIES) {
+      const oldestKey = apiRateMap.keys().next().value;
+      if (oldestKey) apiRateMap.delete(oldestKey);
+    }
+  }
+}
 
 export function checkLoginRateLimit(key: string): { allowed: boolean; retryAfterSeconds: number } {
   const now = Date.now();
@@ -360,6 +420,7 @@ export function checkLoginRateLimit(key: string): { allowed: boolean; retryAfter
 
 export function recordFailedLogin(key: string): { locked: boolean; remaining: number } {
   const now = Date.now();
+  pruneRateMaps(now);
   const rec = loginAttemptsMap.get(key) || { attempts: [] };
   rec.attempts = rec.attempts.filter((ts) => now - ts < LOGIN_WINDOW_MS);
   rec.attempts.push(now);
@@ -379,6 +440,7 @@ export function clearLoginFailures(key: string): void {
 
 export function checkApiRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
   const now = Date.now();
+  pruneRateMaps(now);
   const list = (apiRateMap.get(key) || []).filter((ts) => now - ts < windowMs);
   if (list.length >= maxRequests) {
     apiRateMap.set(key, list);
@@ -604,23 +666,168 @@ function isMemoHiddenForUserServer(memo: any, user: any, db?: SispolDatabase): b
   return false;
 }
 
+export const COLLECTION_REQUIRED_MODULES: Record<string, string[]> = {
+  personal: ['personal', 'guardias', 'licencias', 'grupos', 'recargos', 'charlas-prevencion', 'informes-tecnicos', 'licenciados'],
+  grupos: ['grupos', 'personal', 'guardias', 'recargos'],
+  expedientes: ['expedientes', 'informes-tecnicos', 'dashboard'],
+  casosFaltaOficio: ['falta-oficio', 'dashboard'],
+  moviles: ['moviles', 'guardias', 'dashboard'],
+  reparaciones: ['moviles', 'guardias'],
+  recargos: ['recargos', 'dashboard'],
+  partesGuardia: ['guardias', 'intervenciones', 'causas-policiales', 'personas', 'vehiculos', 'dashboard'],
+  inspeccionesOculares: ['inspecciones', 'guardias', 'informes-tecnicos', 'causas-policiales', 'dashboard'],
+  forenses: ['forense', 'guardias', 'dashboard'],
+  licenciados: ['licenciados', 'informes-tecnicos'],
+  informesTecnicos: ['informes-tecnicos', 'causas-policiales'],
+  intervenciones: ['intervenciones', 'guardias', 'causas-policiales', 'personas', 'vehiculos', 'inspecciones', 'accidentologia', 'dashboard'],
+  accidentologia: ['accidentologia', 'guardias', 'causas-policiales', 'vehiculos', 'dashboard'],
+  folios: ['numerario', 'memos-notas'],
+  seriesNumerario: ['numerario', 'memos-notas'],
+  charlasPrevencion: ['charlas-prevencion'],
+  licenciasPoliciales: ['licencias'],
+  saldosLicencias: ['licencias'],
+  memosNotas: ['memos-notas'],
+  inventarioBienes: ['inventario'],
+  actasCambioJefe: ['inventario'],
+  novedadesDelegaciones: ['novedades-delegaciones', 'guardias', 'dashboard'],
+};
+
+const COLLECTION_WRITE_MODULES: Record<string, string[]> = {
+  personal: ['personal'],
+  grupos: ['grupos', 'personal'],
+  expedientes: ['expedientes'],
+  casosFaltaOficio: ['falta-oficio'],
+  moviles: ['moviles', 'guardias'],
+  reparaciones: ['moviles', 'guardias'],
+  recargos: ['recargos'],
+  partesGuardia: ['guardias'],
+  inspeccionesOculares: ['inspecciones', 'guardias'],
+  forenses: ['forense', 'guardias'],
+  licenciados: ['licenciados'],
+  informesTecnicos: ['informes-tecnicos'],
+  intervenciones: ['intervenciones', 'guardias'],
+  accidentologia: ['accidentologia', 'guardias'],
+  folios: ['numerario', 'memos-notas'],
+  seriesNumerario: ['numerario', 'memos-notas'],
+  charlasPrevencion: ['charlas-prevencion'],
+  licenciasPoliciales: ['licencias'],
+  saldosLicencias: ['licencias'],
+  memosNotas: ['memos-notas'],
+  inventarioBienes: ['inventario'],
+  actasCambioJefe: ['inventario'],
+  feriados: ['licencias'],
+  novedadesDelegaciones: ['novedades-delegaciones', 'guardias'],
+};
+
+export const SHARED_LOOKUP_COLLECTIONS = new Set<string>([
+  'delegaciones',
+  'configuracion',
+  'feriados',
+]);
+
+export function userHasAnyModule(user: any, requiredModules: string[]): boolean {
+  if (!user) return false;
+  if (isSuperusuario(user)) return true;
+  if (!Array.isArray(user.modulosPermitidos)) {
+    return user.rol === 'Administrador';
+  }
+  return requiredModules.some((m) => user.modulosPermitidos.includes(m));
+}
+
+export function hasModuleAccessForCollection(
+  user: any,
+  collection: string,
+  mode: 'read' | 'write'
+): boolean {
+  if (!user) return false;
+  if (isSuperusuario(user)) return true;
+  if (mode === 'read' && SHARED_LOOKUP_COLLECTIONS.has(collection)) return true;
+  if (collection === 'roles') {
+    return canManageUsers(user);
+  }
+  if (collection === 'usuarios') {
+    if (mode === 'read') {
+      return canViewUsersList(user) || userHasAnyModule(user, ['memos-notas']);
+    }
+    return canManageUsers(user);
+  }
+  if (collection === 'delegaciones') {
+    return mode === 'read' ? true : userHasAnyModule(user, ['config', 'usuarios']);
+  }
+  if (collection === 'configuracion') {
+    return mode === 'read' ? true : userHasAnyModule(user, ['config', 'guardias', 'inspecciones', 'intervenciones', 'accidentologia']);
+  }
+
+  const reqMods =
+    mode === 'read'
+      ? COLLECTION_REQUIRED_MODULES[collection]
+      : COLLECTION_WRITE_MODULES[collection] || COLLECTION_REQUIRED_MODULES[collection];
+  if (!reqMods || reqMods.length === 0) return true;
+  return userHasAnyModule(user, reqMods);
+}
+
+export function isConfigOperativeCounterUpdate(existingItem: any, incomingItem: any): boolean {
+  if (!existingItem || !incomingItem || typeof existingItem !== 'object' || typeof incomingItem !== 'object') {
+    return false;
+  }
+  const counterFields = new Set([
+    'ultimoNroIntervencionCriminalistica',
+    'ultimoNroIntervencionAccidentologica',
+    'ultimoNroIO',
+    'updatedAt',
+  ]);
+  const keys = new Set([...Object.keys(existingItem), ...Object.keys(incomingItem)]);
+  for (const key of keys) {
+    if (counterFields.has(key)) continue;
+    if (JSON.stringify(existingItem[key]) !== JSON.stringify(incomingItem[key])) {
+      return false;
+    }
+  }
+  const incCrim =
+    typeof incomingItem.ultimoNroIntervencionCriminalistica === 'number' &&
+    incomingItem.ultimoNroIntervencionCriminalistica >= (existingItem.ultimoNroIntervencionCriminalistica || 0);
+  const incAcc =
+    typeof incomingItem.ultimoNroIntervencionAccidentologica === 'number' &&
+    incomingItem.ultimoNroIntervencionAccidentologica >= (existingItem.ultimoNroIntervencionAccidentologica || 0);
+  const incIO =
+    typeof incomingItem.ultimoNroIO === 'number' &&
+    incomingItem.ultimoNroIO >= (existingItem.ultimoNroIO || 0);
+  return incCrim || incAcc || incIO;
+}
+
 export function filterDatabaseForUser(db: SispolDatabase, user: any): Partial<SispolDatabase> {
   const allowed = getAllowedDelegations(user);
   const superUsr = isSuperusuario(user);
+  const canSeeFullUsers = canViewUsersList(user);
+  const canSeeMemoUsers = userHasAnyModule(user, ['memos-notas']);
 
   const sanitizedUsuarios = (db.usuarios || [])
     .filter((u: any) => {
       if (superUsr) return true;
       if (u.id === user.id) return true;
+      if (!canSeeFullUsers && !canSeeMemoUsers) return false;
       return canAccessDelegation(user, u.delegacionId);
     })
-    .map(sanitizeUserForClient);
+    .map((u: any) => {
+      if (superUsr || canSeeFullUsers || u.id === user.id) {
+        return sanitizeUserForClient(u);
+      }
+      // Proyección mínima para selectores de visibilidad en Memos y Notas
+      return {
+        id: u.id,
+        username: u.username,
+        apellidoYNombre: u.apellidoYNombre,
+        rol: u.rol,
+        delegacionId: u.delegacionId,
+        activo: Boolean(u.activo),
+      };
+    });
 
   const result: any = {
     version: db.version,
     lastUpdated: db.lastUpdated,
     delegaciones: db.delegaciones || [],
-    roles: db.roles || [],
+    roles: canManageUsers(user) ? (db.roles || []) : [],
     usuarios: sanitizedUsuarios,
     auditoria: superUsr ? (db.auditoria || []) : [],
     feriados: db.feriados || [],
@@ -633,15 +840,22 @@ export function filterDatabaseForUser(db: SispolDatabase, user: any): Partial<Si
     return allowed.includes(cfg.delegacionId);
   });
 
-  // Novedades inter-delegaciones: visibles si origen o destino pertenece al usuario o es TODAS
-  result.novedadesDelegaciones = (db.novedadesDelegaciones || []).filter((nov: any) => {
-    if (allowed === 'ALL') return true;
-    const dest = nov.destinatarioDelegacionId || nov.destinoDelegacionId;
-    if (dest === 'TODAS') return true;
-    return allowed.includes(nov.origenDelegacionId) || (dest && allowed.includes(dest));
-  });
+  // Novedades inter-delegaciones: visibles si posee módulo y participa su delegación
+  result.novedadesDelegaciones = hasModuleAccessForCollection(user, 'novedadesDelegaciones', 'read')
+    ? (db.novedadesDelegaciones || []).filter((nov: any) => {
+        if (allowed === 'ALL') return true;
+        const dest = nov.destinatarioDelegacionId || nov.destinoDelegacionId;
+        if (dest === 'TODAS') return true;
+        return allowed.includes(nov.origenDelegacionId) || (dest && allowed.includes(dest));
+      })
+    : [];
 
   for (const col of DELEGATION_SCOPED_COLLECTIONS) {
+    if (!hasModuleAccessForCollection(user, col, 'read')) {
+      result[col] = [];
+      continue;
+    }
+
     const items = (db as any)[col] || [];
     if (allowed === 'ALL') {
       result[col] = items;
@@ -714,11 +928,25 @@ export function filterDatabaseForUser(db: SispolDatabase, user: any): Partial<Si
 }
 
 export function canManageUsers(user: any): boolean {
-  if (!user) return false;
+  if (!user || !user.activo) return false;
+  if (user.esSoloLectura) return false;
   if (isSuperusuario(user)) return true;
-  if (user.rol === 'Administrador') return true;
+  if (user.rol === 'Administrador' && (!Array.isArray(user.modulosPermitidos) || user.modulosPermitidos.includes('usuarios'))) {
+    return true;
+  }
   if (user.accionesPersonalizadas?.puedeGestionarUsuarios) return true;
-  return Array.isArray(user.modulosPermitidos) && user.modulosPermitidos.includes('usuarios') && !user.esSoloLectura;
+  return Array.isArray(user.modulosPermitidos) && user.modulosPermitidos.includes('usuarios');
+}
+
+export function canViewUsersList(user: any): boolean {
+  if (!user || !user.activo) return false;
+  if (canManageUsers(user)) return true;
+  return Boolean(
+    user.puedeCambiarPasswordOtros ||
+      user.puedeGestionar2faOtros ||
+      user.accionesPersonalizadas?.puedeCambiarPasswordOtros ||
+      user.accionesPersonalizadas?.puedeGestionar2faOtros
+  );
 }
 
 export function canChangeOtherUsersPassword(
@@ -787,6 +1015,34 @@ export function canManageOtherUsers2fa(
   return { allowed: true };
 }
 
+function userHoldsFlag(user: any, flag: string): boolean {
+  if (!user) return false;
+  if (isSuperusuario(user)) return true;
+  if (user[flag] === true) return true;
+  if (user.accionesPersonalizadas && user.accionesPersonalizadas[flag] === true) return true;
+  return false;
+}
+
+const PRIVILEGED_USER_FLAGS = [
+  'puedeEliminar',
+  'puedeVerOtrasDelegaciones',
+  'puedeModificarActuacionesCargadas',
+  'puedeAdministrarModulos',
+  'puedeResetearContadores',
+  'puedeRecargarOtrasDelegaciones',
+  'puedeGestionarUsuarios',
+  'puedeConfirmarFotografias',
+  'puedeCambiarPasswordOtros',
+  'puedeGestionar2faOtros',
+] as const;
+
+function countActiveSuperusuarios(db?: SispolDatabase, excludeId?: string): number {
+  if (!db || !Array.isArray(db.usuarios)) return 0;
+  return db.usuarios.filter(
+    (u: any) => u && u.id !== excludeId && u.activo && isSuperusuario(u)
+  ).length;
+}
+
 export function canWriteCollection(
   user: any,
   collection: string,
@@ -802,14 +1058,29 @@ export function canWriteCollection(
     return { allowed: false, reason: 'El registro de auditoría es de solo inserción mediante /api/audit.' };
   }
 
+  // Protección del último Superusuario activo (incluso para Superusuario)
+  if (collection === 'usuarios' && existingItem && isSuperusuario(existingItem)) {
+    const remainsSuper =
+      String(incomingItem.rol || existingItem.rol).toLowerCase() === 'superusuario' &&
+      incomingItem.activo !== false;
+    if (!remainsSuper && countActiveSuperusuarios(db, existingItem.id) === 0) {
+      return {
+        allowed: false,
+        reason: 'No puede desactivar o degradar al último Superusuario activo del sistema.',
+      };
+    }
+  }
+
   if (isSuperusuario(user)) {
     return { allowed: true };
   }
 
   // Permitir marcar leído en novedades o actualizar avisos si participa su delegación
   if (collection === 'novedadesDelegaciones') {
+    if (!hasModuleAccessForCollection(user, 'novedadesDelegaciones', 'write')) {
+      return { allowed: false, reason: 'No posee acceso al módulo Novedades y Avisos.' };
+    }
     if (user.esSoloLectura && existingItem) {
-      // Un usuario solo lectura puede marcar como leído un aviso, pero no alterar el mensaje
       if (existingItem.mensaje === incomingItem.mensaje) {
         return { allowed: true };
       }
@@ -829,11 +1100,23 @@ export function canWriteCollection(
   }
 
   const isUpdate = Boolean(existingItem);
-  if (!isUpdate && user.puedeCrear === false) {
-    return { allowed: false, reason: 'No posee permiso para crear nuevos registros (puedeCrear = false).' };
+  const canCreateFlag =
+    user.puedeCrear !== false && user.accionesPersonalizadas?.puedeCrear !== false;
+  const canEditFlag =
+    user.puedeModificar !== false && user.accionesPersonalizadas?.puedeModificar !== false;
+
+  if (!isUpdate && !canCreateFlag) {
+    return { allowed: false, reason: 'No posee permiso para crear nuevos registros.' };
   }
-  if (isUpdate && user.puedeModificar === false) {
+  if (isUpdate && !canEditFlag) {
     return { allowed: false, reason: 'No posee permiso para modificar registros existentes.' };
+  }
+
+  if (!hasModuleAccessForCollection(user, collection, 'write')) {
+    return {
+      allowed: false,
+      reason: `No posee acceso al módulo requerido para modificar la colección "${collection}".`,
+    };
   }
 
   // Validar permisos sobre Usuarios y Roles (anti-escalada de privilegios)
@@ -841,15 +1124,91 @@ export function canWriteCollection(
     if (!canManageUsers(user)) {
       return { allowed: false, reason: 'No tiene autorización para gestionar usuarios.' };
     }
-    if (String(incomingItem.rol).toLowerCase() === 'superusuario') {
-      return { allowed: false, reason: 'Solo un Superusuario puede crear o asignar el rol Superusuario.' };
+    if (existingItem && existingItem.id === user.id) {
+      const protectedSelfFields = [
+        'rol',
+        'rolId',
+        'delegacionId',
+        'delegacionesPermitidas',
+        'modulosPermitidos',
+        'puedeCrear',
+        'puedeModificar',
+        'puedeEliminar',
+        'esSoloLectura',
+        'puedeVerOtrasDelegaciones',
+        'puedeModificarActuacionesCargadas',
+        'puedeAdministrarModulos',
+        'puedeResetearContadores',
+        'puedeRecargarOtrasDelegaciones',
+        'puedeGestionarUsuarios',
+        'puedeConfirmarFotografias',
+        'puedeEmitirNovedades',
+        'puedeCambiarPasswordOtros',
+        'puedeGestionar2faOtros',
+        'accionesPersonalizadas',
+        'tiposMemosOcultos',
+        'perfilFolio',
+        'activo',
+      ];
+      for (const f of protectedSelfFields) {
+        if (
+          incomingItem[f] !== undefined &&
+          JSON.stringify(incomingItem[f]) !== JSON.stringify(existingItem[f])
+        ) {
+          return {
+            allowed: false,
+            reason: 'No puede escalar ni modificar sus propios roles, delegaciones o permisos.',
+          };
+        }
+      }
     }
-    if (existingItem && String(existingItem.rol).toLowerCase() === 'superusuario') {
+    const targetRolLower = String(incomingItem.rol || '').trim().toLowerCase();
+    const isSelfSameAdminRole = Boolean(
+      existingItem &&
+        existingItem.id === user.id &&
+        String(existingItem.rol || '').trim().toLowerCase() === targetRolLower
+    );
+    if (
+      targetRolLower === 'superusuario' ||
+      ((targetRolLower === 'administrador' || targetRolLower === 'admin') && !isSelfSameAdminRole)
+    ) {
+      return {
+        allowed: false,
+        reason: 'Solo un Superusuario puede crear o asignar roles de Superusuario o Administrador.',
+      };
+    }
+    if (existingItem && String(existingItem.rol || '').toLowerCase() === 'superusuario') {
       return { allowed: false, reason: 'Solo un Superusuario puede modificar cuentas de Superusuario.' };
     }
+    if (existingItem && String(existingItem.rol || '').toLowerCase() === 'administrador' && existingItem.id !== user.id) {
+      return { allowed: false, reason: 'Solo un Superusuario puede modificar cuentas de Administrador.' };
+    }
+
     const targetDel = incomingItem.delegacionId || existingItem?.delegacionId;
     if (!canAccessDelegation(user, targetDel)) {
       return { allowed: false, reason: 'No puede administrar usuarios fuera de su delegación autorizada.' };
+    }
+    if (Array.isArray(incomingItem.delegacionesPermitidas)) {
+      for (const d of incomingItem.delegacionesPermitidas) {
+        if (!canAccessDelegation(user, d)) {
+          return { allowed: false, reason: 'No puede asignar acceso a delegaciones que usted no posee.' };
+        }
+      }
+    }
+    if (Array.isArray(incomingItem.modulosPermitidos) && Array.isArray(user.modulosPermitidos)) {
+      const actorMods = new Set(user.modulosPermitidos);
+      for (const m of incomingItem.modulosPermitidos) {
+        if (m === 'auditoria' || !actorMods.has(m)) {
+          return { allowed: false, reason: `No puede delegar acceso al módulo "${m}" que no posee.` };
+        }
+      }
+    }
+    for (const flag of PRIVILEGED_USER_FLAGS) {
+      const wantsFlag =
+        incomingItem[flag] === true || incomingItem.accionesPersonalizadas?.[flag] === true;
+      if (wantsFlag && !userHoldsFlag(user, flag)) {
+        return { allowed: false, reason: `No puede otorgar el privilegio "${flag}" sin poseerlo.` };
+      }
     }
     return { allowed: true };
   }
@@ -858,8 +1217,30 @@ export function canWriteCollection(
     if (!canManageUsers(user)) {
       return { allowed: false, reason: 'No tiene autorización para administrar roles.' };
     }
-    if (existingItem?.esSistema || String(incomingItem.id) === 'rol-superusuario') {
-      return { allowed: false, reason: 'Los roles de sistema protegidos solo pueden modificarse por Superusuario.' };
+    const rolNameLower = String(incomingItem.nombre || '').trim().toLowerCase();
+    if (
+      existingItem?.esSistema ||
+      incomingItem.esSistema ||
+      String(incomingItem.id) === 'rol-superusuario' ||
+      rolNameLower === 'superusuario' ||
+      rolNameLower === 'administrador'
+    ) {
+      return { allowed: false, reason: 'Los roles protegidos del sistema solo pueden gestionarse por Superusuario.' };
+    }
+    if (Array.isArray(incomingItem.modulosPermitidos) && Array.isArray(user.modulosPermitidos)) {
+      const actorMods = new Set(user.modulosPermitidos);
+      for (const m of incomingItem.modulosPermitidos) {
+        if (m === 'auditoria' || !actorMods.has(m)) {
+          return { allowed: false, reason: `No puede incluir el módulo "${m}" en un rol sin poseerlo.` };
+        }
+      }
+    }
+    if (incomingItem.acciones && typeof incomingItem.acciones === 'object') {
+      for (const flag of PRIVILEGED_USER_FLAGS) {
+        if (incomingItem.acciones[flag] === true && !userHoldsFlag(user, flag)) {
+          return { allowed: false, reason: `No puede delegar "${flag}" en un rol sin poseer dicho privilegio.` };
+        }
+      }
     }
     return { allowed: true };
   }
@@ -879,8 +1260,12 @@ export function canWriteCollection(
     if (!canAccessDelegation(user, targetDel)) {
       return { allowed: false, reason: 'No puede modificar la configuración de otra delegación.' };
     }
+    const isOperativeCounterOnly = existingItem ? isConfigOperativeCounterUpdate(existingItem, incomingItem) : false;
+    if (!userHoldsFlag(user, 'puedeAdministrarModulos') && !userHasAnyModule(user, ['config']) && !isOperativeCounterOnly) {
+      return { allowed: false, reason: 'No posee autorización para modificar la configuración institucional.' };
+    }
     // Verificar si intentó resetear contadores sin permiso
-    if (existingItem && !user.puedeResetearContadores) {
+    if (existingItem && !userHoldsFlag(user, 'puedeResetearContadores')) {
       const decCrim =
         typeof incomingItem.ultimoNroIntervencionCriminalistica === 'number' &&
         incomingItem.ultimoNroIntervencionCriminalistica < (existingItem.ultimoNroIntervencionCriminalistica || 0);
@@ -898,7 +1283,7 @@ export function canWriteCollection(
     if (
       existingItem &&
       user.rol !== 'Administrador' &&
-      !user.puedeAdministrarModulos &&
+      !userHoldsFlag(user, 'puedeAdministrarModulos') &&
       JSON.stringify(existingItem.estructuraModulos || []) !== JSON.stringify(incomingItem.estructuraModulos || [])
     ) {
       return { allowed: false, reason: 'No posee autorización para alterar la estructura de módulos.' };
@@ -909,7 +1294,7 @@ export function canWriteCollection(
   // Actuaciones cerradas / cargadas
   if (
     isUpdate &&
-    !user.puedeModificarActuacionesCargadas &&
+    !userHoldsFlag(user, 'puedeModificarActuacionesCargadas') &&
     user.rol !== 'Administrador'
   ) {
     if (collection === 'partesGuardia' && existingItem.cerrado) {
@@ -922,11 +1307,9 @@ export function canWriteCollection(
 
   // Aislamiento por delegación en tablas operativas
   if (DELEGATION_SCOPED_COLLECTIONS.has(collection)) {
-    // Excepción controlada: recargo a otra delegación si tiene puedeRecargarOtrasDelegaciones
-    if (collection === 'recargos' && user.puedeRecargarOtrasDelegaciones) {
+    if (collection === 'recargos' && userHoldsFlag(user, 'puedeRecargarOtrasDelegaciones')) {
       return { allowed: true };
     }
-    // Excepción controlada: traslado de personal si el registro existía en su delegación autorizada
     if (collection === 'personal' && existingItem && canAccessDelegation(user, existingItem.delegacionId)) {
       return { allowed: true };
     }
@@ -949,7 +1332,7 @@ export function canWriteCollection(
       prevPerfiles !== nextPerfiles &&
       user.rol !== 'Administrador' &&
       !canManageUsers(user) &&
-      !user.puedeAdministrarModulos
+      !userHoldsFlag(user, 'puedeAdministrarModulos')
     ) {
       return {
         allowed: false,
@@ -1016,12 +1399,25 @@ export function canDeleteCollection(
     return { allowed: false, reason: 'Los registros de auditoría son inmutables y no pueden eliminarse individualmente.' };
   }
 
+  if (collection === 'usuarios' && existingItem && isSuperusuario(existingItem)) {
+    if (countActiveSuperusuarios(db, existingItem.id) === 0) {
+      return { allowed: false, reason: 'No puede eliminar al último Superusuario activo del sistema.' };
+    }
+  }
+
   if (isSuperusuario(user)) {
     return { allowed: true };
   }
 
-  if (user.esSoloLectura || user.puedeEliminar === false) {
-    return { allowed: false, reason: 'Su cuenta no cuenta con permisos para eliminar registros.' };
+  const canDeleteFlag =
+    !user.esSoloLectura &&
+    (user.puedeEliminar === true || user.accionesPersonalizadas?.puedeEliminar === true);
+  if (!canDeleteFlag) {
+    return { allowed: false, reason: 'Su cuenta no cuenta con permisos explícitos para eliminar registros.' };
+  }
+
+  if (!hasModuleAccessForCollection(user, collection, 'write')) {
+    return { allowed: false, reason: `No posee acceso habilitado al módulo requerido para eliminar en "${collection}".` };
   }
 
   if (collection === 'usuarios') {
@@ -1030,6 +1426,9 @@ export function canDeleteCollection(
     }
     if (existingItem && String(existingItem.rol).toLowerCase() === 'superusuario') {
       return { allowed: false, reason: 'Solo un Superusuario puede eliminar cuentas de Superusuario.' };
+    }
+    if (existingItem && String(existingItem.rol).toLowerCase() === 'administrador') {
+      return { allowed: false, reason: 'Solo un Superusuario puede eliminar cuentas de Administrador.' };
     }
     if (existingItem && existingItem.id === user.id) {
       return { allowed: false, reason: 'No puede eliminar su propio usuario en sesión.' };

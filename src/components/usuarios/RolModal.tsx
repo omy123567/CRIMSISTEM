@@ -79,6 +79,7 @@ export const RolModal: React.FC<RolModalProps> = ({
   const [descripcion, setDescripcion] = useState('');
   const [color, setColor] = useState<ColorRol>('blue');
   const [activo, setActivo] = useState(true);
+  const [formError, setFormError] = useState<string | null>(null);
   const [acciones, setAcciones] = useState<AccionesRol>(DEFAULT_ACCIONES);
   const [modulosPermitidos, setModulosPermitidos] = useState<string[]>([
     'dashboard',
@@ -119,6 +120,7 @@ export const RolModal: React.FC<RolModalProps> = ({
         'accidentologia',
       ]);
     }
+    setFormError(null);
   }, [rolToEdit, isOpen]);
 
   if (!isOpen) return null;
@@ -262,9 +264,10 @@ export const RolModal: React.FC<RolModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombre.trim()) {
-      alert('Debe especificar un nombre para el rol.');
+      setFormError('Debe especificar un nombre para el rol.');
       return;
     }
+    setFormError(null);
 
     const rolData: RolSistema = {
       id: rolToEdit?.id || 'rol-' + Date.now(),
@@ -316,6 +319,11 @@ export const RolModal: React.FC<RolModalProps> = ({
 
         {/* Content */}
         <form onSubmit={handleSubmit} className="p-5 sm:p-6 overflow-y-auto space-y-5 text-xs">
+          {formError && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-semibold">
+              {formError}
+            </div>
+          )}
           {/* Identificación del Rol */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
@@ -326,7 +334,10 @@ export const RolModal: React.FC<RolModalProps> = ({
                 type="text"
                 required
                 value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
+                onChange={(e) => {
+                  setNombre(e.target.value);
+                  if (formError) setFormError(null);
+                }}
                 placeholder="Ej. Perito en Balística, Jefe de Guardia, Auditor"
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 text-xs font-semibold focus:ring-2 focus:ring-blue-600 focus:bg-white"
               />

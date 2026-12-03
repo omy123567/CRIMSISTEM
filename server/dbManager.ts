@@ -1,8 +1,8 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
-  DEFAULT_USUARIOS,
   DEFAULT_DELEGACIONES,
   DEFAULT_ROLES,
   DEFAULT_SERIES_NUMERARIO,
@@ -13,6 +13,7 @@ import {
 import { DEFAULT_FERIADOS_ARGENTINA, DEFAULT_TIPOS_LICENCIA } from '../src/services/licenciaService';
 import { DEFAULT_TIPOS_MEMO } from '../src/utils/memosCatalogUtils';
 import { standardizeModulosFolders } from '../src/utils/modulosCatalogo';
+import { getSessionSecret } from './security';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -51,6 +52,44 @@ export interface SispolDatabase {
   memosNotas: any[];
   inventarioBienes: any[];
   actasCambioJefe: any[];
+  _dbHmac?: string;
+}
+
+let cachedDb: SispolDatabase | null = null;
+let writeQueue: Promise<void> = Promise.resolve();
+
+export function resetDbCacheForTests(): void {
+  cachedDb = null;
+}
+
+export function withDbWriteLock<T>(fn: () => Promise<T> | T): Promise<T> {
+  const run = writeQueue.then(() => fn());
+  writeQueue = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
+function ensureSecureDataDir(): void {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+  }
+  try {
+    fs.chmodSync(DATA_DIR, 0o700);
+  } catch {
+    // ignore on filesystems that disallow chmod
+  }
+}
+
+function computeDbHmac(data: SispolDatabase): string {
+  const payload = { ...data };
+  delete payload._dbHmac;
+  const serialized = JSON.stringify(payload);
+  return crypto
+    .createHmac('sha256', `sispol-db-v1:${getSessionSecret()}`)
+    .update(serialized, 'utf8')
+    .digest('hex');
 }
 
 function getInitialDatabase(): SispolDatabase {
@@ -58,7 +97,7 @@ function getInitialDatabase(): SispolDatabase {
     version: 1,
     lastUpdated: new Date().toISOString(),
     configuracion: [{ ...DEFAULT_CONFIG }],
-    usuarios: DEFAULT_USUARIOS.map((u) => ({ ...u })),
+    usuarios: [],
     delegaciones: DEFAULT_DELEGACIONES.map((d) => ({ ...d })),
     roles: DEFAULT_ROLES.map((r) => ({ ...r })),
     seriesNumerario: DEFAULT_SERIES_NUMERARIO.map((s) => ({ ...s })),
@@ -90,38 +129,59 @@ function getInitialDatabase(): SispolDatabase {
 }
 
 export function initDatabase(): SispolDatabase {
+  if (cachedDb) {
+    return cachedDb;
+  }
+
+  ensureSecureDataDir();
+
+  if (!fs.existsSync(DB_FILE)) {
+    const initial = getInitialDatabase();
+    saveDatabase(initial);
+    console.log('[Sis.Pol. DB] Base de datos central creada en:', DB_FILE);
+    cachedDb = initial;
+    return initial;
+  }
+
+  let parsed: any;
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-
-    if (!fs.existsSync(DB_FILE)) {
-      const initial = getInitialDatabase();
-      saveDatabase(initial);
-      console.log('[Sis.Pol. DB] Base de datos central creada en:', DB_FILE);
-      return initial;
-    }
-
     const raw = fs.readFileSync(DB_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    console.error('[Sis.Pol. DB] Error leyendo o parseando la base de datos:', err);
+    throw new Error('No se pudo leer la base de datos central (archivo dañado o inaccesible). Se aborta para evitar pérdida de datos.');
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Estructura de base de datos inválida.');
+  }
+
+  // Verificar firma HMAC-SHA256 si ya fue sellada previamente; si falta (migración inicial), se sella al guardar
+  let modified = false;
+  if (typeof parsed._dbHmac === 'string' && parsed._dbHmac.length > 0) {
+    const expectedHmac = computeDbHmac(parsed as SispolDatabase);
+    const actualBuf = Buffer.from(parsed._dbHmac, 'utf8');
+    const expectedBuf = Buffer.from(expectedHmac, 'utf8');
+    if (actualBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(actualBuf, expectedBuf)) {
+      throw new Error('Fallo de integridad HMAC-SHA256 en la base de datos central. Posible alteración externa.');
+    }
+  } else {
+    modified = true;
+  }
+
+  try {
+    try {
+      fs.chmodSync(DB_FILE, 0o600);
+    } catch {
+      // ignore
+    }
 
     // Asegurar que existan todos los arrays requeridos
-    let modified = false;
     const initial = getInitialDatabase();
     for (const key of Object.keys(initial) as (keyof SispolDatabase)[]) {
       if (Array.isArray(initial[key]) && !Array.isArray(parsed[key])) {
         parsed[key] = initial[key];
         modified = true;
-      }
-    }
-
-    // Asegurar existencia de usuarios obligatorios
-    if (parsed.usuarios && Array.isArray(parsed.usuarios)) {
-      for (const defUsr of DEFAULT_USUARIOS) {
-        if (!parsed.usuarios.some((u: any) => u.id === defUsr.id || u.username === defUsr.username)) {
-          parsed.usuarios.push({ ...defUsr });
-          modified = true;
-        }
       }
     }
 
@@ -299,24 +359,28 @@ export function initDatabase(): SispolDatabase {
       saveDatabase(parsed);
     }
 
+    cachedDb = parsed;
     return parsed;
   } catch (err) {
-    console.error('[Sis.Pol. DB] Error leyendo base de datos, reinicializando:', err);
-    const initial = getInitialDatabase();
-    saveDatabase(initial);
-    return initial;
+    console.error('[Sis.Pol. DB] Error inicializando migraciones de base de datos:', err);
+    throw err;
   }
 }
 
 export function saveDatabase(data: SispolDatabase): void {
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
+    ensureSecureDataDir();
     data.lastUpdated = new Date().toISOString();
-    const tmpFile = `${DB_FILE}.tmp.${Date.now()}`;
-    fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), 'utf8');
+    data._dbHmac = computeDbHmac(data);
+    const tmpFile = `${DB_FILE}.tmp.${Date.now()}.${crypto.randomBytes(3).toString('hex')}`;
+    fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
     fs.renameSync(tmpFile, DB_FILE);
+    try {
+      fs.chmodSync(DB_FILE, 0o600);
+    } catch {
+      // ignore
+    }
+    cachedDb = data;
   } catch (err) {
     console.error('[Sis.Pol. DB] Error guardando base de datos:', err);
     throw err;

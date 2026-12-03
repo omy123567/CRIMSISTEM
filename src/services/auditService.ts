@@ -1,6 +1,6 @@
 import { db } from '../db/database';
 import { UsuarioSistema, RegistroAuditoria } from '../types/police';
-import { authFetch, getAuthToken } from './securityClient';
+import { authFetch, hasActiveAuthContext } from './securityClient';
 
 export async function registrarAuditoria(params: {
   currentUser?: UsuarioSistema | null;
@@ -30,7 +30,7 @@ export async function registrarAuditoria(params: {
 
     await db.auditoria.put(registro);
 
-    if (navigator.onLine && getAuthToken()) {
+    if (navigator.onLine && hasActiveAuthContext()) {
       try {
         const res = await authFetch('/api/audit', {
           method: 'POST',

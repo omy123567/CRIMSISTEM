@@ -85,6 +85,7 @@ export const PdfPreviewModal: React.FC = () => {
       const pageHeight = orientation === 'landscape' ? paper.widthMm : paper.heightMm;
 
       const iframe = document.createElement('iframe');
+      iframe.setAttribute('sandbox', 'allow-same-origin allow-modals');
       iframe.style.position = 'fixed';
       iframe.style.right = '0';
       iframe.style.bottom = '0';
@@ -100,11 +101,18 @@ export const PdfPreviewModal: React.FC = () => {
         )
         .join('');
 
+      const safeTitle = request.title
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
       iframe.srcdoc = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>${request.title.replace(/</g, '&lt;')}</title>
+  <title>${safeTitle}</title>
   <style>
     @page { size: ${pageWidth}mm ${pageHeight}mm; margin: 0; }
     * { box-sizing: border-box; margin: 0; padding: 0; }

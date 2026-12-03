@@ -1,8 +1,9 @@
 import { db, wipeAllOperationalData } from '../db/database';
 import {
   authFetch,
-  getAuthToken,
   setAuthToken,
+  setCookieSessionActive,
+  hasActiveAuthContext,
   clearAuthToken,
   crearOfflineVerifier,
   getAllTrustedDeviceTokens,
@@ -122,7 +123,10 @@ export async function loginOnServer(
     const trustedDeviceTokens = getAllTrustedDeviceTokens();
     const res = await fetch('/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'SisPol-Client',
+      },
       credentials: 'same-origin',
       body: JSON.stringify({ usernameOrEmail, password, trustedDeviceTokens }),
     });
@@ -187,7 +191,10 @@ export async function verify2faLoginOnServer(params: {
   try {
     const res = await fetch('/api/auth/2fa/verify-login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'SisPol-Client',
+      },
       credentials: 'same-origin',
       body: JSON.stringify({
         pendingToken: params.pendingToken,
@@ -289,6 +296,9 @@ export async function disable2faOnServer(
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { success: false, error: data.error || `Error HTTP ${res.status}` };
 
+    if (data.token) {
+      setAuthToken(data.token);
+    }
     if (data.user?.id) {
       removeTrustedDeviceTokenForUser(data.user.id);
       await cacheAuthenticatedUserLocally(data.user);
@@ -436,9 +446,45 @@ export async function adminEnableUser2faOnServer(
   }
 }
 
+export async function verifySessionOnServer(): Promise<{
+  valid: boolean;
+  offline?: boolean;
+  user?: UsuarioSistema;
+}> {
+  if (!navigator.onLine) {
+    return { valid: false, offline: true };
+  }
+
+  try {
+    const res = await authFetch('/api/auth/me', {
+      headers: { 'Cache-Control': 'no-cache' },
+    });
+    if (res.status === 401) {
+      clearAuthToken();
+      return { valid: false, offline: false };
+    }
+    if (!res.ok) {
+      return { valid: false, offline: true };
+    }
+    const data = await res.json().catch(() => ({}));
+    if (data?.user?.id) {
+      setCookieSessionActive(true);
+      await cacheAuthenticatedUserLocally(data.user);
+      currentStatus.isOnline = true;
+      currentStatus.serverError = null;
+      notifyStatus();
+      return { valid: true, user: { ...data.user, password: '' } };
+    }
+    clearAuthToken();
+    return { valid: false, offline: false };
+  } catch {
+    return { valid: false, offline: true };
+  }
+}
+
 export async function logoutOnServer(): Promise<void> {
   try {
-    if (navigator.onLine && getAuthToken()) {
+    if (navigator.onLine && hasActiveAuthContext()) {
       await authFetch('/api/auth/logout', { method: 'POST' });
     }
   } catch {
@@ -463,6 +509,9 @@ export async function changePasswordOnServer(
       return { success: false, error: data.error || `Error HTTP ${res.status}` };
     }
 
+    if (data.token) {
+      setAuthToken(data.token);
+    }
     if (data.user) {
       await cacheAuthenticatedUserLocally(data.user, newPassword);
     }
@@ -485,7 +534,7 @@ export async function syncWithServer(): Promise<boolean> {
     return false;
   }
 
-  if (!getAuthToken()) {
+  if (!hasActiveAuthContext()) {
     return false;
   }
 
@@ -715,7 +764,7 @@ export async function restoreDatabaseOnServer(data: any): Promise<boolean> {
 
 export async function fetchAuditFromServer(): Promise<RegistroAuditoria[] | null> {
   try {
-    if (!navigator.onLine || !getAuthToken()) return null;
+    if (!navigator.onLine || !hasActiveAuthContext()) return null;
     const res = await authFetch('/api/audit');
     if (!res.ok) return null;
     const data = await res.json();

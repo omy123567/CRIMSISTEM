@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { UsuarioSistema, DelegacionPolicial } from '../../types/police';
-import { DEFAULT_USUARIOS } from '../../db/database';
 import { loginOnServer, verify2faLoginOnServer } from '../../services/apiService';
 import { verificarOfflineVerifier } from '../../services/securityClient';
 import {
@@ -49,8 +48,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const shieldImg =
     '/assets/aistudio/ChatGPT_Image_25_mar_2026__11_53_05_a.m.-removebg-preview_0693dcbf.png';
 
-  const effectiveUsersList =
-    usuariosList && usuariosList.length > 0 ? usuariosList : DEFAULT_USUARIOS;
+  const effectiveUsersList = usuariosList || [];
 
   const handleLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -123,28 +121,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
         const matchVerifier = candidate.offlineVerifier
           ? await verificarOfflineVerifier(candidate.username, pass, candidate.offlineVerifier)
           : false;
-        const matchLegacy = !candidate.offlineVerifier && candidate.password === pass;
 
-        if (matchVerifier || matchLegacy) {
+        if (matchVerifier) {
           setIsLoading(false);
           onLoginSuccess({ ...candidate, password: '' });
           return;
         }
-      }
-
-      // Fallback de emergencia solo offline sobre cuentas iniciales si no existe aún en IndexedDB
-      const defCandidate = DEFAULT_USUARIOS.find(
-        (u) =>
-          u &&
-          ((u.username && u.username.toLowerCase() === term) ||
-            (u.email && u.email.toLowerCase() === term)) &&
-          u.password === pass
-      );
-
-      if (defCandidate && !candidate) {
-        setIsLoading(false);
-        onLoginSuccess({ ...defCandidate, password: '' });
-        return;
       }
 
       setIsLoading(false);

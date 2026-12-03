@@ -23,13 +23,23 @@ export function getCrudPermissions(currentUser?: UsuarioSistema | null): CrudPer
   const isSoloLectura = Boolean(
     currentUser.esSoloLectura || currentUser.rol === 'Solo Lectura (Auditor / Consulta)'
   );
-  const canCreate = !isSoloLectura && (isSuperUser || currentUser.puedeCrear !== false);
-  const canEdit = !isSoloLectura && (isSuperUser || currentUser.puedeModificar !== false);
+  const canCreate =
+    !isSoloLectura &&
+    (isSuperUser ||
+      (currentUser.puedeCrear !== false &&
+        currentUser.accionesPersonalizadas?.puedeCrear !== false));
+  const canEdit =
+    !isSoloLectura &&
+    (isSuperUser ||
+      (currentUser.puedeModificar !== false &&
+        currentUser.accionesPersonalizadas?.puedeModificar !== false));
   const canDelete =
     !isSoloLectura &&
     (isSuperUser ||
-      (currentUser.puedeEliminar !== false &&
-        (currentUser.puedeEliminar === true || currentUser.rol === 'Administrador')));
+      Boolean(
+        currentUser.puedeEliminar === true ||
+          currentUser.accionesPersonalizadas?.puedeEliminar === true
+      ));
 
   return {
     isSuperUser,

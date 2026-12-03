@@ -87,8 +87,9 @@ import {
   deleteItemFromServer,
   logoutOnServer,
   adminResetUser2faOnServer,
+  verifySessionOnServer,
 } from './services/apiService';
-import { getAuthToken, subscribeAuthExpired } from './services/securityClient';
+import { subscribeAuthExpired } from './services/securityClient';
 import {
   extractIoNumber,
   extractIoYear,
@@ -161,10 +162,6 @@ export default function App() {
     try {
       const stored = sessionStorage.getItem('sispol_current_user');
       if (stored) {
-        if (navigator.onLine && !getAuthToken()) {
-          sessionStorage.removeItem('sispol_current_user');
-          return null;
-        }
         const parsed = JSON.parse(stored);
         if (parsed && (parsed.username || parsed.email)) {
           return { ...parsed, password: '' };
@@ -365,7 +362,27 @@ export default function App() {
   }, [currentUser?.id, activeDelegacionId]);
 
   useEffect(() => {
-    reloadAllData();
+    let active = true;
+    const bootstrapSessionAndSync = async () => {
+      if (navigator.onLine) {
+        const verified = await verifySessionOnServer();
+        if (!active) return;
+        if (verified.valid && verified.user) {
+          const sanitized: UsuarioSistema = { ...verified.user, password: '' };
+          setCurrentUser(sanitized);
+          sessionStorage.setItem('sispol_current_user', JSON.stringify(sanitized));
+          if (sanitized.debeCambiarPassword) {
+            setIsPasswordModalOpen(true);
+          }
+        } else if (!verified.valid && !verified.offline) {
+          sessionStorage.removeItem('sispol_current_user');
+          setCurrentUser(null);
+        }
+      }
+      await reloadAllData();
+    };
+
+    bootstrapSessionAndSync();
 
     // Sincronización periódica automática con el servidor cada 25 segundos
     const syncInterval = setInterval(() => {
@@ -383,6 +400,7 @@ export default function App() {
     window.addEventListener('focus', handleFocus);
 
     return () => {
+      active = false;
       clearInterval(syncInterval);
       window.removeEventListener('focus', handleFocus);
     };
@@ -2418,6 +2436,9 @@ export default function App() {
     setActiveTab(getFirstAllowedTab(sanitizedUser, config));
     lastActivityRef.current = Date.now();
     setInactivityCountdown(null);
+    if (sanitizedUser.debeCambiarPassword) {
+      setIsPasswordModalOpen(true);
+    }
     // Sincronizar datos del servidor inmediatamente tras autenticación con token
     setTimeout(() => {
       reloadAllData();
