@@ -1658,17 +1658,43 @@ export default function App() {
 
   // --- CRUD DELEGACIONES ---
   const handleSaveDelegacion = async (d: DelegacionPolicial) => {
-    await db.delegaciones.put(d);
-    saveItemToServer('delegaciones', d);
+    const isNew = !delegacionesList.some((item) => item.id === d.id);
+    const saved = (await saveItemToServer('delegaciones', d, { strictServer: true })) as DelegacionPolicial;
     setDelegacionesList((prev) => {
-      const idx = prev.findIndex((item) => item.id === d.id);
+      const idx = prev.findIndex((item) => item.id === saved.id);
       if (idx >= 0) {
         const copy = [...prev];
-        copy[idx] = d;
+        copy[idx] = saved;
         return copy;
       }
-      return [d, ...prev];
+      return [...prev, saved];
     });
+    await registrarAuditoria({
+      currentUser: currentUser || undefined,
+      delegacionId: saved.id || activeDelegacionId,
+      delegacionNombre: saved.nombre,
+      modulo: 'Delegaciones',
+      accion: isNew ? 'CREAR' : 'MODIFICAR',
+      descripcion: `${isNew ? 'Registró nueva' : 'Actualizó'} delegación policial: "${saved.nombre}" (${saved.siglas})`,
+    });
+  };
+
+  const handleDeleteDelegacion = async (id: string) => {
+    if (currentUser?.rol !== 'superusuario') {
+      throw new Error('Solo el Superusuario puede eliminar delegaciones.');
+    }
+    const target = delegacionesList.find((d) => d.id === id);
+    await deleteItemFromServer('delegaciones', id, { strictServer: true });
+    setDelegacionesList((prev) => prev.filter((d) => d.id !== id));
+    if (target) {
+      await registrarAuditoria({
+        currentUser: currentUser || undefined,
+        delegacionId: activeDelegacionId,
+        modulo: 'Delegaciones',
+        accion: 'ELIMINAR',
+        descripcion: `Eliminó delegación policial personalizada: "${target.nombre}" (${target.siglas})`,
+      });
+    }
   };
 
   // --- CRUD NUMERARIO Y CONTROL DE FOLIOS ---
@@ -3020,6 +3046,9 @@ export default function App() {
               onDeleteRol={handleDeleteRol}
               onAdminReset2fa={handleAdminReset2fa}
               onUserUpdated={handleUserSecurityUpdated}
+              onSaveDelegacion={handleSaveDelegacion}
+              onDeleteDelegacion={handleDeleteDelegacion}
+              activeDelegacionId={activeDelegacionId}
             />
           )}
 
@@ -3084,8 +3113,10 @@ export default function App() {
               onSaveConfig={handleSaveConfig}
               onReloadAllData={reloadAllData}
               delegacionesList={delegacionesList}
+              usuariosList={usuariosList}
               activeDelegacionId={activeDelegacionId}
               onSaveDelegacion={handleSaveDelegacion}
+              onDeleteDelegacion={handleDeleteDelegacion}
             />
           )}
         </main>

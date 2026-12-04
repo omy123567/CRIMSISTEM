@@ -129,13 +129,16 @@ export const Navbar: React.FC<NavbarProps> = ({
   // Lista de delegaciones permitidas para este usuario
   const delegacionesDisponibles = delegacionesList.filter((d) => {
     if (!currentUser) return false;
-    if (currentUser.rol === 'superusuario') return true;
-    if (!currentUser.puedeVerOtrasDelegaciones) return d.id === currentUser.delegacionId;
-    if (currentUser.delegacionesPermitidas && currentUser.delegacionesPermitidas.length > 0) {
-      return (
-        d.id === currentUser.delegacionId ||
-        currentUser.delegacionesPermitidas.includes(d.id)
-      );
+    const isAllowed =
+      currentUser.rol === 'superusuario' ||
+      (!currentUser.puedeVerOtrasDelegaciones && d.id === currentUser.delegacionId) ||
+      (currentUser.puedeVerOtrasDelegaciones &&
+        (!currentUser.delegacionesPermitidas?.length ||
+          d.id === currentUser.delegacionId ||
+          currentUser.delegacionesPermitidas.includes(d.id)));
+    if (!isAllowed) return false;
+    if (d.activo === false && d.id !== activeDelegacionId && d.id !== currentUser.delegacionId) {
+      return false;
     }
     return true;
   });

@@ -607,7 +607,39 @@ export async function syncWithServer(): Promise<boolean> {
 /**
  * Guarda un elemento tanto en IndexedDB local (sin contraseñas en claro) como en el servidor central.
  */
-export async function saveItemToServer(collection: CollectionName, item: any): Promise<any> {
+export async function saveItemToServer(
+  collection: CollectionName,
+  item: any,
+  options?: { strictServer?: boolean }
+): Promise<any> {
+  if (options?.strictServer && navigator.onLine) {
+    const res = await authFetch('/api/data/item', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ collection, item }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+    const saved = data.item || item;
+    try {
+      const table = (db as any)[collection];
+      if (table) {
+        await table.put(saved);
+      }
+    } catch (err) {
+      console.error(`[Local DB] Error al guardar en ${collection}:`, err);
+    }
+    currentStatus.lastSyncTime = new Date();
+    currentStatus.isOnline = true;
+    currentStatus.serverError = null;
+    notifyStatus();
+    return saved;
+  }
+
   // 1. Guardar en IndexedDB local (si es usuario, no persistir contraseña en texto claro)
   try {
     const table = (db as any)[collection];
@@ -660,7 +692,34 @@ export async function saveItemToServer(collection: CollectionName, item: any): P
 /**
  * Elimina un elemento tanto de IndexedDB como del servidor central.
  */
-export async function deleteItemFromServer(collection: CollectionName, id: string): Promise<void> {
+export async function deleteItemFromServer(
+  collection: CollectionName,
+  id: string,
+  options?: { strictServer?: boolean }
+): Promise<void> {
+  if (options?.strictServer && navigator.onLine) {
+    const res = await authFetch(`/api/data/item/${collection}/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+    try {
+      const table = (db as any)[collection];
+      if (table) {
+        await table.delete(id);
+      }
+    } catch (err) {
+      console.error(`[Local DB] Error al eliminar de ${collection}:`, err);
+    }
+    currentStatus.lastSyncTime = new Date();
+    currentStatus.isOnline = true;
+    currentStatus.serverError = null;
+    notifyStatus();
+    return;
+  }
+
   try {
     const table = (db as any)[collection];
     if (table) {

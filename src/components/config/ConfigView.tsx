@@ -62,6 +62,7 @@ import { seedFiveRecordsPerModule } from '../../services/seedDemoDataService';
 import { evaluarFortalezaPassword } from '../../services/securityClient';
 import { db } from '../../db/database';
 import { GestionPeriodoDatos } from './GestionPeriodoDatos';
+import { DelegacionesManager } from './DelegacionesManager';
 
 import { UsuarioSistema } from '../../types/police';
 
@@ -71,8 +72,10 @@ interface ConfigViewProps {
   onSaveConfig: (c: ConfiguracionSistema) => void;
   onReloadAllData: () => void;
   delegacionesList?: DelegacionPolicial[];
+  usuariosList?: UsuarioSistema[];
   activeDelegacionId?: string;
   onSaveDelegacion?: (d: DelegacionPolicial) => Promise<void> | void;
+  onDeleteDelegacion?: (id: string) => Promise<void> | void;
 }
 
 export const ConfigView: React.FC<ConfigViewProps> = ({
@@ -81,9 +84,12 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
   onSaveConfig,
   onReloadAllData,
   delegacionesList = [],
+  usuariosList = [],
   activeDelegacionId = 'del-laguna-blanca',
   onSaveDelegacion,
+  onDeleteDelegacion,
 }) => {
+  const membreteSectionRef = React.useRef<HTMLDivElement>(null);
   const [formData, setFormData] = useState<ConfiguracionSistema>({ ...config });
   const [selectedDelegacionId, setSelectedDelegacionId] = useState<string>(activeDelegacionId);
   const [counts, setCounts] = useState<DatabaseCounts | null>(null);
@@ -1217,8 +1223,25 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
         </div>
       </div>
 
+      {/* SECCIÓN: ADMINISTRACIÓN DE DELEGACIONES POLICIALES (SOLO SUPERUSUARIO) */}
+      {currentUser?.rol === 'superusuario' && onSaveDelegacion && (
+        <DelegacionesManager
+          delegacionesList={delegacionesList}
+          usuariosList={usuariosList}
+          currentUser={currentUser}
+          activeDelegacionId={activeDelegacionId}
+          onSaveDelegacion={onSaveDelegacion}
+          onDeleteDelegacion={onDeleteDelegacion}
+          onEditMembrete={(delId) => {
+            handleSelectDelegacionToEdit(delId);
+            membreteSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          compactHeader
+        />
+      )}
+
       {/* SECCIÓN I: MEMBRETE INSTITUCIONAL PARA REPORTES OFICIALES (SEGÚN IMAGEN OFICIAL) */}
-      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-5">
+      <div ref={membreteSectionRef} className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3">
           <div className="flex items-center gap-2">
             <Shield className="w-5 h-5 text-blue-900" />

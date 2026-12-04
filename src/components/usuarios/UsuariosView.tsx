@@ -59,6 +59,7 @@ import { evaluarFortalezaPassword } from '../../services/securityClient';
 import { buildModulosAgrupadosParaSelector } from '../../utils/modulosCatalogo';
 import { getTonalidadStyle } from '../../utils/moduleColors';
 import { getCrudPermissions } from '../../utils/permisosUtils';
+import { DelegacionesManager } from '../config/DelegacionesManager';
 
 interface UsuariosViewProps {
   usuariosList: UsuarioSistema[];
@@ -67,10 +68,13 @@ interface UsuariosViewProps {
   seriesNumerarioList?: SerieNumerario[];
   config?: ConfiguracionSistema;
   currentUser: UsuarioSistema;
+  activeDelegacionId?: string;
   onSaveUsuario: (user: UsuarioSistema) => Promise<void> | void;
   onDeleteUsuario: (id: string) => Promise<void> | void;
   onSaveRol?: (rol: RolSistema) => Promise<void> | void;
   onDeleteRol?: (id: string) => Promise<void> | void;
+  onSaveDelegacion?: (d: DelegacionPolicial) => Promise<void> | void;
+  onDeleteDelegacion?: (id: string) => Promise<void> | void;
   onAdminReset2fa?: (userId: string) => Promise<void> | void;
   onUserUpdated?: (user: UsuarioSistema) => void;
 }
@@ -133,10 +137,13 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
   seriesNumerarioList = [],
   config,
   currentUser,
+  activeDelegacionId,
   onSaveUsuario,
   onDeleteUsuario,
   onSaveRol,
   onDeleteRol,
+  onSaveDelegacion,
+  onDeleteDelegacion,
   onAdminReset2fa,
   onUserUpdated,
 }) => {
@@ -161,7 +168,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
       !currentUser.esSoloLectura);
 
   // Pestaña activa
-  const [activeSubTab, setActiveSubTab] = useState<'usuarios' | 'roles'>('usuarios');
+  const [activeSubTab, setActiveSubTab] = useState<'usuarios' | 'roles' | 'delegaciones'>('usuarios');
 
   // Filtros Usuarios
   const [searchTerm, setSearchTerm] = useState('');
@@ -670,6 +677,23 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
             <span>Roles y Permisos por Acciones</span>
             <span className="bg-purple-100 text-purple-800 text-[10px] px-1.5 py-0.5 rounded-full font-bold">
               {rolesList.length}
+            </span>
+          </button>
+        )}
+
+        {currentUser.rol === 'superusuario' && onSaveDelegacion && (
+          <button
+            onClick={() => setActiveSubTab('delegaciones')}
+            className={`flex items-center gap-2 px-4 py-2.5 font-bold text-xs border-b-2 cursor-pointer transition-all ${
+              activeSubTab === 'delegaciones'
+                ? 'border-blue-900 text-blue-950 bg-blue-50/50'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <Building2 className="w-4 h-4 text-blue-800" />
+            <span>Delegaciones Policiales</span>
+            <span className="bg-blue-100 text-blue-900 text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+              {delegacionesList.length}
             </span>
           </button>
         )}
@@ -1293,6 +1317,18 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
             })}
           </div>
         </div>
+      )}
+
+      {/* VISTA 3: DELEGACIONES POLICIALES (SOLO SUPERUSUARIO) */}
+      {activeSubTab === 'delegaciones' && currentUser.rol === 'superusuario' && onSaveDelegacion && (
+        <DelegacionesManager
+          delegacionesList={delegacionesList}
+          usuariosList={usuariosList}
+          currentUser={currentUser}
+          activeDelegacionId={activeDelegacionId}
+          onSaveDelegacion={onSaveDelegacion}
+          onDeleteDelegacion={onDeleteDelegacion}
+        />
       )}
 
       {/* MODAL CREAR / EDITAR USUARIO */}

@@ -1071,6 +1071,25 @@ export function canWriteCollection(
     }
   }
 
+  if (collection === 'delegaciones') {
+    if (
+      !incomingItem ||
+      typeof incomingItem.id !== 'string' ||
+      !incomingItem.id.trim() ||
+      typeof incomingItem.nombre !== 'string' ||
+      !incomingItem.nombre.trim() ||
+      typeof incomingItem.siglas !== 'string' ||
+      !incomingItem.siglas.trim() ||
+      typeof incomingItem.ciudad !== 'string' ||
+      !incomingItem.ciudad.trim()
+    ) {
+      return {
+        allowed: false,
+        reason: 'La delegación debe incluir ID, nombre, siglas y ciudad válidos.',
+      };
+    }
+  }
+
   if (isSuperusuario(user)) {
     return { allowed: true };
   }
@@ -1246,6 +1265,9 @@ export function canWriteCollection(
   }
 
   if (collection === 'delegaciones') {
+    if (!existingItem) {
+      return { allowed: false, reason: 'Solo el Superusuario puede registrar nuevas delegaciones.' };
+    }
     if (user.rol !== 'Administrador') {
       return { allowed: false, reason: 'Solo Administradores o Superusuarios pueden modificar delegaciones.' };
     }
@@ -1403,6 +1425,45 @@ export function canDeleteCollection(
     if (countActiveSuperusuarios(db, existingItem.id) === 0) {
       return { allowed: false, reason: 'No puede eliminar al último Superusuario activo del sistema.' };
     }
+  }
+
+  if (collection === 'delegaciones') {
+    if (!isSuperusuario(user)) {
+      return { allowed: false, reason: 'Solo el Superusuario puede eliminar delegaciones.' };
+    }
+    const baseDelegationIds = new Set([
+      'del-laguna-blanca',
+      'del-clorinda',
+      'del-formosa-central',
+      'del-las-lomitas',
+      'del-el-colorado',
+      'del-pirane',
+    ]);
+    if (existingItem && baseDelegationIds.has(existingItem.id)) {
+      return {
+        allowed: false,
+        reason: 'Las delegaciones base del sistema no pueden eliminarse; puede desactivarlas si no están en uso.',
+      };
+    }
+    if (existingItem && db) {
+      const hasUsers = (db.usuarios || []).some((u: any) => u?.delegacionId === existingItem.id);
+      if (hasUsers) {
+        return {
+          allowed: false,
+          reason: 'No puede eliminar una delegación que tiene usuarios asignados. Reasígnelos o desactívela.',
+        };
+      }
+      for (const col of DELEGATION_SCOPED_COLLECTIONS) {
+        const list = (db as any)[col];
+        if (Array.isArray(list) && list.some((row: any) => row?.delegacionId === existingItem.id)) {
+          return {
+            allowed: false,
+            reason: 'La delegación posee registros operativos vinculados y no puede eliminarse. Desactívela para preservar el historial.',
+          };
+        }
+      }
+    }
+    return { allowed: true };
   }
 
   if (isSuperusuario(user)) {
