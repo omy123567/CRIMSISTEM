@@ -44,6 +44,13 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { drawPoliceHeader, drawPoliceFooter, generarPdfReporteInformesTecnicos } from '../../services/pdfService';
 import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from '../../services/pdfExportBus';
+import { PersonalPolicialListEditor } from '../common/PersonalPolicialListEditor';
+import {
+  formatEfectivoCorto,
+  formatResumenPersonalPolicialReporte,
+  getPersonalPolicialEfectivos,
+  syncPersonalPolicialFields,
+} from '../../utils/personalPolicialUtils';
 
 interface InformesTecnicosViewProps {
   informesList: InformeTecnico[];
@@ -133,9 +140,14 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
 
   const handleOpenModal = (inf?: InformeTecnico) => {
     if (inf) {
+      const iniciales = getPersonalPolicialEfectivos(inf);
       setSelectedInforme(inf);
       setFormData({
         ...inf,
+        involucraPersonalPolicial:
+          Boolean(inf.involucraPersonalPolicial) || iniciales.length > 0,
+        personalPolicialList:
+          iniciales.length > 0 ? iniciales : inf.personalPolicialList,
         auxiliarCargo: inf.auxiliarCargo || 'Auxiliar Notificador y Diligenciador Pericial',
       });
     } else {
@@ -233,21 +245,35 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
       setFormError('Por favor complete el Oficio y la Carátula de la causa.');
       return;
     }
+    const efectivosActuales = formData.personalPolicialList?.length
+      ? formData.personalPolicialList
+      : formData.personalPolicial
+      ? [formData.personalPolicial]
+      : [];
+
     if (formData.involucraPersonalPolicial) {
-      if (
-        !formData.personalPolicial?.apellidoYNombre?.trim() ||
-        !formData.personalPolicial?.plaza?.trim() ||
-        !formData.personalPolicial?.jerarquia?.trim()
-      ) {
+      const hayIncompletos =
+        efectivosActuales.length === 0 ||
+        efectivosActuales.some(
+          (p) =>
+            !p.apellidoYNombre?.trim() ||
+            !p.plaza?.trim() ||
+            !p.jerarquia?.trim()
+        );
+      if (hayIncompletos) {
         setFormError(
-          'Al indicar que la causa involucra Personal Policial, es obligatorio especificar Jerarquía, Plaza, y Apellido y Nombre.'
+          'Al indicar que la causa involucra Personal Policial, es obligatorio especificar Jerarquía, Plaza, y Apellido y Nombre para cada efectivo.'
         );
         return;
       }
     }
+    const polSync = formData.involucraPersonalPolicial
+      ? syncPersonalPolicialFields(efectivosActuales)
+      : syncPersonalPolicialFields([]);
     setFormError(null);
     onSaveInforme({
       ...formData,
+      ...polSync,
       updatedAt: new Date().toISOString(),
     });
     setIsModalOpen(false);
@@ -296,6 +322,7 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
   // Filtrado de informes
   const filteredList = informesList.filter((inf) => {
     const term = searchTerm.toLowerCase();
+    const efectivosPol = getPersonalPolicialEfectivos(inf);
     const matchSearch =
       !term ||
       (inf.caratula || '').toLowerCase().includes(term) ||
@@ -303,7 +330,13 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
       (inf.nroExpediente || '').toLowerCase().includes(term) ||
       (inf.juzgado || '').toLowerCase().includes(term) ||
       (inf.dependenciaInterviniente || '').toLowerCase().includes(term) ||
-      (inf.licenciadoACargoNombre || '').toLowerCase().includes(term);
+      (inf.licenciadoACargoNombre || '').toLowerCase().includes(term) ||
+      efectivosPol.some(
+        (p) =>
+          (p.apellidoYNombre || '').toLowerCase().includes(term) ||
+          (p.plaza || '').toLowerCase().includes(term) ||
+          (p.dni || '').toLowerCase().includes(term)
+      );
 
     const matchEstado = filtroEstado === 'todos' || inf.estado === filtroEstado;
     const matchTipo = filtroTipo === 'todos' || inf.tipoExpediente === filtroTipo;
@@ -311,7 +344,7 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
     const matchLic = filtroLicenciado === 'todos' || inf.licenciadoACargoNombre === filtroLicenciado;
     const matchDesde = !fechaDesde || (inf.fecha && inf.fecha >= fechaDesde);
     const matchHasta = !fechaHasta || (inf.fecha && inf.fecha <= fechaHasta);
-    const matchPolicial = !soloPolicial || Boolean(inf.involucraPersonalPolicial);
+    const matchPolicial = !soloPolicial || efectivosPol.length > 0 || Boolean(inf.involucraPersonalPolicial);
 
     return matchSearch && matchEstado && matchTipo && matchDep && matchLic && matchDesde && matchHasta && matchPolicial;
   });
@@ -376,18 +409,25 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
           'LIBRO DE INFORMES TÉCNICOS PERICIALES Y ELEVACIONES'
         );
 
-        const rows = filteredList.map((inf, i) => [
-          String(i + 1),
-          inf.fecha,
-          inf.oficioNro,
-          `${inf.tipoExpediente} N° ${inf.nroExpediente}/${inf.anio}`,
-          inf.caratula,
-          inf.juzgado,
-          inf.dependenciaInterviniente,
-          inf.licenciadoACargoNombre,
-          inf.estado,
-          inf.fechaElevacion ? `${inf.fechaElevacion} (${inf.quienRecibio || 'S/D'})` : 'Pendiente',
-        ]);
+        const rows = filteredList.map((inf, i) => {
+          const efectivos = getPersonalPolicialEfectivos(inf);
+          const ppiTexto =
+            efectivos.length > 0
+              ? `\n[PPI] ${formatResumenPersonalPolicialReporte(efectivos)}`
+              : '';
+          return [
+            String(i + 1),
+            inf.fecha,
+            inf.oficioNro,
+            `${inf.tipoExpediente} N° ${inf.nroExpediente}/${inf.anio}`,
+            `${inf.caratula}${ppiTexto}`,
+            inf.juzgado,
+            inf.dependenciaInterviniente,
+            inf.licenciadoACargoNombre,
+            inf.estado,
+            inf.fechaElevacion ? `${inf.fechaElevacion} (${inf.quienRecibio || 'S/D'})` : 'Pendiente',
+          ];
+        });
 
         autoTable(doc, {
           startY: finalY + 4,
@@ -397,7 +437,7 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
               'Fecha',
               'Oficio',
               'Expediente',
-              'Carátula',
+              'Carátula / PPI',
               'Juzgado/Fiscalía',
               'Dependencia',
               'Licenciado a Cargo',
@@ -463,6 +503,7 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
         doc.setFont('helvetica', 'normal');
         doc.text(`Fecha de Registro: ${inf.fecha}`, pageWidth - 70, finalY + 6);
 
+        const efectivosPol = getPersonalPolicialEfectivos(inf);
         const data = [
           ['Tipo de Sumario / Causa:', `${inf.tipoExpediente} N° ${inf.nroExpediente}/${inf.anio}`],
           ['Fecha del Oficio:', inf.fecha],
@@ -471,6 +512,14 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
           ['Juzgado / Fiscalía Interviniente:', inf.juzgado],
           ['Dependencia Solicitante / Instructora:', inf.dependenciaInterviniente],
           ['Personal a Cargo de Instrucción:', inf.personalInstruccion || 'No indicado'],
+          ...(efectivosPol.length > 0
+            ? [[
+                efectivosPol.length > 1
+                  ? `Personal Policial Involucrado (${efectivosPol.length} efectivos):`
+                  : 'Personal Policial Involucrado:',
+                formatResumenPersonalPolicialReporte(efectivosPol),
+              ]]
+            : []),
           ['Licenciado a Cargo del Peritaje:', inf.licenciadoACargoNombre || 'A designar'],
           [
             'Auxiliar Designado (Diligenciamiento):',
@@ -822,14 +871,31 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
                           Instr.: {inf.personalInstruccion}
                         </span>
                       )}
-                      {inf.involucraPersonalPolicial && (
-                        <div className="mt-1">
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                            <ShieldAlert className="w-3 h-3 text-amber-700" />
-                            <span>👮 Personal Policial: {inf.personalPolicial?.jerarquia} {inf.personalPolicial?.apellidoYNombre} (Plaza {inf.personalPolicial?.plaza})</span>
-                          </span>
-                        </div>
-                      )}
+                      {(() => {
+                        const efectivosPol = getPersonalPolicialEfectivos(inf);
+                        if (efectivosPol.length === 0) return null;
+                        return (
+                          <div className="mt-1 space-y-1">
+                            {efectivosPol.length > 1 && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-amber-600 text-white">
+                                <Users className="w-3 h-3" />
+                                Múltiples efectivos ({efectivosPol.length})
+                              </span>
+                            )}
+                            {efectivosPol.map((p, idx) => (
+                              <div key={idx}>
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                                  <ShieldAlert className="w-3 h-3 text-amber-700 shrink-0" />
+                                  <span>
+                                    {efectivosPol.length > 1 ? `Efectivo #${idx + 1}: ` : 'Personal Policial: '}
+                                    {formatEfectivoCorto(p)}
+                                  </span>
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="py-2.5 px-3">
                       <span className="font-medium text-slate-800 block">{inf.juzgado}</span>
@@ -1335,218 +1401,32 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
               </div>
 
               {/* CAUSA CON PERSONAL POLICIAL INVOLUCRADO */}
-              <div className="p-3.5 rounded-xl border border-amber-300 bg-amber-50/70 space-y-2.5 shadow-2xs">
-                <label className="flex items-center gap-2 cursor-pointer font-bold text-amber-950">
-                  <input
-                    type="checkbox"
-                    checked={formData.involucraPersonalPolicial || false}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      setFormData({
-                        ...formData,
-                        involucraPersonalPolicial: checked,
-                        personalPolicial: checked
-                          ? formData.personalPolicial || {
-                              jerarquia: config.jerarquias?.[0] || 'Oficial Principal',
-                              plaza: '',
-                              apellidoYNombre: '',
-                              rol: 'Imputado',
-                              dependenciaRevista: '',
-                            }
-                          : undefined,
-                      });
-                    }}
-                    className="w-4 h-4 text-amber-600 rounded"
-                  />
-                  <span className="flex items-center gap-1.5 text-xs">
-                    <ShieldAlert className="w-4 h-4 text-amber-700" />
-                    <span>¿Es una Causa / Informe con Personal Policial involucrado?</span>
-                  </span>
-                </label>
-
-                {formData.involucraPersonalPolicial && (
-                  <div className="p-3 bg-white rounded-lg border border-amber-200 space-y-3">
-                    <div className="text-[11px] text-amber-900 font-medium">
-                      Indique los datos obligatorios del efectivo policial (Jerarquía, Plaza, Apellido y Nombre):
-                    </div>
-
-                    {personalList.length > 0 && (
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                          Seleccionar desde Nómina Policial (Opcional para autocompletar):
-                        </label>
-                        <select
-                          onChange={(e) => {
-                            const p = personalList.find((item) => item.id === e.target.value);
-                            if (p) {
-                              setFormData({
-                                ...formData,
-                                personalPolicial: {
-                                  ...formData.personalPolicial,
-                                  jerarquia: p.jerarquia,
-                                  plaza: p.plaza || '',
-                                  apellidoYNombre: p.apellidoYNombre,
-                                  dni: p.dni,
-                                  rol: formData.personalPolicial?.rol || 'Imputado',
-                                  dependenciaRevista: p.seccionGrupo || '',
-                                },
-                              });
-                            }
-                          }}
-                          className="w-full text-xs px-2.5 py-1.5 rounded border border-slate-300 bg-slate-50"
-                        >
-                          <option value="">-- Seleccionar efectivo de la nómina --</option>
-                          {personalList.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.jerarquia} {p.apellidoYNombre} (Plaza: {p.plaza || 's/p'}) - DNI {p.dni}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                      <div>
-                        <label className="block font-bold text-slate-700 mb-1">Jerarquía *</label>
-                        <select
-                          value={formData.personalPolicial?.jerarquia || ''}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              personalPolicial: {
-                                ...formData.personalPolicial!,
-                                jerarquia: e.target.value,
-                              },
-                            })
-                          }
-                          className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
-                        >
-                          {config.jerarquias.map((j) => (
-                            <option key={j} value={j}>
-                              {j}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block font-bold text-slate-700 mb-1">Plaza N° *</label>
-                        <input
-                          type="text"
-                          required
-                          value={formData.personalPolicial?.plaza || ''}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              personalPolicial: {
-                                ...formData.personalPolicial!,
-                                plaza: e.target.value,
-                              },
-                            })
-                          }
-                          placeholder="Ej. 14205"
-                          className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono font-bold text-blue-900"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-bold text-slate-700 mb-1">Apellido y Nombre *</label>
-                        <input
-                          type="text"
-                          required
-                          value={formData.personalPolicial?.apellidoYNombre || ''}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              personalPolicial: {
-                                ...formData.personalPolicial!,
-                                apellidoYNombre: e.target.value,
-                              },
-                            })
-                          }
-                          placeholder="Ej. GONZALEZ Juan Carlos"
-                          className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white uppercase font-semibold"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">D.N.I.</label>
-                        <input
-                          type="text"
-                          value={formData.personalPolicial?.dni || ''}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              personalPolicial: {
-                                ...formData.personalPolicial!,
-                                dni: e.target.value,
-                              },
-                            })
-                          }
-                          placeholder="Sin puntos"
-                          className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">Rol / Condición</label>
-                        <input
-                          type="text"
-                          list="lista-condiciones-policiales-inf"
-                          value={formData.personalPolicial?.rol || ''}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              personalPolicial: {
-                                ...formData.personalPolicial!,
-                                rol: e.target.value,
-                              },
-                            })
-                          }
-                          placeholder="Seleccione o escriba condición..."
-                          className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-semibold text-amber-900"
-                        />
-                        <datalist id="lista-condiciones-policiales-inf">
-                          <option value="Imputado" />
-                          <option value="Damnificado / Víctima" />
-                          <option value="Conductor" />
-                          <option value="Acompañante" />
-                          <option value="Testigo" />
-                          <option value="Demorado / Aprehendido" />
-                          <option value="Denunciante" />
-                          <option value="Involucrado" />
-                          <option value="Sumariado Administrativo" />
-                          <option value="Franco de Servicio" />
-                          <option value="En Acto de Servicio" />
-                          <option value="Personal en Disponibilidad / Pasiva" />
-                          <option value="Personal Retirado" />
-                        </datalist>
-                      </div>
-
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">Dependencia de Revista</label>
-                        <input
-                          type="text"
-                          value={formData.personalPolicial?.dependenciaRevista || ''}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              personalPolicial: {
-                                ...formData.personalPolicial!,
-                                dependenciaRevista: e.target.value,
-                              },
-                            })
-                          }
-                          placeholder="Unidad de destino/revista"
-                          className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white text-xs"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
+              <PersonalPolicialListEditor
+                checked={Boolean(formData.involucraPersonalPolicial)}
+                onToggleChecked={(checked) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    involucraPersonalPolicial: checked,
+                  }))
+                }
+                toggleLabel="¿Es una Causa / Informe con Personal Policial involucrado?"
+                efectivos={
+                  formData.personalPolicialList ||
+                  (formData.personalPolicial ? [formData.personalPolicial] : [])
+                }
+                onChange={(list) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    personalPolicialList: list.length > 0 ? list : undefined,
+                    personalPolicial: list[0],
+                  }))
+                }
+                config={config}
+                personalList={personalList}
+                variant="amber"
+                showDni={true}
+                datalistId="lista-condiciones-policiales-inf"
+              />
 
               {/* Sección de Anexos: Oficio e Informe */}
               <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-3">

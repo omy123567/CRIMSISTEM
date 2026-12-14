@@ -31,6 +31,7 @@ import {
   ChevronDown,
   ChevronRight,
   FileSpreadsheet,
+  Users,
 } from 'lucide-react';
 import { AccidentologiaModal, calcularCodigoMensual } from './AccidentologiaModal';
 import { AccidentologiaReportesView } from './AccidentologiaReportesView';
@@ -39,6 +40,11 @@ import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
 import { generarPdfReporteAccidentologia } from '../../services/pdfService';
 import { esTipoLesionADeterminar } from '../../utils/lesionesUtils';
 import { getCrudPermissions } from '../../utils/permisosUtils';
+import {
+  formatEfectivoDetallado,
+  getAccidentologiaEfectivos,
+  getPersonalPolicialEfectivos,
+} from '../../utils/personalPolicialUtils';
 
 interface AccidentologiaViewProps {
   accidentologiaList: AccidentologiaRegistro[];
@@ -103,8 +109,12 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
   const esRegistroPendiente = (r: AccidentologiaRegistro) => {
     const les = (r.tipoLesiones || '').toLowerCase();
     const alc = (r.alcohotest || '').toLowerCase();
+    const extraPendiente = (r.personalPolicialAdicional || []).some(
+      (p) => esTipoLesionADeterminar(p.tipoLesion) || (p.tipoLesion || '').toLowerCase().includes('pendiente')
+    );
     return (
       r.faltaDatos ||
+      extraPendiente ||
       !r.tipoLesiones ||
       r.tipoLesiones === 'Pendiente de registrar' ||
       les.includes('pendiente') ||
@@ -135,21 +145,24 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
         (iv.hecho || '').toUpperCase().includes('TRANSITO') ||
         (iv.hecho || '').toUpperCase().includes('TRÁNSITO');
 
+      const efectivosPol = getPersonalPolicialEfectivos(iv);
       const polInvolucrado = (iv.involucrados || []).find((i) => i.esPersonalPolicial);
       const tienePersonal =
         iv.involucraPersonalPolicial ||
         Boolean(iv.personalPolicial?.apellidoYNombre) ||
-        Boolean(polInvolucrado);
+        efectivosPol.length > 0;
 
       if (esAccidente && tienePersonal && !idsExistentes.has(iv.id)) {
-        const jerarquia = polInvolucrado?.jerarquia || iv.personalPolicial?.jerarquia || 'Oficial';
-        const apellidoYNombre = polInvolucrado?.apellidoYNombre || iv.personalPolicial?.apellidoYNombre || 'Personal Policial';
+        const primerEf = efectivosPol[0];
+        const jerarquia = polInvolucrado?.jerarquia || primerEf?.jerarquia || iv.personalPolicial?.jerarquia || 'Oficial';
+        const apellidoYNombre = polInvolucrado?.apellidoYNombre || primerEf?.apellidoYNombre || iv.personalPolicial?.apellidoYNombre || 'Personal Policial';
         const edad = polInvolucrado?.edad || 30;
-        const destino = polInvolucrado?.destino || iv.personalPolicial?.destino || config.dependencia || 'División Policía Científica';
-        const unidadRegional = polInvolucrado?.unidadRegional || config.unidadRegional || 'Unidad Regional Cuatro';
+        const destino = polInvolucrado?.destino || primerEf?.destino || primerEf?.dependenciaRevista || iv.personalPolicial?.destino || config.dependencia || 'División Policía Científica';
+        const unidadRegional = polInvolucrado?.unidadRegional || primerEf?.unidadRegional || config.unidadRegional || 'Unidad Regional Cuatro';
 
-        const tipoLesiones = polInvolucrado?.tipoLesion || iv.personalPolicial?.tipoLesion || '';
-        const alcohotest = polInvolucrado?.alcohotest || '';
+        const tipoLesiones = polInvolucrado?.tipoLesion || primerEf?.tipoLesion || iv.personalPolicial?.tipoLesion || '';
+        const alcohotest = polInvolucrado?.alcohotest || primerEf?.alcohotest || '';
+        const adicionales = efectivosPol.length > 1 ? efectivosPol.slice(1) : undefined;
 
         const tipoLesionPendiente = !tipoLesiones || esTipoLesionADeterminar(tipoLesiones);
         const faltanDatos = tipoLesionPendiente || !alcohotest;
@@ -193,7 +206,8 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
           tipoLesiones: tipoLesiones || 'Pendiente de registrar',
           alcohotest: alcohotest || 'Pendiente de registrar',
           observacionesPersonal: '',
-          tipoRodadoPolicial: iv.personalPolicial?.tipoRodado || 'Motocicleta oficial',
+          personalPolicialAdicional: adicionales,
+          tipoRodadoPolicial: primerEf?.tipoRodado || iv.personalPolicial?.tipoRodado || 'Motocicleta oficial',
           tipoRodadoOtros: 'Automóvil',
           otrosInvolucrados: 'Ninguno',
           cascoPolicial: 'Colocado',
@@ -326,6 +340,7 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
       // Buscador por texto
       if (searchTerm.trim()) {
         const term = searchTerm.toLowerCase();
+        const efectivos = getAccidentologiaEfectivos(r);
         const match =
           (r.codigo || '').toLowerCase().includes(term) ||
           (r.apellidoYNombre || '').toLowerCase().includes(term) ||
@@ -335,7 +350,13 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
           (r.tipoRodadoPolicial || '').toLowerCase().includes(term) ||
           (r.tipoRodadoOtros || '').toLowerCase().includes(term) ||
           (r.dependenciaInterviniente || '').toLowerCase().includes(term) ||
-          (r.observacionesSiniestro || '').toLowerCase().includes(term);
+          (r.observacionesSiniestro || '').toLowerCase().includes(term) ||
+          efectivos.some(
+            (e) =>
+              (e.apellidoYNombre || '').toLowerCase().includes(term) ||
+              (e.jerarquia || '').toLowerCase().includes(term) ||
+              (e.destino || '').toLowerCase().includes(term)
+          );
         if (!match) return false;
       }
 
@@ -372,6 +393,9 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
         iv.involucraPersonalPolicial;
 
       if (esAccidente && !idsExistentes.has(iv.id)) {
+        const efectivosPol = getPersonalPolicialEfectivos(iv);
+        const primerEf = efectivosPol[0];
+        const adicionales = efectivosPol.length > 1 ? efectivosPol.slice(1) : undefined;
         const fecha = iv.inspeccionFecha || new Date().toISOString().slice(0, 10);
         const nuevoCodigo = calcularCodigoMensual(fecha, accidentologiaList);
         const nuevoReg: AccidentologiaRegistro = {
@@ -395,19 +419,20 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
           iluminacion: 'Bueno',
           estadoClima: 'Despejado',
           observacionesSiniestro: iv.sintesisHecho || '',
-          jerarquia: iv.personalPolicial?.jerarquia || 'Oficial',
-          apellidoYNombre: iv.personalPolicial?.apellidoYNombre || 'Personal Policial de Guardia',
+          jerarquia: primerEf?.jerarquia || iv.personalPolicial?.jerarquia || 'Oficial',
+          apellidoYNombre: primerEf?.apellidoYNombre || iv.personalPolicial?.apellidoYNombre || 'Personal Policial de Guardia',
           edad: 30,
-          destino: iv.personalPolicial?.destino || config.dependencia || 'Guardia',
-          unidadRegional: config.unidadRegional || 'UR-4',
+          destino: primerEf?.destino || iv.personalPolicial?.destino || config.dependencia || 'Guardia',
+          unidadRegional: primerEf?.unidadRegional || config.unidadRegional || 'UR-4',
           situacionLaboral: 'ACTIVO',
           situacionServicio: 'ENTRANTE',
           tipoServicio: 'ENTRANTE',
           vestimenta: 'UNIFORMADO',
-          tipoLesiones: iv.personalPolicial?.tipoLesion || 'Sin Lesiones',
-          alcohotest: '0.00 g/l (Negativo)',
+          tipoLesiones: primerEf?.tipoLesion || iv.personalPolicial?.tipoLesion || 'Sin Lesiones',
+          alcohotest: primerEf?.alcohotest || '0.00 g/l (Negativo)',
           observacionesPersonal: '',
-          tipoRodadoPolicial: iv.personalPolicial?.tipoRodado || 'Motocicleta oficial',
+          personalPolicialAdicional: adicionales,
+          tipoRodadoPolicial: primerEf?.tipoRodado || iv.personalPolicial?.tipoRodado || 'Motocicleta oficial',
           tipoRodadoOtros: 'Automóvil',
           otrosInvolucrados: 'Ninguno',
           cascoPolicial: 'Colocado',
@@ -870,6 +895,12 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
                           <span className="font-extrabold text-slate-900 text-sm">
                             {r.jerarquia} {r.apellidoYNombre}
                           </span>
+                          {getAccidentologiaEfectivos(r).length > 1 && (
+                            <span className="bg-indigo-700 text-white text-[10px] font-extrabold px-2 py-0.5 rounded flex items-center gap-1">
+                              <Users className="w-3 h-3" />
+                              Múltiples efectivos ({getAccidentologiaEfectivos(r).length})
+                            </span>
+                          )}
                           <span className="bg-slate-200 text-slate-800 text-[10px] font-bold px-2 py-0.5 rounded">
                             {r.destino}
                           </span>
@@ -979,6 +1010,18 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
                       <p className="text-slate-600">
                         <strong>Alcohotest:</strong> {r.alcohotest}
                       </p>
+                      {(r.personalPolicialAdicional || []).length > 0 && (
+                        <div className="mt-1.5 pt-1.5 border-t border-emerald-200 space-y-1">
+                          <span className="text-[10px] font-extrabold text-indigo-900 block">
+                            Causa con múltiples efectivos ({1 + (r.personalPolicialAdicional || []).length}):
+                          </span>
+                          {(r.personalPolicialAdicional || []).map((ex, i) => (
+                            <p key={i} className="text-[11px] text-slate-800">
+                              <strong>#{i + 2}:</strong> {formatEfectivoDetallado(ex)}
+                            </p>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     {/* Tarjeta Módulo 3 */}
@@ -1111,6 +1154,18 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
                   <td className="py-2.5 px-3 font-mono font-bold text-blue-900">{r.codigo}</td>
                   <td className="py-2.5 px-3">
                     <span className="font-bold text-slate-900">{r.jerarquia}</span> {r.apellidoYNombre}
+                    {(r.personalPolicialAdicional || []).length > 0 && (
+                      <div className="mt-1 space-y-0.5">
+                        <span className="inline-block bg-indigo-100 text-indigo-950 text-[10px] font-extrabold px-1.5 py-0.5 rounded">
+                          Múltiples efectivos ({1 + (r.personalPolicialAdicional || []).length})
+                        </span>
+                        {(r.personalPolicialAdicional || []).map((ex, i) => (
+                          <div key={i} className="text-[11px] text-slate-700">
+                            • {ex.jerarquia} {ex.apellidoYNombre}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </td>
                   <td className="py-2.5 px-3 font-medium">{r.edad || '---'}</td>
                   <td className="py-2.5 px-3">

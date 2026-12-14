@@ -1150,6 +1150,7 @@ export function canWriteCollection(
         'delegacionId',
         'delegacionesPermitidas',
         'modulosPermitidos',
+        'configSeccionesPermitidas',
         'puedeCrear',
         'puedeModificar',
         'puedeEliminar',
@@ -1219,6 +1220,19 @@ export function canWriteCollection(
       for (const m of incomingItem.modulosPermitidos) {
         if (m === 'auditoria' || !actorMods.has(m)) {
           return { allowed: false, reason: `No puede delegar acceso al módulo "${m}" que no posee.` };
+        }
+      }
+    }
+    if (Array.isArray(incomingItem.configSeccionesPermitidas)) {
+      const actorConfigSections = Array.isArray(user.configSeccionesPermitidas)
+        ? new Set(user.configSeccionesPermitidas)
+        : null;
+      for (const sec of incomingItem.configSeccionesPermitidas) {
+        if (sec === 'delegaciones') {
+          return { allowed: false, reason: 'Solo un Superusuario puede asignar la administración de delegaciones.' };
+        }
+        if (actorConfigSections && !actorConfigSections.has(sec)) {
+          return { allowed: false, reason: `No puede delegar acceso a la sección de configuración "${sec}" que no posee.` };
         }
       }
     }

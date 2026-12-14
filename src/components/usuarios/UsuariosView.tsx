@@ -60,6 +60,11 @@ import { buildModulosAgrupadosParaSelector } from '../../utils/modulosCatalogo';
 import { getTonalidadStyle } from '../../utils/moduleColors';
 import { getCrudPermissions } from '../../utils/permisosUtils';
 import { DelegacionesManager } from '../config/DelegacionesManager';
+import {
+  CONFIG_SECCIONES_CATALOGO,
+  ConfigSectionId,
+  getDefaultConfigSectionsForUser,
+} from '../../utils/configSecciones';
 
 interface UsuariosViewProps {
   usuariosList: UsuarioSistema[];
@@ -233,6 +238,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
   const [formPuedeCambiarPasswordOtros, setFormPuedeCambiarPasswordOtros] = useState(false);
   const [formPuedeGestionar2faOtros, setFormPuedeGestionar2faOtros] = useState(false);
   const [formTiposMemosOcultos, setFormTiposMemosOcultos] = useState<string[]>([]);
+  const [formConfigSeccionesPermitidas, setFormConfigSeccionesPermitidas] = useState<ConfigSectionId[] | undefined>(undefined);
   const [formPerfilFolio, setFormPerfilFolio] = useState<'' | PerfilAccesoFolio>('');
   const [formActivo, setFormActivo] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
@@ -345,6 +351,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
     }
 
     setFormTiposMemosOcultos([]);
+    setFormConfigSeccionesPermitidas(undefined);
     setFormPerfilFolio('');
     setFormActivo(true);
     setShowPassword(false);
@@ -385,6 +392,11 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
     setFormPuedeCambiarPasswordOtros(Boolean(user.puedeCambiarPasswordOtros || user.accionesPersonalizadas?.puedeCambiarPasswordOtros));
     setFormPuedeGestionar2faOtros(Boolean(user.puedeGestionar2faOtros || user.accionesPersonalizadas?.puedeGestionar2faOtros));
     setFormTiposMemosOcultos(Array.isArray(user.tiposMemosOcultos) ? [...user.tiposMemosOcultos] : []);
+    setFormConfigSeccionesPermitidas(
+      Array.isArray(user.configSeccionesPermitidas)
+        ? (user.configSeccionesPermitidas as ConfigSectionId[])
+        : undefined
+    );
     setFormPerfilFolio(user.perfilFolio || '');
     setFormActivo(user.activo);
     setIsModalOpen(true);
@@ -393,6 +405,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
   const applyRolToUserForm = (rol: RolSistema) => {
     setFormRol(rol.nombre);
     setFormRolId(rol.id);
+    setFormConfigSeccionesPermitidas(undefined);
     if (rol.modulosPermitidos && rol.modulosPermitidos.length > 0) {
       setFormModulosPermitidos([...rol.modulosPermitidos]);
     }
@@ -539,6 +552,8 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
         puedeGestionar2faOtros: formRol === 'superusuario' ? true : formPuedeGestionar2faOtros,
       },
       tiposMemosOcultos: formRol === 'superusuario' ? [] : formTiposMemosOcultos,
+      configSeccionesPermitidas:
+        formRol === 'superusuario' ? undefined : formConfigSeccionesPermitidas,
       perfilFolio: formRol === 'superusuario' ? undefined : formPerfilFolio || undefined,
       activo: formActivo,
       createdAt: editingUser?.createdAt || new Date().toISOString(),
@@ -2058,6 +2073,98 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                   })}
                 </div>
               </div>
+
+              {/* Secciones Permitidas dentro de Configuración */}
+              {formRol !== 'superusuario' && formModulosPermitidos.includes('config') && (
+                <div className="p-3.5 bg-slate-100/90 border border-slate-300 rounded-xl space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                        <Shield className="w-3.5 h-3.5 text-blue-800" />
+                        <span>Opciones Visibles en Configuración</span>
+                      </span>
+                      <span className="text-[11px] text-slate-600 block mt-0.5">
+                        Restringe qué pestañas puede ver este usuario dentro del módulo Configuración.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (formConfigSeccionesPermitidas === undefined) {
+                          const defaults = getDefaultConfigSectionsForUser({
+                            rol: formRol,
+                            esSoloLectura: formEsSoloLectura,
+                            puedeEliminar: formPuedeEliminar,
+                            puedeAdministrarModulos: formPuedeAdministrarModulos,
+                            puedeResetearContadores: formPuedeResetearContadores,
+                          });
+                          setFormConfigSeccionesPermitidas(defaults);
+                        } else {
+                          setFormConfigSeccionesPermitidas(undefined);
+                        }
+                      }}
+                      className="text-[11px] font-bold text-blue-700 hover:underline cursor-pointer"
+                    >
+                      {formConfigSeccionesPermitidas === undefined
+                        ? 'Personalizar manualmente'
+                        : 'Volver a automático por Rol'}
+                    </button>
+                  </div>
+
+                  {(() => {
+                    const isCustom = formConfigSeccionesPermitidas !== undefined;
+                    const activeList = isCustom
+                      ? formConfigSeccionesPermitidas
+                      : getDefaultConfigSectionsForUser({
+                          rol: formRol,
+                          esSoloLectura: formEsSoloLectura,
+                          puedeEliminar: formPuedeEliminar,
+                          puedeAdministrarModulos: formPuedeAdministrarModulos,
+                          puedeResetearContadores: formPuedeResetearContadores,
+                        });
+                    return (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                        {CONFIG_SECCIONES_CATALOGO.filter((sec) => !sec.requiresSuperusuario).map(
+                          (sec) => {
+                            const checked = activeList.includes(sec.id);
+                            return (
+                              <label
+                                key={sec.id}
+                                className={`p-2 rounded-lg border flex items-start gap-2 cursor-pointer text-xs transition-colors ${
+                                  checked
+                                    ? 'bg-white border-blue-400 text-slate-900 font-semibold'
+                                    : 'bg-slate-50 border-slate-200 text-slate-500'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => {
+                                    const base = isCustom
+                                      ? [...formConfigSeccionesPermitidas!]
+                                      : [...activeList];
+                                    const next = base.includes(sec.id)
+                                      ? base.filter((x) => x !== sec.id)
+                                      : [...base, sec.id];
+                                    setFormConfigSeccionesPermitidas(next);
+                                  }}
+                                  className="w-3.5 h-3.5 text-blue-700 rounded mt-0.5"
+                                />
+                                <div className="min-w-0">
+                                  <span className="block truncate">{sec.tabLabel}</span>
+                                  <span className="text-[10px] font-normal text-slate-500 block truncate">
+                                    {sec.shortDesc}
+                                  </span>
+                                </div>
+                              </label>
+                            );
+                          }
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
 
               {/* Visibilidad de Tipos y Series de Control de Folios en Memos y Notas */}
               {formRol !== 'superusuario' && (

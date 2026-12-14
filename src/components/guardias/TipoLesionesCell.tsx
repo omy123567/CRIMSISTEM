@@ -18,6 +18,11 @@ import {
   FileText,
 } from 'lucide-react';
 import { esTipoLesionADeterminar } from '../../utils/lesionesUtils';
+import {
+  getPersonalPolicialEfectivos,
+  mapInvolucradoToEfectivo,
+  syncPersonalPolicialFields,
+} from '../../utils/personalPolicialUtils';
 
 interface TipoLesionesCellProps {
   intervencion: IntervencionParte;
@@ -131,6 +136,15 @@ export const TipoLesionesCell: React.FC<TipoLesionesCellProps> = ({
       });
     }
 
+    const nombresPolInv = new Set(
+      (intervencion.involucrados || [])
+        .filter((i) => i.esPersonalPolicial)
+        .map((i) => (i.apellidoYNombre || '').trim().toLowerCase())
+    );
+    const polExtras = getPersonalPolicialEfectivos(intervencion).filter(
+      (p) => p.tipoLesion && !nombresPolInv.has((p.apellidoYNombre || '').trim().toLowerCase())
+    );
+
     if (
       intervencion.personalPolicial?.tipoLesion &&
       !(intervencion.involucrados || []).some((i) => i.esPersonalPolicial)
@@ -141,6 +155,16 @@ export const TipoLesionesCell: React.FC<TipoLesionesCellProps> = ({
         label: intervencion.personalPolicial.apellidoYNombre || 'Personal Policial',
         valor: intervencion.personalPolicial.tipoLesion,
         pendiente: esTipoLesionADeterminar(intervencion.personalPolicial.tipoLesion),
+      });
+    } else if (polExtras.length > 0) {
+      polExtras.forEach((p, idx) => {
+        list.push({
+          key: `pol-extra-${idx}`,
+          target: { kind: 'policial' },
+          label: p.apellidoYNombre || 'Personal Policial',
+          valor: p.tipoLesion || 'Sin Lesiones',
+          pendiente: esTipoLesionADeterminar(p.tipoLesion),
+        });
       });
     }
 
@@ -241,19 +265,20 @@ export const TipoLesionesCell: React.FC<TipoLesionesCellProps> = ({
         detalleLesiones: editDetalle.trim() || undefined,
       };
 
-      const personalPolicialActualizado =
-        inv.esPersonalPolicial && intervencion.personalPolicial
-          ? {
-              ...intervencion.personalPolicial,
-              tipoLesion: valorFinal as TipoLesionPolicial,
-            }
-          : intervencion.personalPolicial;
-
-      onUpdateIntervencion({
-        ...intervencion,
-        involucrados: actuales,
-        personalPolicial: personalPolicialActualizado,
-      });
+      const polInvs = actuales.filter((i) => i.esPersonalPolicial);
+      if (polInvs.length > 0) {
+        const polSync = syncPersonalPolicialFields(polInvs.map(mapInvolucradoToEfectivo));
+        onUpdateIntervencion({
+          ...intervencion,
+          involucrados: actuales,
+          ...polSync,
+        });
+      } else {
+        onUpdateIntervencion({
+          ...intervencion,
+          involucrados: actuales,
+        });
+      }
     } else if (selectedTarget.kind === 'vehiculo') {
       const idx = selectedTarget.index;
       const vehs = [...(intervencion.vehiculosSiniestro || [])];

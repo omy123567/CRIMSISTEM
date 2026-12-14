@@ -15,7 +15,14 @@ import {
   UserCheck,
   Building2,
   AlertTriangle,
+  Users,
 } from 'lucide-react';
+import { PersonalPolicialListEditor } from '../common/PersonalPolicialListEditor';
+import {
+  formatEfectivoCorto,
+  getCibercrimenPpiList,
+  hasEfectivoData,
+} from '../../utils/personalPolicialUtils';
 
 interface GestionCibercrimenGuardiaModalProps {
   parte: ParteNovedadesGuardia;
@@ -78,9 +85,49 @@ export const GestionCibercrimenGuardiaModal: React.FC<GestionCibercrimenGuardiaM
       }
     }
 
+    if (nuevo.conPersonalPolicialInvolucrado) {
+      const lista = (nuevo.personalPolicialList || []).filter(
+        (p) => hasEfectivoData(p) || (p.jerarquia || '').trim()
+      );
+      const hayIncompletos =
+        lista.length === 0 ||
+        lista.some(
+          (p) =>
+            !p.jerarquia?.trim() ||
+            !p.plaza?.trim() ||
+            !p.apellidoYNombre?.trim()
+        );
+      if (hayIncompletos) {
+        alert(
+          'Al indicar Personal Policial Involucrado, complete Jerarquía, Plaza N° y Apellido y Nombre para cada efectivo agregado.'
+        );
+        return;
+      }
+    }
+
+    const listaFinal = nuevo.conPersonalPolicialInvolucrado
+      ? (nuevo.personalPolicialList || []).filter(
+          (p) => hasEfectivoData(p) || (p.jerarquia || '').trim()
+        )
+      : [];
+    const primero = listaFinal[0];
+
     const item: RegistroCibercrimenGuardia = {
       ...nuevo,
       id: 'ciber-' + Date.now(),
+      conPersonalPolicialInvolucrado: listaFinal.length > 0,
+      personalPolicialList: listaFinal.length > 0 ? listaFinal : undefined,
+      personalPolicial: primero
+        ? {
+            jerarquia: primero.jerarquia,
+            plaza: primero.plaza,
+            apellidoYNombre: primero.apellidoYNombre,
+            dni: primero.dni,
+            rol: primero.rol,
+            unidadRegional: primero.unidadRegional,
+            destino: primero.destino || primero.dependenciaRevista,
+          }
+        : undefined,
     };
 
     const updated = [...registros, item];
@@ -105,6 +152,7 @@ export const GestionCibercrimenGuardiaModal: React.FC<GestionCibercrimenGuardiaM
       apellidoYNombre: '',
       dni: '',
       conPersonalPolicialInvolucrado: false,
+      personalPolicialList: undefined,
       personalPolicial: {
         jerarquia: config.jerarquias[0] || 'Oficial Subayudante',
         plaza: '',
@@ -284,109 +332,30 @@ export const GestionCibercrimenGuardiaModal: React.FC<GestionCibercrimenGuardiaM
                 </div>
               )}
 
-              {/* Especificar si es con Personal Policial Involucrado */}
-              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
-                <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
-                  <input
-                    type="checkbox"
-                    checked={nuevo.conPersonalPolicialInvolucrado || false}
-                    onChange={(e) => setNuevo({ ...nuevo, conPersonalPolicialInvolucrado: e.target.checked })}
-                    className="w-4 h-4 text-purple-700 rounded"
-                  />
-                  <span className="text-purple-900 flex items-center gap-1.5">
-                    <ShieldAlert className="w-4 h-4 text-purple-700" />
-                    <span>¿Es con Personal Policial Involucrado?</span>
-                  </span>
-                </label>
-
-                {nuevo.conPersonalPolicialInvolucrado && (
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-200">
-                    <div>
-                      <label className="block font-semibold text-purple-900 mb-1 text-[11px]">Jerarquía</label>
-                      <select
-                        value={nuevo.personalPolicial?.jerarquia || ''}
-                        onChange={(e) =>
-                          setNuevo({
-                            ...nuevo,
-                            personalPolicial: {
-                              ...(nuevo.personalPolicial || {}),
-                              jerarquia: e.target.value,
-                            },
-                          })
-                        }
-                        className="w-full px-2 py-1 rounded border border-purple-300 bg-white text-[11px]"
-                      >
-                        {config.jerarquias.map((j) => (
-                          <option key={j} value={j}>
-                            {j}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block font-semibold text-purple-900 mb-1 text-[11px]">Plaza N°</label>
-                      <input
-                        type="text"
-                        value={nuevo.personalPolicial?.plaza || ''}
-                        onChange={(e) =>
-                          setNuevo({
-                            ...nuevo,
-                            personalPolicial: {
-                              ...(nuevo.personalPolicial || {}),
-                              plaza: e.target.value,
-                            },
-                          })
-                        }
-                        placeholder="Ej. 1823"
-                        className="w-full px-2 py-1 rounded border border-purple-300 bg-white font-mono text-[11px]"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block font-semibold text-purple-900 mb-1 text-[11px]">Unidad Regional</label>
-                      <select
-                        value={nuevo.personalPolicial?.unidadRegional || ''}
-                        onChange={(e) =>
-                          setNuevo({
-                            ...nuevo,
-                            personalPolicial: {
-                              ...(nuevo.personalPolicial || {}),
-                              unidadRegional: e.target.value,
-                            },
-                          })
-                        }
-                        className="w-full px-2 py-1 rounded border border-purple-300 bg-white text-[11px]"
-                      >
-                        {(config.unidadesRegionales || ['U.R. N° 1', 'U.R. N° 2', 'U.R. N° 3', 'U.R. N° 4', 'U.R. N° 5']).map((ur) => (
-                          <option key={ur} value={ur}>
-                            {ur}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block font-semibold text-purple-900 mb-1 text-[11px]">Destino</label>
-                      <input
-                        type="text"
-                        value={nuevo.personalPolicial?.destino || ''}
-                        onChange={(e) =>
-                          setNuevo({
-                            ...nuevo,
-                            personalPolicial: {
-                              ...(nuevo.personalPolicial || {}),
-                              destino: e.target.value,
-                            },
-                          })
-                        }
-                        placeholder="Comisaría / División"
-                        className="w-full px-2 py-1 rounded border border-purple-300 bg-white text-[11px]"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
+              {/* Especificar si es con Personal Policial Involucrado (uno o múltiples efectivos) */}
+              <PersonalPolicialListEditor
+                checked={Boolean(nuevo.conPersonalPolicialInvolucrado)}
+                onToggleChecked={(checked) =>
+                  setNuevo((prev) => ({
+                    ...prev,
+                    conPersonalPolicialInvolucrado: checked,
+                  }))
+                }
+                toggleLabel="¿Es con Personal Policial Involucrado?"
+                efectivos={nuevo.personalPolicialList || []}
+                onChange={(list) =>
+                  setNuevo((prev) => ({
+                    ...prev,
+                    personalPolicialList: list.length > 0 ? list : undefined,
+                  }))
+                }
+                config={config}
+                personalList={personalList}
+                variant="purple"
+                mode="cibercrimen"
+                showDni={true}
+                datalistId="lista-condiciones-cibercrimen"
+              />
 
               {/* Resumen de la Tarea Realizada */}
               <div>
@@ -473,13 +442,31 @@ export const GestionCibercrimenGuardiaModal: React.FC<GestionCibercrimenGuardiaM
                         )}
                       </td>
                       <td className="py-2 px-3">
-                        {r.conPersonalPolicialInvolucrado ? (
-                          <span className="text-purple-700 font-bold text-[10px] bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200">
-                            SÍ: {r.personalPolicial?.jerarquia} (Plaza {r.personalPolicial?.plaza || 's/p'})
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">No</span>
-                        )}
+                        {(() => {
+                          const ppiList = getCibercrimenPpiList(r);
+                          if (ppiList.length === 0) {
+                            return <span className="text-slate-400">No</span>;
+                          }
+                          return (
+                            <div className="space-y-1">
+                              {ppiList.length > 1 && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold bg-purple-700 text-white px-1.5 py-0.5 rounded">
+                                  <Users className="w-3 h-3" />
+                                  Múltiples efectivos ({ppiList.length})
+                                </span>
+                              )}
+                              {ppiList.map((p, idx) => (
+                                <div
+                                  key={idx}
+                                  className="text-purple-800 font-bold text-[10px] bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200"
+                                >
+                                  {ppiList.length > 1 ? `${idx + 1}. ` : 'SÍ: '}
+                                  {formatEfectivoCorto(p)}
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="py-2 px-2 text-right">
                         <button

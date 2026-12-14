@@ -30,7 +30,9 @@ import {
   LayoutGrid,
   FileSpreadsheet,
   BarChart3,
+  Users,
 } from 'lucide-react';
+import { formatEfectivoCorto, getPersonalPolicialEfectivos, syncPersonalPolicialFields } from '../../utils/personalPolicialUtils';
 import { ExpedienteModal } from './ExpedienteModal';
 import { FaltaOficioModal } from './FaltaOficioModal';
 import { AgrupacionModal } from './AgrupacionModal';
@@ -226,10 +228,19 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
     return expedientesList.filter((exp) => {
       const term = searchTerm.toLowerCase();
 
-      // Búsqueda en personas vinculadas
-      const matchPersonas = exp.personasVinculadas?.some(
-        (p) => (p.apellidoYNombre || '').toLowerCase().includes(term) || (p.dni || '').includes(term)
-      );
+      const efectivosPol = getPersonalPolicialEfectivos(exp);
+
+      // Búsqueda en personas vinculadas y efectivos policiales
+      const matchPersonas =
+        exp.personasVinculadas?.some(
+          (p) => (p.apellidoYNombre || '').toLowerCase().includes(term) || (p.dni || '').includes(term)
+        ) ||
+        efectivosPol.some(
+          (ef) =>
+            (ef.apellidoYNombre || '').toLowerCase().includes(term) ||
+            (ef.plaza || '').toLowerCase().includes(term) ||
+            (ef.dni || '').toLowerCase().includes(term)
+        );
 
       const matchGeneral =
         !term ||
@@ -254,7 +265,8 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
 
       const matchDesde = !fechaDesde || (exp.fechaRegistro && exp.fechaRegistro >= fechaDesde);
       const matchHasta = !fechaHasta || (exp.fechaRegistro && exp.fechaRegistro <= fechaHasta);
-      const matchPPI = !soloPPI || Boolean(exp.ppi?.tienePPI || exp.involucraPersonalPolicial);
+      const matchPPI =
+        !soloPPI || Boolean(exp.ppi?.tienePPI || exp.involucraPersonalPolicial || efectivosPol.length > 0);
 
       return (
         (matchGeneral || matchPersonas) &&
@@ -283,9 +295,17 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
   const filteredCasosFalta = useMemo(() => {
     return casosFaltaOficioList.filter((c) => {
       const term = searchTerm.toLowerCase();
-      const matchPersonas = c.personasVinculadas?.some(
-        (p) => (p.apellidoYNombre || '').toLowerCase().includes(term) || (p.dni || '').includes(term)
-      );
+      const efectivosCaso = getPersonalPolicialEfectivos(c);
+      const matchPersonas =
+        c.personasVinculadas?.some(
+          (p) => (p.apellidoYNombre || '').toLowerCase().includes(term) || (p.dni || '').includes(term)
+        ) ||
+        efectivosCaso.some(
+          (ef) =>
+            (ef.apellidoYNombre || '').toLowerCase().includes(term) ||
+            (ef.plaza || '').toLowerCase().includes(term) ||
+            (ef.dni || '').toLowerCase().includes(term)
+        );
       const matchGeneral =
         !term ||
         (c.origenIntervencion || '').toLowerCase().includes(term) ||
@@ -299,7 +319,7 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
         filtroDependencia === 'todas' || c.dependenciaSolicitante === filtroDependencia;
       const matchDesde = !fechaDesde || (c.fechaRegistro && c.fechaRegistro >= fechaDesde);
       const matchHasta = !fechaHasta || (c.fechaRegistro && c.fechaRegistro <= fechaHasta);
-      const matchPPI = !soloPPI || Boolean(c.involucraPersonalPolicial);
+      const matchPPI = !soloPPI || Boolean(c.involucraPersonalPolicial || efectivosCaso.length > 0);
 
       return (matchGeneral || matchPersonas) && matchReq && matchDep && matchDesde && matchHasta && matchPPI;
     });
@@ -338,6 +358,9 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
     };
     onSaveCasoFaltaOficio(casoActualizado);
 
+    const polSync = syncPersonalPolicialFields(getPersonalPolicialEfectivos(casoParaRecepcionar));
+    const firstPol = polSync.personalPolicial;
+
     // Opcionalmente crear el Expediente formal
     const nuevoExp: ExpedienteJudicial = {
       id: 'exp-' + Date.now(),
@@ -352,7 +375,18 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
       tareaRealizada: casoParaRecepcionar.tareaRealizada,
       resumen: casoParaRecepcionar.resumen || `Personas: ${(casoParaRecepcionar.personasVinculadas || []).map(p => `${p.apellidoYNombre} (${p.dni})`).join(', ')}`,
       estadoEntrega: 'No entregado',
-      ppi: { tienePPI: false },
+      ...polSync,
+      ppi: firstPol
+        ? {
+            tienePPI: true,
+            jerarquia: firstPol.jerarquia,
+            plaza: firstPol.plaza,
+            apellidoYNombre: firstPol.apellidoYNombre,
+            dni: firstPol.dni,
+            rol: firstPol.rol,
+            dependencia: firstPol.dependenciaRevista,
+          }
+        : { tienePPI: false },
       personasVinculadas: casoParaRecepcionar.personasVinculadas,
       casosAgrupadosIds: [casoParaRecepcionar.id],
       createdAt: new Date().toISOString(),
@@ -384,11 +418,19 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value);
 
-    const ppiTotal = expedientesList.filter((e) => e.ppi?.tienePPI || e.involucraPersonalPolicial).length;
+    const ppiTotal = expedientesList.filter(
+      (e) => e.ppi?.tienePPI || e.involucraPersonalPolicial || getPersonalPolicialEfectivos(e).length > 0
+    ).length;
+    const multiPpiTotal = expedientesList.filter((e) => getPersonalPolicialEfectivos(e).length > 1).length;
 
     return {
       kpis: [
-        { label: 'Total Expedientes', value: total, detail: `${ppiTotal} con PPI involucrado`, tone: 'navy' as const },
+        {
+          label: 'Total Expedientes',
+          value: total,
+          detail: multiPpiTotal > 0 ? `${ppiTotal} con PPI (${multiPpiTotal} múltiples)` : `${ppiTotal} con PPI involucrado`,
+          tone: 'navy' as const,
+        },
         { label: 'Elevados / Entregados', value: elevados, detail: `${total > 0 ? Math.round((elevados / total) * 100) : 0}% cumplidos`, tone: 'emerald' as const },
         { label: 'En Trámite / Falta Oficio', value: pendientes, detail: `Sin oficio pendientes: ${faltaOficioPend}`, tone: 'amber' as const },
         { label: 'Resguardo de Evidencia', value: resguardoPersonas, detail: 'Personas vinculadas (regla oficial)', tone: 'blue' as const },
@@ -779,14 +821,29 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
                           <span className="text-xs text-slate-400 font-mono">
                             Reg: {exp.fechaRegistro}
                           </span>
-                          {exp.ppi?.tienePPI && (
-                            <span className="text-[10px] font-bold bg-purple-100 text-purple-900 border border-purple-300 px-2 py-0.5 rounded-full flex items-center gap-1">
-                              <AlertTriangle className="w-3 h-3 text-purple-600" />
-                              <span>
-                                PPI: {exp.ppi.jerarquia} {exp.ppi.apellidoYNombre}
-                              </span>
-                            </span>
-                          )}
+                          {(() => {
+                            const efectivosExp = getPersonalPolicialEfectivos(exp);
+                            if (!exp.ppi?.tienePPI && !exp.involucraPersonalPolicial && efectivosExp.length === 0) return null;
+                            return (
+                              <>
+                                {efectivosExp.length > 1 && (
+                                  <span className="text-[10px] font-extrabold bg-red-100 text-red-900 border border-red-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                                    <Users className="w-3 h-3 text-red-700" />
+                                    <span>Múltiples efectivos ({efectivosExp.length})</span>
+                                  </span>
+                                )}
+                                <span className="text-[10px] font-bold bg-purple-100 text-purple-900 border border-purple-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                                  <AlertTriangle className="w-3 h-3 text-purple-600 shrink-0" />
+                                  <span>
+                                    PPI:{' '}
+                                    {efectivosExp.length > 0
+                                      ? efectivosExp.map((ef) => formatEfectivoCorto(ef)).join(' | ')
+                                      : `${exp.ppi?.jerarquia || ''} ${exp.ppi?.apellidoYNombre || ''}`.trim()}
+                                  </span>
+                                </span>
+                              </>
+                            );
+                          })()}
                         </div>
                         <h3 className="font-bold text-sm text-slate-900 mt-1.5">
                           {exp.caratulaOrigen}
@@ -996,8 +1053,24 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
                         <td className="px-3 py-2.5 text-slate-600 max-w-[140px] truncate" title={exp.dependenciaSolicitante}>
                           {exp.dependenciaSolicitante}
                         </td>
-                        <td className="px-3 py-2.5 font-medium text-slate-800 max-w-[200px] truncate" title={exp.caratulaOrigen}>
-                          {exp.caratulaOrigen}
+                        <td className="px-3 py-2.5 font-medium text-slate-800 max-w-[220px]" title={exp.caratulaOrigen}>
+                          <div className="truncate">{exp.caratulaOrigen}</div>
+                          {(() => {
+                            const efectivosExp = getPersonalPolicialEfectivos(exp);
+                            if (!exp.ppi?.tienePPI && !exp.involucraPersonalPolicial && efectivosExp.length === 0) return null;
+                            return (
+                              <div className="mt-0.5 flex flex-wrap gap-1">
+                                {efectivosExp.length > 1 && (
+                                  <span className="text-[9px] font-extrabold bg-red-100 text-red-900 border border-red-300 px-1.5 py-0.2 rounded">
+                                    Múltiples ({efectivosExp.length})
+                                  </span>
+                                )}
+                                <span className="text-[9px] font-bold bg-purple-100 text-purple-900 border border-purple-300 px-1.5 py-0.2 rounded truncate max-w-[210px]">
+                                  PPI: {efectivosExp.length > 0 ? efectivosExp.map((ef) => formatEfectivoCorto(ef)).join(' | ') : `${exp.ppi?.jerarquia || ''} ${exp.ppi?.apellidoYNombre || ''}`.trim()}
+                                </span>
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="px-3 py-2.5">
                           <span className="font-semibold text-blue-900 bg-blue-50 px-2 py-0.5 rounded text-[11px] border border-blue-200 whitespace-nowrap">
@@ -1102,6 +1175,22 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
                           <span className="text-slate-700 font-medium">{exp.personalInstruccion}</span>
                         </div>
                       )}
+                      {(() => {
+                        const efectivosExp = getPersonalPolicialEfectivos(exp);
+                        if (!exp.ppi?.tienePPI && !exp.involucraPersonalPolicial && efectivosExp.length === 0) return null;
+                        return (
+                          <div className="pt-1 flex flex-wrap gap-1">
+                            {efectivosExp.length > 1 && (
+                              <span className="text-[10px] font-extrabold bg-red-100 text-red-900 border border-red-300 px-1.5 py-0.5 rounded">
+                                Múltiples efectivos ({efectivosExp.length})
+                              </span>
+                            )}
+                            <span className="text-[10px] font-bold bg-purple-100 text-purple-900 border border-purple-300 px-1.5 py-0.5 rounded">
+                              PPI: {efectivosExp.length > 0 ? efectivosExp.map((ef) => formatEfectivoCorto(ef)).join(' | ') : `${exp.ppi?.jerarquia || ''} ${exp.ppi?.apellidoYNombre || ''}`.trim()}
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
 
@@ -1478,6 +1567,22 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
                                 {exp.resumen}
                               </div>
                             )}
+                            {(() => {
+                              const efectivosExp = getPersonalPolicialEfectivos(exp);
+                              if (!exp.ppi?.tienePPI && !exp.involucraPersonalPolicial && efectivosExp.length === 0) return null;
+                              return (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {efectivosExp.length > 1 && (
+                                    <span className="text-[9px] font-extrabold bg-red-100 text-red-900 border border-red-300 px-1.5 py-0.5 rounded">
+                                      Múltiples efectivos ({efectivosExp.length})
+                                    </span>
+                                  )}
+                                  <span className="text-[9px] font-bold bg-purple-100 text-purple-900 border border-purple-300 px-1.5 py-0.5 rounded">
+                                    PPI: {efectivosExp.length > 0 ? efectivosExp.map((ef) => formatEfectivoCorto(ef)).join(' | ') : `${exp.ppi?.jerarquia || ''} ${exp.ppi?.apellidoYNombre || ''}`.trim()}
+                                  </span>
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="border border-slate-300 px-3 py-2">
                             <span className="inline-block bg-blue-100 text-blue-950 border border-blue-300 px-2 py-0.5 rounded font-bold text-[10px]">
@@ -1684,6 +1789,31 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
                               ))}
                             </div>
                           )}
+
+                          {/* Personal Policial Involucrado */}
+                          {(() => {
+                            const efectivosCaso = getPersonalPolicialEfectivos(caso);
+                            if (!caso.involucraPersonalPolicial && efectivosCaso.length === 0) return null;
+                            return (
+                              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                {efectivosCaso.length > 1 && (
+                                  <span className="text-[10px] font-extrabold bg-red-100 text-red-900 border border-red-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                                    <Users className="w-3 h-3 text-red-700" />
+                                    <span>Múltiples efectivos ({efectivosCaso.length})</span>
+                                  </span>
+                                )}
+                                <span className="text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                                  <ShieldAlert className="w-3 h-3 text-amber-700 shrink-0" />
+                                  <span>
+                                    Personal Policial:{' '}
+                                    {efectivosCaso.length > 0
+                                      ? efectivosCaso.map((ef) => formatEfectivoCorto(ef)).join(' | ')
+                                      : `${caso.personalPolicial?.jerarquia || ''} ${caso.personalPolicial?.apellidoYNombre || ''}`.trim()}
+                                  </span>
+                                </span>
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
 

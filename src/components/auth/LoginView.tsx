@@ -1,6 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { UsuarioSistema, DelegacionPolicial } from '../../types/police';
-import { loginOnServer, verify2faLoginOnServer } from '../../services/apiService';
+import {
+  loginOnServer,
+  verify2faLoginOnServer,
+  fetchBootstrapStatus,
+  bootstrapInitialSuperadmin,
+} from '../../services/apiService';
 import { verificarOfflineVerifier } from '../../services/securityClient';
 import {
   Lock,
@@ -16,6 +21,8 @@ import {
   KeyRound,
   Laptop,
   AlertTriangle,
+  UserPlus,
+  X,
 } from 'lucide-react';
 
 interface LoginViewProps {
@@ -45,10 +52,96 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [offlineNotice, setOfflineNotice] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
+  // Estado para inicialización única cuando no existe ningún usuario en la base de datos
+  const [needsBootstrap, setNeedsBootstrap] = useState(false);
+  const [showBootstrapModal, setShowBootstrapModal] = useState(false);
+  const [bootUsername, setBootUsername] = useState('');
+  const [bootEmail, setBootEmail] = useState('');
+  const [bootFullName, setBootFullName] = useState('');
+  const [bootPassword, setBootPassword] = useState('');
+  const [bootConfirmPassword, setBootConfirmPassword] = useState('');
+  const [bootShowPassword, setBootShowPassword] = useState(false);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [bootLoading, setBootLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchBootstrapStatus().then((status) => {
+      if (active && !status.offline && status.initialized === false) {
+        setNeedsBootstrap(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const shieldImg =
     '/assets/aistudio/ChatGPT_Image_25_mar_2026__11_53_05_a.m.-removebg-preview_0693dcbf.png';
 
   const effectiveUsersList = usuariosList || [];
+
+  const openBootstrapModal = () => {
+    const typed = usernameOrEmail.trim();
+    if (typed && typed.includes('@')) {
+      setBootEmail(typed.toLowerCase());
+      setBootUsername('');
+    } else if (typed) {
+      setBootUsername(typed.toLowerCase());
+      setBootEmail('');
+    } else {
+      setBootUsername('');
+      setBootEmail('');
+    }
+    setBootFullName('');
+    setBootPassword(password.trim());
+    setBootConfirmPassword('');
+    setBootError(null);
+    setShowBootstrapModal(true);
+  };
+
+  const handleBootstrapSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBootError(null);
+
+    const cleanUser = bootUsername.trim().toLowerCase();
+    const cleanPass = bootPassword.trim();
+    const cleanConfirm = bootConfirmPassword.trim();
+
+    if (!/^[a-z0-9._-]{3,40}$/.test(cleanUser)) {
+      setBootError('El usuario debe tener entre 3 y 40 caracteres (letras, números, punto, guión o guión bajo).');
+      return;
+    }
+
+    if (cleanPass !== cleanConfirm) {
+      setBootError('Las contraseñas ingresadas no coinciden.');
+      return;
+    }
+
+    setBootLoading(true);
+    const res = await bootstrapInitialSuperadmin({
+      username: cleanUser,
+      password: cleanPass,
+      email: bootEmail.trim() || undefined,
+      apellidoYNombre: bootFullName.trim() || undefined,
+    });
+    setBootLoading(false);
+
+    if (!res.ok || !res.user) {
+      if (res.status === 403) {
+        setNeedsBootstrap(false);
+        setShowBootstrapModal(false);
+        setErrorMsg(res.error || 'El sistema ya cuenta con usuarios registrados.');
+        return;
+      }
+      setBootError(res.error || 'No se pudo crear el Superadmin inicial.');
+      return;
+    }
+
+    setNeedsBootstrap(false);
+    setShowBootstrapModal(false);
+    onLoginSuccess(res.user);
+  };
 
   const handleLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -92,9 +185,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
         return;
       }
 
-      // Si el servidor respondió rechazando credenciales o bloqueando por fuerza bruta (401/429)
+      // Si el servidor respondió rechazando credenciales o bloqueando por fuerza bruta (401/429/503)
       if (!serverRes.offline) {
         setIsLoading(false);
+        if (serverRes.status === 503) {
+          setNeedsBootstrap(true);
+        }
         setErrorMsg(serverRes.error || 'Credenciales incorrectas o usuario inactivo.');
         return;
       }
@@ -289,6 +385,24 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 </>
               )}
             </button>
+
+            {needsBootstrap && (
+              <div className="pt-2 border-t border-slate-800/80">
+                <div className="p-3 bg-emerald-950/40 border border-emerald-700/50 rounded-xl flex flex-col gap-2">
+                  <p className="text-[11px] text-emerald-200 leading-snug">
+                    Base de usuarios vacía. Configure el primer <strong>Superadmin</strong> para acceder y crear al resto del personal.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={openBootstrapModal}
+                    className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wider transition-colors cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>Crear Superadmin Inicial</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </form>
         ) : (
           /* PASO 2: VERIFICACIÓN GOOGLE AUTHENTICATOR + DISPOSITIVO DE CONFIANZA */
@@ -408,6 +522,150 @@ export const LoginView: React.FC<LoginViewProps> = ({
           Acceso Restringido a Personal Policial y Pericial Autorizado
         </p>
       </footer>
+
+      {/* Modal único de registro de Superadmin Inicial (desaparece al existir el 1° usuario) */}
+      {showBootstrapModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 space-y-4 relative">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-black text-white uppercase tracking-wide flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  <span>Registrar Superadmin Inicial</span>
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Habilitado únicamente en el primer arranque sin usuarios. Esta opción se bloqueará automáticamente luego de crear la cuenta.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBootstrapModal(false)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
+                aria-label="Cerrar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {bootError && (
+              <div className="bg-red-950/80 border border-red-800 text-red-200 px-3 py-2 rounded-xl text-[11px] flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <span>{bootError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleBootstrapSubmit} autoComplete="off" className="space-y-3 text-xs">
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">
+                  Usuario Superadmin: *
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={bootUsername}
+                  onChange={(e) => setBootUsername(e.target.value)}
+                  placeholder="ej: superadmin"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">
+                    Correo (opcional):
+                  </label>
+                  <input
+                    type="email"
+                    value={bootEmail}
+                    onChange={(e) => setBootEmail(e.target.value)}
+                    placeholder="admin@policia.gob.ar"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">
+                    Nombre / Cargo (opcional):
+                  </label>
+                  <input
+                    type="text"
+                    value={bootFullName}
+                    onChange={(e) => setBootFullName(e.target.value)}
+                    placeholder="Administrador Superior"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-slate-300 font-semibold">
+                    Contraseña: *
+                  </label>
+                  <span className="text-[10px] text-slate-400">8+ car., mayús., minús. y número</span>
+                </div>
+                <div className="relative">
+                  <input
+                    type={bootShowPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="new-password"
+                    value={bootPassword}
+                    onChange={(e) => setBootPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full pl-3 pr-9 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setBootShowPassword(!bootShowPassword)}
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    {bootShowPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">
+                  Confirmar contraseña: *
+                </label>
+                <input
+                  type={bootShowPassword ? 'text' : 'password'}
+                  required
+                  autoComplete="new-password"
+                  value={bootConfirmPassword}
+                  onChange={(e) => setBootConfirmPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBootstrapModal(false)}
+                  className="px-3.5 py-2 rounded-xl border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-semibold cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={bootLoading}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-800 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+                >
+                  {bootLoading ? (
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <>
+                      <ShieldCheck className="w-4 h-4" />
+                      <span>Crear y Entrar</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

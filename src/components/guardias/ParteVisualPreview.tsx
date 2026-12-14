@@ -17,6 +17,11 @@ import {
   getResumenLesionADeterminarIntervencion,
   getResumenLesionADeterminarParte,
 } from '../../utils/lesionesUtils';
+import {
+  formatResumenPersonalPolicialReporte,
+  getCibercrimenPpiList,
+  getPersonalPolicialEfectivos,
+} from '../../utils/personalPolicialUtils';
 
 interface ParteVisualPreviewProps {
   parte: ParteNovedadesGuardia;
@@ -467,6 +472,25 @@ export const ParteVisualPreview: React.FC<ParteVisualPreviewProps> = ({
                         </tr>
                       )}
 
+                      {/* PERSONAL POLICIAL INVOLUCRADO (SIMPLE O MÚLTIPLE) */}
+                      {(() => {
+                        const efectivosPol = getPersonalPolicialEfectivos(interv);
+                        if (!interv.involucraPersonalPolicial && efectivosPol.length === 0) return null;
+                        return (
+                          <tr className="border-b border-slate-900 bg-red-50/40 print:bg-transparent">
+                            <td className="p-1.5 px-2 font-bold underline border-r border-slate-900 text-red-900">
+                              {efectivosPol.length > 1 ? 'PERSONAL POLICIAL (MÚLTIPLES):' : 'PERSONAL POLICIAL:'}
+                            </td>
+                            <td colSpan={3} className="p-1.5 px-2 whitespace-pre-line font-semibold text-slate-900">
+                              {efectivosPol.length > 0
+                                ? formatResumenPersonalPolicialReporte(efectivosPol)
+                                : `${interv.personalPolicial?.jerarquia || ''} ${interv.personalPolicial?.apellidoYNombre || ''}`.trim() ||
+                                  'Efectivo policial involucrado'}
+                            </td>
+                          </tr>
+                        );
+                      })()}
+
                       {/* REFERENCIA */}
                       {interv.referencia && (
                         <tr className="border-b border-slate-900">
@@ -615,9 +639,13 @@ export const ParteVisualPreview: React.FC<ParteVisualPreviewProps> = ({
                 {parte.cibercrimenRegistros.map((c, cIdx) => {
                   const tareaDesc = c.tareaRealizada === 'Otro' ? c.otraTarea || 'Otro' : c.tareaRealizada;
                   const personaDni = c.apellidoYNombre ? `${c.apellidoYNombre} (DNI: ${c.dni || '---'})` : null;
-                  const ppi = c.conPersonalPolicialInvolucrado
-                    ? `${c.personalPolicial?.jerarquia || ''} (Plaza: ${c.personalPolicial?.plaza || 's/p'}) - ${c.personalPolicial?.destino || ''}`
-                    : null;
+                  const ppiList = getCibercrimenPpiList(c);
+                  const ppiTexto =
+                    ppiList.length > 0
+                      ? formatResumenPersonalPolicialReporte(ppiList)
+                      : c.conPersonalPolicialInvolucrado
+                      ? `${c.personalPolicial?.jerarquia || ''} (Plaza: ${c.personalPolicial?.plaza || 's/p'}) - ${c.personalPolicial?.destino || ''}`
+                      : null;
 
                   return (
                     <tr key={c.id || cIdx} className="border-b border-slate-900 last:border-b-0 hover:bg-slate-50">
@@ -648,10 +676,12 @@ export const ParteVisualPreview: React.FC<ParteVisualPreviewProps> = ({
                         {personaDni && (
                           <div className="font-semibold text-slate-900">{personaDni}</div>
                         )}
-                        {ppi && (
-                          <div className="text-red-700 font-bold font-mono mt-0.5">PPI: {ppi}</div>
+                        {ppiTexto && (
+                          <div className="text-red-700 font-bold mt-0.5 whitespace-pre-line">
+                            {ppiList.length > 1 ? ppiTexto : `PPI: ${ppiTexto}`}
+                          </div>
                         )}
-                        {!personaDni && !ppi && <span className="text-slate-400">---</span>}
+                        {!personaDni && !ppiTexto && <span className="text-slate-400">---</span>}
                       </td>
                     </tr>
                   );

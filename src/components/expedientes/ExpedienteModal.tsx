@@ -25,6 +25,11 @@ import { SearchableSelect } from '../common/SearchableSelect';
 import { ImageEditorModal } from '../common/ImageEditorModal';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
 import { db } from '../../db/database';
+import { PersonalPolicialListEditor } from '../common/PersonalPolicialListEditor';
+import {
+  getPersonalPolicialEfectivos,
+  syncPersonalPolicialFields,
+} from '../../utils/personalPolicialUtils';
 
 interface ExpedienteModalProps {
   expediente?: ExpedienteJudicial | null;
@@ -46,8 +51,15 @@ export const ExpedienteModal: React.FC<ExpedienteModalProps> = ({
 
   const [formData, setFormData] = useState<ExpedienteJudicial>(() => {
     if (expediente) {
+      const iniciales = getPersonalPolicialEfectivos(expediente);
       return {
         ...expediente,
+        involucraPersonalPolicial:
+          Boolean(expediente.involucraPersonalPolicial) ||
+          Boolean(expediente.ppi?.tienePPI) ||
+          iniciales.length > 0,
+        personalPolicialList:
+          iniciales.length > 0 ? iniciales : expediente.personalPolicialList,
         ppi: expediente.ppi || { tienePPI: false, jerarquia: 'Oficial Ayudante', apellidoYNombre: '', dni: '' },
       };
     }
@@ -208,21 +220,45 @@ export const ExpedienteModal: React.FC<ExpedienteModalProps> = ({
       return;
     }
 
-    const tienePPI = Boolean(formData.ppi?.tienePPI);
-    const ppiData = formData.ppi;
+    const tienePPI = Boolean(formData.involucraPersonalPolicial || formData.ppi?.tienePPI);
+    const efectivosActuales = formData.personalPolicialList?.length
+      ? formData.personalPolicialList
+      : formData.personalPolicial
+      ? [formData.personalPolicial]
+      : formData.ppi?.tienePPI
+      ? [
+          {
+            jerarquia: formData.ppi.jerarquia || config.jerarquias[0],
+            plaza: formData.ppi.plaza || '',
+            apellidoYNombre: formData.ppi.apellidoYNombre || '',
+            dni: formData.ppi.dni,
+            rol: formData.ppi.rol || 'Imputado',
+            dependenciaRevista: formData.ppi.dependencia,
+          },
+        ]
+      : [];
 
-    if (tienePPI && ppiData) {
-      if (
-        !ppiData.apellidoYNombre?.trim() ||
-        !ppiData.plaza?.trim() ||
-        !ppiData.jerarquia?.trim()
-      ) {
+    if (tienePPI) {
+      const hayIncompletos =
+        efectivosActuales.length === 0 ||
+        efectivosActuales.some(
+          (p) =>
+            !p.apellidoYNombre?.trim() ||
+            !p.plaza?.trim() ||
+            !p.jerarquia?.trim()
+        );
+      if (hayIncompletos) {
         alert(
-          'Al indicar que la causa registra Personal Policial Involucrado, es obligatorio especificar Jerarquía, Plaza, y Apellido y Nombre.'
+          'Al indicar que la causa registra Personal Policial Involucrado, es obligatorio especificar Jerarquía, Plaza, y Apellido y Nombre para cada efectivo.'
         );
         return;
       }
     }
+
+    const polSync = tienePPI
+      ? syncPersonalPolicialFields(efectivosActuales)
+      : syncPersonalPolicialFields([]);
+    const firstPol = polSync.personalPolicial;
 
     // Compatibilidad nroOficioLetras
     const nroOficioFormateado = formData.nroOficio?.trim()
@@ -231,19 +267,21 @@ export const ExpedienteModal: React.FC<ExpedienteModalProps> = ({
 
     onSave({
       ...formData,
+      ...polSync,
       nroOficioLetras: nroOficioFormateado,
       personalInstruccion: formData.personalACargo || formData.personalInstruccion,
-      involucraPersonalPolicial: tienePPI,
-      personalPolicial: tienePPI && ppiData
-        ? {
-            jerarquia: ppiData.jerarquia || config.jerarquias[0],
-            plaza: ppiData.plaza || '',
-            apellidoYNombre: ppiData.apellidoYNombre || '',
-            dni: ppiData.dni,
-            rol: ppiData.rol || 'Imputado',
-            dependenciaRevista: ppiData.dependencia,
-          }
-        : undefined,
+      ppi:
+        polSync.involucraPersonalPolicial && firstPol
+          ? {
+              tienePPI: true,
+              jerarquia: firstPol.jerarquia || config.jerarquias[0],
+              plaza: firstPol.plaza || '',
+              apellidoYNombre: firstPol.apellidoYNombre || '',
+              dni: firstPol.dni,
+              rol: firstPol.rol || 'Imputado',
+              dependencia: firstPol.dependenciaRevista,
+            }
+          : { tienePPI: false, jerarquia: 'Oficial Ayudante', apellidoYNombre: '', dni: '' },
       updatedAt: new Date().toISOString(),
     });
   };
@@ -758,148 +796,49 @@ export const ExpedienteModal: React.FC<ExpedienteModalProps> = ({
           </div>
 
           {/* PPI: Personal Policial Involucrado */}
-          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
-            <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
-              <input
-                type="checkbox"
-                checked={formData.ppi?.tienePPI || false}
-                onChange={(e) => updatePpi({ tienePPI: e.target.checked })}
-                className="w-4 h-4 text-purple-600 rounded"
-              />
-              <span className="text-purple-800 flex items-center gap-1.5">
-                <ShieldAlert className="w-4 h-4 text-purple-600" />
-                <span>¿Registra Personal Policial Involucrado (PPI)?</span>
-              </span>
-            </label>
-
-            {formData.ppi?.tienePPI && (
-              <div className="space-y-3 pt-2 border-t border-slate-200">
-                {personalList.length > 0 && (
-                  <div>
-                    <label className="block text-[11px] font-semibold text-purple-950 mb-1">
-                      Seleccionar desde Nómina Policial (Opcional para autocompletar):
-                    </label>
-                    <select
-                      onChange={(e) => {
-                        const p = personalList.find((item) => item.id === e.target.value);
-                        if (p) {
-                          updatePpi({
-                            jerarquia: p.jerarquia,
-                            plaza: p.plaza || '',
-                            apellidoYNombre: p.apellidoYNombre,
-                            dni: p.dni,
-                            dependencia: p.seccionGrupo || '',
-                          });
-                        }
-                      }}
-                      className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-purple-300 bg-white"
-                    >
-                      <option value="">-- Seleccionar efectivo de la nómina --</option>
-                      {personalList.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.jerarquia} {p.apellidoYNombre} (Plaza: {p.plaza || 's/p'}) - DNI {p.dni}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block font-semibold text-purple-900 mb-1">Jerarquía *</label>
-                    <select
-                      value={formData.ppi?.jerarquia || 'Oficial Ayudante'}
-                      onChange={(e) => updatePpi({ jerarquia: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-purple-300 bg-white"
-                    >
-                      {config.jerarquias.map((j) => (
-                        <option key={j} value={j}>
-                          {j}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-purple-900 mb-1">Plaza N° *</label>
-                    <input
-                      type="text"
-                      required={formData.ppi?.tienePPI || false}
-                      value={formData.ppi?.plaza || ''}
-                      onChange={(e) => updatePpi({ plaza: e.target.value })}
-                      placeholder="Ej. 1420"
-                      className="w-full px-3 py-2 rounded-lg border border-purple-300 bg-white font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-purple-900 mb-1">Apellido y Nombre *</label>
-                    <input
-                      type="text"
-                      required={formData.ppi?.tienePPI || false}
-                      value={formData.ppi?.apellidoYNombre || ''}
-                      onChange={(e) => updatePpi({ apellidoYNombre: e.target.value })}
-                      placeholder="Efectivo involucrado"
-                      className="w-full px-3 py-2 rounded-lg border border-purple-300 bg-white font-bold"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block font-semibold text-purple-900 mb-1">DNI del Efectivo</label>
-                    <input
-                      type="text"
-                      value={formData.ppi?.dni || ''}
-                      onChange={(e) => updatePpi({ dni: e.target.value })}
-                      placeholder="DNI"
-                      className="w-full px-3 py-2 rounded-lg border border-purple-300 bg-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-purple-900 mb-1">
-                      Rol / Condición en la Causa *
-                    </label>
-                    <input
-                      type="text"
-                      list="lista-condiciones-policiales-exp"
-                      value={formData.ppi?.rol || ''}
-                      onChange={(e) => updatePpi({ rol: e.target.value })}
-                      placeholder="Seleccione o escriba condición..."
-                      className="w-full px-3 py-2 rounded-lg border border-purple-300 bg-white font-semibold text-slate-800"
-                    />
-                    <datalist id="lista-condiciones-policiales-exp">
-                      <option value="Imputado" />
-                      <option value="Damnificado / Víctima" />
-                      <option value="Conductor" />
-                      <option value="Acompañante" />
-                      <option value="Testigo" />
-                      <option value="Demorado / Aprehendido" />
-                      <option value="Denunciante" />
-                      <option value="Involucrado" />
-                      <option value="Sumariado Administrativo" />
-                      <option value="Franco de Servicio" />
-                      <option value="En Acto de Servicio" />
-                      <option value="Personal en Disponibilidad / Pasiva" />
-                      <option value="Personal Retirado" />
-                    </datalist>
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-purple-900 mb-1">Dependencia de Revista</label>
-                    <input
-                      type="text"
-                      value={formData.ppi?.dependencia || ''}
-                      onChange={(e) => updatePpi({ dependencia: e.target.value })}
-                      placeholder="Unidad/Comisaría/Fuerza donde revista"
-                      className="w-full px-3 py-2 rounded-lg border border-purple-300 bg-white"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+          <PersonalPolicialListEditor
+            checked={Boolean(formData.involucraPersonalPolicial || formData.ppi?.tienePPI)}
+            onToggleChecked={(checked) =>
+              setFormData((prev) => ({
+                ...prev,
+                involucraPersonalPolicial: checked,
+                ppi: {
+                  ...(prev.ppi || {}),
+                  tienePPI: checked,
+                },
+              }))
+            }
+            toggleLabel="¿Registra Personal Policial Involucrado (PPI)?"
+            efectivos={
+              formData.personalPolicialList ||
+              (formData.personalPolicial
+                ? [formData.personalPolicial]
+                : formData.ppi?.tienePPI
+                ? [
+                    {
+                      jerarquia: formData.ppi.jerarquia || config.jerarquias[0] || 'Oficial Ayudante',
+                      plaza: formData.ppi.plaza || '',
+                      apellidoYNombre: formData.ppi.apellidoYNombre || '',
+                      dni: formData.ppi.dni || '',
+                      rol: formData.ppi.rol || 'Imputado',
+                      dependenciaRevista: formData.ppi.dependencia || '',
+                    },
+                  ]
+                : [])
+            }
+            onChange={(list) =>
+              setFormData((prev) => ({
+                ...prev,
+                personalPolicialList: list.length > 0 ? list : undefined,
+                personalPolicial: list[0],
+              }))
+            }
+            config={config}
+            personalList={personalList}
+            variant="purple"
+            showDni={true}
+            datalistId="lista-condiciones-policiales-exp"
+          />
 
           {/* Estado de Elevación / Entrega */}
           <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">

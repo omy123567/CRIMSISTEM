@@ -62,6 +62,7 @@ import { LicenciasPolicialesView } from './components/licencias/LicenciasPolicia
 import { MemosNotasView } from './components/memos/MemosNotasView';
 import { InventarioView } from './components/inventario/InventarioView';
 import { esTipoLesionADeterminar, getResumenLesionADeterminarIntervencion } from './utils/lesionesUtils';
+import { getPersonalPolicialEfectivos } from './utils/personalPolicialUtils';
 import {
   extractNumeroFolioFromText,
   findMemoForFolio,
@@ -1265,25 +1266,30 @@ export default function App() {
       (inter.hecho || '').toUpperCase().includes('TRANSITO') ||
       (inter.hecho || '').toUpperCase().includes('TRÁNSITO');
 
-    const polInvolucrado = (inter.involucrados || []).find((i) => i.esPersonalPolicial);
+    const efectivosPol = getPersonalPolicialEfectivos(inter);
+    const polInvolucradosInv = (inter.involucrados || []).filter((i) => i.esPersonalPolicial);
+    const polInvolucrado = polInvolucradosInv[0];
     const tienePersonalPolicial =
       inter.involucraPersonalPolicial ||
       Boolean(inter.personalPolicial?.apellidoYNombre) ||
-      Boolean(polInvolucrado);
+      efectivosPol.length > 0;
 
     if (esAccidente && tienePersonalPolicial) {
       const regExistente = accidentologiaList.find((a) => a.intervencionId === inter.id);
       const fecha = inter.inspeccionFecha || new Date().toISOString().slice(0, 10);
       const codigo = regExistente ? regExistente.codigo : calcularCodigoMensual(fecha, accidentologiaList);
 
-      const jerarquia = polInvolucrado?.jerarquia || inter.personalPolicial?.jerarquia || 'Oficial';
-      const apellidoYNombre = polInvolucrado?.apellidoYNombre || inter.personalPolicial?.apellidoYNombre || 'Personal Policial';
+      const primerEf = efectivosPol[0];
+      const jerarquia = polInvolucrado?.jerarquia || primerEf?.jerarquia || inter.personalPolicial?.jerarquia || 'Oficial';
+      const apellidoYNombre = polInvolucrado?.apellidoYNombre || primerEf?.apellidoYNombre || inter.personalPolicial?.apellidoYNombre || 'Personal Policial';
       const edad = polInvolucrado?.edad || 30;
-      const destino = polInvolucrado?.destino || inter.personalPolicial?.destino || config.dependencia || 'División Policía Científica';
-      const unidadRegional = polInvolucrado?.unidadRegional || config.unidadRegional || 'Unidad Regional Cuatro';
+      const destino = polInvolucrado?.destino || primerEf?.destino || primerEf?.dependenciaRevista || inter.personalPolicial?.destino || config.dependencia || 'División Policía Científica';
+      const unidadRegional = polInvolucrado?.unidadRegional || primerEf?.unidadRegional || config.unidadRegional || 'Unidad Regional Cuatro';
 
-      const tipoLesiones = polInvolucrado?.tipoLesion || inter.personalPolicial?.tipoLesion || '';
-      const alcohotest = polInvolucrado?.alcohotest || '';
+      const tipoLesiones = polInvolucrado?.tipoLesion || primerEf?.tipoLesion || inter.personalPolicial?.tipoLesion || '';
+      const alcohotest = polInvolucrado?.alcohotest || primerEf?.alcohotest || '';
+
+      const adicionales = efectivosPol.length > 1 ? efectivosPol.slice(1) : regExistente?.personalPolicialAdicional;
 
       const tipoLesionPendiente = !tipoLesiones || esTipoLesionADeterminar(tipoLesiones);
       const faltanDatos = tipoLesionPendiente || !alcohotest;
@@ -1323,8 +1329,9 @@ export default function App() {
         vestimenta: regExistente?.vestimenta || 'UNIFORMADO',
         tipoLesiones: tipoLesiones || (regExistente?.tipoLesiones || 'Pendiente de registrar'),
         alcohotest: alcohotest || (regExistente?.alcohotest || 'Pendiente de registrar'),
-        observacionesPersonal: '',
-        tipoRodadoPolicial: inter.personalPolicial?.tipoRodado || regExistente?.tipoRodadoPolicial || 'Motocicleta oficial',
+        observacionesPersonal: regExistente?.observacionesPersonal || '',
+        personalPolicialAdicional: adicionales,
+        tipoRodadoPolicial: primerEf?.tipoRodado || inter.personalPolicial?.tipoRodado || regExistente?.tipoRodadoPolicial || 'Motocicleta oficial',
         tipoRodadoOtros: regExistente?.tipoRodadoOtros || 'Automóvil',
         otrosInvolucrados: regExistente?.otrosInvolucrados || 'Ninguno',
         cascoPolicial: regExistente?.cascoPolicial || 'Colocado',

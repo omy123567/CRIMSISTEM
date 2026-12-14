@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { CasoFaltaOficio, ConfiguracionSistema, PersonaVinculada } from '../../types/police';
 import { X, ShieldAlert, UserPlus, Trash2, CheckCircle2 } from 'lucide-react';
+import { PersonalPolicialListEditor } from '../common/PersonalPolicialListEditor';
+import {
+  getPersonalPolicialEfectivos,
+  syncPersonalPolicialFields,
+} from '../../utils/personalPolicialUtils';
 
 interface FaltaOficioModalProps {
   caso?: CasoFaltaOficio | null;
@@ -18,7 +23,16 @@ export const FaltaOficioModal: React.FC<FaltaOficioModalProps> = ({
   const isEditing = Boolean(caso);
 
   const [formData, setFormData] = useState<CasoFaltaOficio>(() => {
-    if (caso) return { ...caso };
+    if (caso) {
+      const iniciales = getPersonalPolicialEfectivos(caso);
+      return {
+        ...caso,
+        involucraPersonalPolicial:
+          Boolean(caso.involucraPersonalPolicial) || iniciales.length > 0,
+        personalPolicialList:
+          iniciales.length > 0 ? iniciales : caso.personalPolicialList,
+      };
+    }
     return {
       id: 'cfo-' + Date.now(),
       fechaRegistro: new Date().toISOString().slice(0, 10),
@@ -66,19 +80,37 @@ export const FaltaOficioModal: React.FC<FaltaOficioModalProps> = ({
       alert('Describa la tarea operativa o requerimiento de urgencia');
       return;
     }
+    const efectivosActuales = formData.personalPolicialList?.length
+      ? formData.personalPolicialList
+      : formData.personalPolicial
+      ? [formData.personalPolicial]
+      : [];
+
     if (formData.involucraPersonalPolicial) {
-      if (
-        !formData.personalPolicial?.apellidoYNombre?.trim() ||
-        !formData.personalPolicial?.plaza?.trim() ||
-        !formData.personalPolicial?.jerarquia?.trim()
-      ) {
+      const hayIncompletos =
+        efectivosActuales.length === 0 ||
+        efectivosActuales.some(
+          (p) =>
+            !p.apellidoYNombre?.trim() ||
+            !p.plaza?.trim() ||
+            !p.jerarquia?.trim()
+        );
+      if (hayIncompletos) {
         alert(
-          'Al indicar que el caso involucra Personal Policial, es obligatorio especificar Jerarquía, Plaza, y Apellido y Nombre.'
+          'Al indicar que el caso involucra Personal Policial, es obligatorio especificar Jerarquía, Plaza, y Apellido y Nombre para cada efectivo.'
         );
         return;
       }
     }
-    onSave(formData);
+
+    const polSync = formData.involucraPersonalPolicial
+      ? syncPersonalPolicialFields(efectivosActuales)
+      : syncPersonalPolicialFields([]);
+
+    onSave({
+      ...formData,
+      ...polSync,
+    });
   };
 
   return (
@@ -192,158 +224,31 @@ export const FaltaOficioModal: React.FC<FaltaOficioModalProps> = ({
           </div>
 
           {/* HECHO / CAUSA CON PERSONAL POLICIAL */}
-          <div className="p-3.5 rounded-xl border border-amber-300 bg-amber-50/70 space-y-2.5">
-            <label className="flex items-center gap-2 cursor-pointer font-bold text-amber-950">
-              <input
-                type="checkbox"
-                checked={formData.involucraPersonalPolicial || false}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setFormData({
-                    ...formData,
-                    involucraPersonalPolicial: checked,
-                    personalPolicial: checked
-                      ? formData.personalPolicial || {
-                          jerarquia: config.jerarquias[0] || 'Oficial Subinspector',
-                          plaza: '',
-                          apellidoYNombre: '',
-                          rol: 'Imputado',
-                          dependenciaRevista: '',
-                        }
-                      : undefined,
-                  });
-                }}
-                className="w-4 h-4 text-amber-600 rounded"
-              />
-              <span className="flex items-center gap-1.5 text-xs">
-                <ShieldAlert className="w-4 h-4 text-amber-700" />
-                <span>¿Es una causa con Personal Policial involucrado?</span>
-              </span>
-            </label>
-
-            {formData.involucraPersonalPolicial && (
-              <div className="p-3 bg-white rounded-lg border border-amber-200 space-y-2.5">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Jerarquía *</label>
-                    <select
-                      value={formData.personalPolicial?.jerarquia || ''}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          personalPolicial: {
-                            ...formData.personalPolicial!,
-                            jerarquia: e.target.value,
-                          },
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
-                    >
-                      {config.jerarquias.map((j) => (
-                        <option key={j} value={j}>{j}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Plaza N° *</label>
-                    <input
-                      type="text"
-                      required={formData.involucraPersonalPolicial}
-                      value={formData.personalPolicial?.plaza || ''}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          personalPolicial: {
-                            ...formData.personalPolicial!,
-                            plaza: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="Ej. 1420"
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Apellido y Nombre *</label>
-                    <input
-                      type="text"
-                      required={formData.involucraPersonalPolicial}
-                      value={formData.personalPolicial?.apellidoYNombre || ''}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          personalPolicial: {
-                            ...formData.personalPolicial!,
-                            apellidoYNombre: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="Ej. Gómez, Ramón Eduardo"
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 font-bold"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Condición / Rol en el Hecho</label>
-                    <input
-                      type="text"
-                      list="lista-condiciones-falta"
-                      value={formData.personalPolicial?.rol || ''}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          personalPolicial: {
-                            ...formData.personalPolicial!,
-                            rol: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="Seleccione o escriba condición..."
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-semibold text-slate-800"
-                    />
-                    <datalist id="lista-condiciones-falta">
-                      <option value="Imputado" />
-                      <option value="Damnificado / Víctima" />
-                      <option value="Aprehendido / Demorado" />
-                      <option value="Conductor Siniestro" />
-                      <option value="Acompañante" />
-                      <option value="Testigo" />
-                      <option value="Denunciante" />
-                      <option value="Involucrado" />
-                      <option value="Sumariado Administrativo" />
-                      <option value="Franco de Servicio" />
-                      <option value="En Acto de Servicio" />
-                      <option value="Personal en Disponibilidad / Pasiva" />
-                      <option value="Personal Retirado" />
-                    </datalist>
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Dependencia de Revista</label>
-                    <input
-                      type="text"
-                      value={formData.personalPolicial?.dependenciaRevista || ''}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          personalPolicial: {
-                            ...formData.personalPolicial!,
-                            dependenciaRevista: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="Ej. Comisaría Laguna Blanca"
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+          <PersonalPolicialListEditor
+            checked={Boolean(formData.involucraPersonalPolicial)}
+            onToggleChecked={(checked) =>
+              setFormData((prev) => ({
+                ...prev,
+                involucraPersonalPolicial: checked,
+              }))
+            }
+            toggleLabel="¿Es una causa con Personal Policial involucrado?"
+            efectivos={
+              formData.personalPolicialList ||
+              (formData.personalPolicial ? [formData.personalPolicial] : [])
+            }
+            onChange={(list) =>
+              setFormData((prev) => ({
+                ...prev,
+                personalPolicialList: list.length > 0 ? list : undefined,
+                personalPolicial: list[0],
+              }))
+            }
+            config={config}
+            variant="amber"
+            showDni={true}
+            datalistId="lista-condiciones-falta"
+          />
 
           {/* Footer Modal */}
           <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">

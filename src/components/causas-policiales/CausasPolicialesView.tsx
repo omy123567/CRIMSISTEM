@@ -32,7 +32,13 @@ import {
   MapPin,
   CheckCircle,
   BarChart3,
+  Users,
 } from 'lucide-react';
+import {
+  formatEfectivoDetallado,
+  formatResumenPersonalPolicialReporte,
+  getPersonalPolicialEfectivos,
+} from '../../utils/personalPolicialUtils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
@@ -66,6 +72,8 @@ export interface ItemCausaPolicial {
   dependenciaInterviniente: string;
   juzgadoOFiscalia?: string;
   personalPolicial: PersonalPolicialCausa;
+  efectivosCausa: PersonalPolicialCausa[];
+  totalEfectivosEnCausa: number;
   tipoLesion?: string;
   fallecido?: boolean;
   detallesExtra?: string;
@@ -107,41 +115,20 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
   const todosLosCasos: ItemCausaPolicial[] = useMemo(() => {
     const items: ItemCausaPolicial[] = [];
 
-    // 1. Intervenciones: LC y Viales (priorizar todos los Efectivos en involucrados, con fallback a personalPolicial legado)
+    // 1. Intervenciones: LC y Viales (combina involucrados policiales y personalPolicialList)
     intervencionesList.forEach((int) => {
-      const polInvolucrados = (int.involucrados || []).filter((i) => i.esPersonalPolicial);
       const esLC = int.tipoIntervencion === 'Criminalística';
+      const efectivos = getPersonalPolicialEfectivos(int);
+      const polInvolucrados = (int.involucrados || []).filter((i) => i.esPersonalPolicial);
 
-      if (polInvolucrados.length > 0) {
-        polInvolucrados.forEach((inv, invIdx) => {
-          items.push({
-            id: `int-${int.id}-inv-${invIdx}`,
-            origen: esLC ? 'intervencion-lc' : 'intervencion-vial',
-            origenLabel: esLC ? 'Intervención LC' : 'Siniestro Vial',
-            codigoRef: int.codigoIntervencion || `Int. #${int.nroCorrelativo}`,
-            fecha: int.inspeccionFecha,
-            hora: int.inspeccionHora,
-            caratulaOHecho: int.hecho || 'Intervención en Escena',
-            lugar: int.inspeccionLugar || int.direccion,
-            dependenciaInterviniente: int.dependencia,
-            personalPolicial: {
-              jerarquia: inv.jerarquia || 'Oficial',
-              plaza: inv.plaza || 'S/D',
-              apellidoYNombre: inv.apellidoYNombre,
-              dni: inv.dni,
-              rol: inv.condicion || inv.funcionEnHecho || 'Involucrado',
-              dependenciaRevista: inv.destino || int.personalPolicial?.dependenciaRevista,
-              observaciones: int.personalPolicial?.observaciones,
-            },
-            tipoLesion: inv.tipoLesion || 'Sin Lesiones',
-            fallecido: !!inv.fallecido,
-            detallesExtra: int.sintesisHecho || int.laborCriminalistica,
-            rawItem: int,
-          });
-        });
-      } else if (int.involucraPersonalPolicial && int.personalPolicial) {
+      efectivos.forEach((ef, idx) => {
+        const matchedInv = polInvolucrados.find(
+          (inv) =>
+            (ef.dni && inv.dni && inv.dni.trim() === ef.dni.trim()) ||
+            (ef.apellidoYNombre && inv.apellidoYNombre.trim().toLowerCase() === ef.apellidoYNombre.trim().toLowerCase())
+        );
         items.push({
-          id: `int-${int.id}`,
+          id: `int-${int.id}-pol-${idx}`,
           origen: esLC ? 'intervencion-lc' : 'intervencion-vial',
           origenLabel: esLC ? 'Intervención LC' : 'Siniestro Vial',
           codigoRef: int.codigoIntervencion || `Int. #${int.nroCorrelativo}`,
@@ -150,100 +137,118 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
           caratulaOHecho: int.hecho || 'Intervención en Escena',
           lugar: int.inspeccionLugar || int.direccion,
           dependenciaInterviniente: int.dependencia,
-          personalPolicial: int.personalPolicial,
-          tipoLesion: 'Sin Lesiones',
-          fallecido: false,
+          personalPolicial: {
+            ...ef,
+            plaza: ef.plaza || matchedInv?.plaza || 'S/D',
+            rol: ef.rol || matchedInv?.condicion || matchedInv?.funcionEnHecho || 'Involucrado',
+            dependenciaRevista: ef.dependenciaRevista || ef.destino || matchedInv?.destino || int.personalPolicial?.dependenciaRevista,
+          },
+          efectivosCausa: efectivos,
+          totalEfectivosEnCausa: efectivos.length,
+          tipoLesion: ef.tipoLesion || matchedInv?.tipoLesion || 'Sin Lesiones',
+          fallecido: !!matchedInv?.fallecido,
           detallesExtra: int.sintesisHecho || int.laborCriminalistica,
           rawItem: int,
         });
-      }
+      });
     });
 
     // 2. Inspecciones Oculares
     inspeccionesList.forEach((io) => {
-      if (io.involucraPersonalPolicial && io.personalPolicial) {
-        items.push({
-          id: `io-${io.id}`,
-          origen: 'inspeccion-ocular',
-          origenLabel: 'Inspección Ocular',
-          codigoRef: io.nroIO || 'I.O. s/n',
-          fecha: io.fecha,
-          hora: io.hora,
-          caratulaOHecho: io.hecho || 'Inspección Ocular Técnica',
-          lugar: io.direccion || io.lugar,
-          dependenciaInterviniente: io.dependenciaSolicitante,
-          personalPolicial: io.personalPolicial,
-          detallesExtra: io.resumen || io.conclusiones,
-          rawItem: io,
+      const efectivos = getPersonalPolicialEfectivos(io);
+      if (io.involucraPersonalPolicial || efectivos.length > 0) {
+        efectivos.forEach((ef, idx) => {
+          items.push({
+            id: `io-${io.id}-pol-${idx}`,
+            origen: 'inspeccion-ocular',
+            origenLabel: 'Inspección Ocular',
+            codigoRef: io.nroIO || 'I.O. s/n',
+            fecha: io.fecha,
+            hora: io.hora,
+            caratulaOHecho: io.hecho || 'Inspección Ocular Técnica',
+            lugar: io.direccion || io.lugar,
+            dependenciaInterviniente: io.dependenciaSolicitante,
+            personalPolicial: ef,
+            efectivosCausa: efectivos,
+            totalEfectivosEnCausa: efectivos.length,
+            tipoLesion: ef.tipoLesion,
+            detallesExtra: io.resumen || io.conclusiones,
+            rawItem: io,
+          });
         });
       }
     });
 
-    // 3. Expedientes Judiciales (incluye soporte PPI y personalPolicial)
+    // 3. Expedientes Judiciales (incluye soporte PPI y personalPolicialList)
     expedientesList.forEach((exp) => {
-      if (
-        (exp.involucraPersonalPolicial && exp.personalPolicial) ||
-        exp.ppi?.tienePPI
-      ) {
-        const pPol: PersonalPolicialCausa = exp.personalPolicial || {
-          jerarquia: exp.ppi?.jerarquia || 'Oficial',
-          plaza: exp.ppi?.plaza || 's/p',
-          apellidoYNombre: exp.ppi?.apellidoYNombre || 'Efectivo s/d',
-          dni: exp.ppi?.dni,
-          rol: exp.ppi?.rol || 'Imputado',
-          dependenciaRevista: exp.ppi?.dependencia,
-          observaciones: exp.observaciones,
-        };
-
-        items.push({
-          id: `exp-${exp.id}`,
-          origen: 'expediente',
-          origenLabel: 'Expediente Judicial',
-          codigoRef: `Exp. ${exp.nroExpediente || ''} (Of. ${exp.nroOficioLetras || ''})`,
-          fecha: exp.fechaRegistro,
-          caratulaOHecho: exp.caratulaOrigen || 'Causa Judicial en Trámite',
-          dependenciaInterviniente: exp.dependenciaSolicitante,
-          juzgadoOFiscalia: exp.juzgadoFiscalia,
-          personalPolicial: pPol,
-          detallesExtra: exp.resumen || exp.tareaRealizada,
-          rawItem: exp,
+      const efectivos = getPersonalPolicialEfectivos(exp);
+      if (exp.involucraPersonalPolicial || exp.ppi?.tienePPI || efectivos.length > 0) {
+        efectivos.forEach((ef, idx) => {
+          items.push({
+            id: `exp-${exp.id}-pol-${idx}`,
+            origen: 'expediente',
+            origenLabel: 'Expediente Judicial',
+            codigoRef: `Exp. ${exp.nroExpediente || ''} (Of. ${exp.nroOficioLetras || ''})`,
+            fecha: exp.fechaRegistro,
+            caratulaOHecho: exp.caratulaOrigen || 'Causa Judicial en Trámite',
+            dependenciaInterviniente: exp.dependenciaSolicitante,
+            juzgadoOFiscalia: exp.juzgadoFiscalia,
+            personalPolicial: {
+              ...ef,
+              observaciones: ef.observaciones || exp.observaciones,
+            },
+            efectivosCausa: efectivos,
+            totalEfectivosEnCausa: efectivos.length,
+            detallesExtra: exp.resumen || exp.tareaRealizada,
+            rawItem: exp,
+          });
         });
       }
     });
 
     // 4. Casos Falta de Oficio
     casosFaltaOficioList.forEach((cfo) => {
-      if (cfo.involucraPersonalPolicial && cfo.personalPolicial) {
-        items.push({
-          id: `cfo-${cfo.id}`,
-          origen: 'falta-oficio',
-          origenLabel: 'Falta de Oficio',
-          codigoRef: `Pendiente #${cfo.id.slice(-4)}`,
-          fecha: cfo.fechaRegistro,
-          caratulaOHecho: cfo.resumen || 'Intervención preventiva sin oficio inicial',
-          dependenciaInterviniente: cfo.dependenciaSolicitante,
-          personalPolicial: cfo.personalPolicial,
-          detallesExtra: cfo.tareaRealizada || cfo.observaciones,
-          rawItem: cfo,
+      const efectivos = getPersonalPolicialEfectivos(cfo);
+      if (cfo.involucraPersonalPolicial || efectivos.length > 0) {
+        efectivos.forEach((ef, idx) => {
+          items.push({
+            id: `cfo-${cfo.id}-pol-${idx}`,
+            origen: 'falta-oficio',
+            origenLabel: 'Falta de Oficio',
+            codigoRef: `Pendiente #${cfo.id.slice(-4)}`,
+            fecha: cfo.fechaRegistro,
+            caratulaOHecho: cfo.resumen || 'Intervención preventiva sin oficio inicial',
+            dependenciaInterviniente: cfo.dependenciaSolicitante,
+            personalPolicial: ef,
+            efectivosCausa: efectivos,
+            totalEfectivosEnCausa: efectivos.length,
+            detallesExtra: cfo.tareaRealizada || cfo.observaciones,
+            rawItem: cfo,
+          });
         });
       }
     });
 
     // 5. Informes Técnicos Periciales
     informesTecnicosList.forEach((inf) => {
-      if (inf.involucraPersonalPolicial && inf.personalPolicial) {
-        items.push({
-          id: `inf-${inf.id}`,
-          origen: 'informe-tecnico',
-          origenLabel: 'Informe Técnico',
-          codigoRef: `Of. ${inf.oficioNro} - Exp. ${inf.nroExpediente}/${inf.anio}`,
-          fecha: inf.fecha,
-          caratulaOHecho: inf.caratula,
-          dependenciaInterviniente: inf.dependenciaInterviniente,
-          juzgadoOFiscalia: inf.juzgado,
-          personalPolicial: inf.personalPolicial,
-          detallesExtra: inf.dictamenTexto || `Licenciado: ${inf.licenciadoACargoNombre}`,
-          rawItem: inf,
+      const efectivos = getPersonalPolicialEfectivos(inf);
+      if (inf.involucraPersonalPolicial || efectivos.length > 0) {
+        efectivos.forEach((ef, idx) => {
+          items.push({
+            id: `inf-${inf.id}-pol-${idx}`,
+            origen: 'informe-tecnico',
+            origenLabel: 'Informe Técnico',
+            codigoRef: `Of. ${inf.oficioNro} - Exp. ${inf.nroExpediente}/${inf.anio}`,
+            fecha: inf.fecha,
+            caratulaOHecho: inf.caratula,
+            dependenciaInterviniente: inf.dependenciaInterviniente,
+            juzgadoOFiscalia: inf.juzgado,
+            personalPolicial: ef,
+            efectivosCausa: efectivos,
+            totalEfectivosEnCausa: efectivos.length,
+            detallesExtra: inf.dictamenTexto || `Licenciado: ${inf.licenciadoACargoNombre}`,
+            rawItem: inf,
+          });
         });
       }
     });
@@ -392,6 +397,13 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
         c.personalPolicial.rol?.toLowerCase().includes('víctima')
     ).length;
 
+    const causasMultiSet = new Set<string>();
+    todosLosCasos.forEach((c) => {
+      if (c.totalEfectivosEnCausa > 1) {
+        causasMultiSet.add(`${c.origen}:${c.codigoRef}:${c.fecha}`);
+      }
+    });
+
     return {
       total,
       enIntervenciones,
@@ -400,6 +412,7 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
       enInformes,
       imputados,
       damnificados,
+      causasMultiEfectivos: causasMultiSet.size,
     };
   }, [todosLosCasos]);
 
@@ -408,7 +421,10 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
       {
         label: 'Total Causas Consolidadas',
         value: metricas.total,
-        detail: `${filteredCasos.length} en vista filtrada`,
+        detail:
+          metricas.causasMultiEfectivos > 0
+            ? `${filteredCasos.length} en vista • ${metricas.causasMultiEfectivos} causas c/ múltiples efectivos`
+            : `${filteredCasos.length} en vista filtrada`,
         tone: 'navy',
       },
       {
@@ -498,12 +514,29 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
             c.personalPolicial.rol?.toLowerCase().includes('víctima')
         ).length;
         const filtFall = filteredCasos.filter((c) => c.fallecido).length;
+        const multiCausasMap = new Map<string, ItemCausaPolicial>();
+        filteredCasos.forEach((c) => {
+          if (c.totalEfectivosEnCausa > 1) {
+            const key = `${c.origen}:${c.codigoRef}:${c.fecha}`;
+            if (!multiCausasMap.has(key)) {
+              multiCausasMap.set(key, c);
+            }
+          }
+        });
 
         curY = drawExecutiveKpiStrip(
           doc,
           curY + 1,
           [
-            { label: 'Causas Listadas', value: filteredCasos.length, subtitle: 'Registro consolidado', accentColor: [17, 38, 77] },
+            {
+              label: 'Registros Listados',
+              value: filteredCasos.length,
+              subtitle:
+                multiCausasMap.size > 0
+                  ? `${multiCausasMap.size} causas c/ múltiples efectivos`
+                  : 'Registro consolidado',
+              accentColor: [17, 38, 77],
+            },
             { label: 'Imputados / Apreh.', value: filtImp, subtitle: 'Condición procesal', accentColor: [220, 38, 38] },
             { label: 'Damnificados', value: filtDam, subtitle: 'Víctimas / afectados', accentColor: [15, 118, 110] },
             { label: 'Fallecidos', value: filtFall, subtitle: 'Óbitos registrados', accentColor: [71, 85, 105] },
@@ -559,7 +592,9 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
             item.personalPolicial.dni ? `\nDNI: ${item.personalPolicial.dni}` : ''
           }`,
           item.personalPolicial.rol || 'Involucrado',
-          item.caratulaOHecho,
+          item.totalEfectivosEnCausa > 1
+            ? `${item.caratulaOHecho}\n[CAUSA CON MÚLTIPLES EFECTIVOS POLICIALES INVOLUCRADOS: ${item.totalEfectivosEnCausa} efectivos]`
+            : item.caratulaOHecho,
           item.personalPolicial.dependenciaRevista || 'No consignada',
           `${item.dependenciaInterviniente}${
             item.juzgadoOFiscalia ? `\nJuzg: ${item.juzgadoOFiscalia}` : ''
@@ -597,6 +632,50 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
             drawPoliceFooter(doc, config);
           },
         });
+
+        if (multiCausasMap.size > 0) {
+          const afterTableY = (doc as any).lastAutoTable.finalY + 6;
+          const multiRows = Array.from(multiCausasMap.values()).map((c, mIdx) => [
+            (mIdx + 1).toString(),
+            c.hora ? `${c.fecha}\n${c.hora} hs` : c.fecha,
+            `${c.origenLabel}\n${c.codigoRef}`,
+            c.caratulaOHecho,
+            formatResumenPersonalPolicialReporte(c.efectivosCausa),
+          ]);
+
+          autoTable(doc, {
+            startY: afterTableY,
+            head: [
+              [
+                {
+                  content: `DETALLE DE CAUSAS CON MÚLTIPLES EFECTIVOS POLICIALES INVOLUCRADOS (${multiCausasMap.size} causas)`,
+                  colSpan: 5,
+                  styles: {
+                    fillColor: [153, 27, 27],
+                    textColor: [255, 255, 255],
+                    fontStyle: 'bold',
+                    halign: 'left',
+                  },
+                },
+              ],
+              ['N°', 'FECHA', 'ORIGEN / REF.', 'HECHO / CARÁTULA', 'EFECTIVOS POLICIALES INVOLUCRADOS EN LA CAUSA'],
+            ],
+            body: multiRows,
+            theme: 'grid',
+            styles: { fontSize: 7.4, cellPadding: 2, valign: 'top' },
+            headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
+            columnStyles: {
+              0: { cellWidth: 10, halign: 'center' },
+              1: { cellWidth: 22, halign: 'center' },
+              2: { cellWidth: 36 },
+              3: { cellWidth: 58 },
+              4: { cellWidth: 'auto' },
+            },
+            didDrawPage: () => {
+              drawPoliceFooter(doc, config);
+            },
+          });
+        }
 
         return doc;
       },
@@ -667,6 +746,11 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
               <span className="text-xs bg-red-600/80 text-white px-2.5 py-0.5 rounded-full font-mono border border-red-400">
                 {metricas.total} Registros
               </span>
+              {metricas.causasMultiEfectivos > 0 && (
+                <span className="text-xs bg-amber-400/20 text-amber-200 px-2.5 py-0.5 rounded-full font-bold border border-amber-400/40">
+                  {metricas.causasMultiEfectivos} causas c/ múltiples efectivos
+                </span>
+              )}
             </h1>
             <p className="text-xs text-slate-300 max-w-2xl">
               Consolidación automática y centralizada de todos los hechos, inspecciones oculares,
@@ -941,6 +1025,14 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
                             DNI: {item.personalPolicial.dni}
                           </div>
                         )}
+                        {item.totalEfectivosEnCausa > 1 && (
+                          <div className="mt-1">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-red-100 text-red-900 border border-red-300">
+                              <Users className="w-2.5 h-2.5 text-red-700" />
+                              <span>Múltiples efectivos ({item.totalEfectivosEnCausa} en causa)</span>
+                            </span>
+                          </div>
+                        )}
                       </td>
 
                       {/* Rol */}
@@ -1121,6 +1213,28 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
                   </div>
                 )}
               </div>
+
+              {selectedItem.totalEfectivosEnCausa > 1 && (
+                <div className="p-4 rounded-xl border-2 border-red-300 bg-red-50/70 space-y-2">
+                  <div className="flex items-center gap-2 font-extrabold text-red-950 text-xs">
+                    <Users className="w-4 h-4 text-red-700" />
+                    <span>
+                      Causa con múltiples efectivos policiales involucrados ({selectedItem.totalEfectivosEnCausa} efectivos)
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {selectedItem.efectivosCausa.map((ef, idx) => (
+                      <div
+                        key={idx}
+                        className="p-2 bg-white rounded-lg border border-red-200 text-[11px] text-slate-800 flex items-start gap-2"
+                      >
+                        <span className="font-mono font-bold text-red-800 shrink-0">{idx + 1}.</span>
+                        <span>{formatEfectivoDetallado(ef)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Datos de la Causa / Actuación */}
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">

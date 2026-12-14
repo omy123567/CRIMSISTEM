@@ -43,6 +43,7 @@ import { generarPdfReporteIntervenciones } from '../../services/pdfService';
 import { getNextCorrelativoIntervencion } from '../../utils/numeracionUtils';
 import { esTipoLesionADeterminar, getResumenLesionADeterminarIntervencion } from '../../utils/lesionesUtils';
 import { getCrudPermissions } from '../../utils/permisosUtils';
+import { formatEfectivoCorto, getPersonalPolicialEfectivos } from '../../utils/personalPolicialUtils';
 
 interface IntervencionesViewProps {
   intervencionesList: IntervencionParte[];
@@ -161,7 +162,9 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
         if (v.lesiones) set.add(v.lesiones);
       });
       if (int.tipoLesionesLC) set.add(int.tipoLesionesLC);
-      if (int.personalPolicial?.tipoLesion) set.add(int.personalPolicial.tipoLesion);
+      getPersonalPolicialEfectivos(int).forEach((ef) => {
+        if (ef.tipoLesion) set.add(ef.tipoLesion);
+      });
     });
     return Array.from(set);
   }, [baseTabList]);
@@ -225,6 +228,7 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
       activeTab === 'criminalistica' ? intervencionesLC : intervencionesSiniestros;
     return list.filter((int) => {
       const term = searchTerm.toLowerCase();
+      const efectivosPol = getPersonalPolicialEfectivos(int);
       const matchSearch =
         !term ||
         (int.codigoIntervencion || '').toLowerCase().includes(term) ||
@@ -234,6 +238,12 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
         (int.personalTecnico?.peritoAuxiliar || '').toLowerCase().includes(term) ||
         (int.personalTecnico?.choferFotografo || '').toLowerCase().includes(term) ||
         (int.involucrados || []).some((i) => (i.apellidoYNombre || '').toLowerCase().includes(term) || (i.dni || '').includes(term)) ||
+        efectivosPol.some(
+          (ef) =>
+            (ef.apellidoYNombre || '').toLowerCase().includes(term) ||
+            (ef.plaza || '').toLowerCase().includes(term) ||
+            (ef.dni || '').toLowerCase().includes(term)
+        ) ||
         String(int.nroCorrelativo ?? '').includes(searchTerm);
 
       const matchDesde = !fechaDesde || (int.inspeccionFecha && int.inspeccionFecha >= fechaDesde);
@@ -252,7 +262,9 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
               (v.lesiones || '').toLowerCase().includes(filtroTipoLesion.toLowerCase())
             ) ||
             (int.tipoLesionesLC || '').toLowerCase().includes(filtroTipoLesion.toLowerCase()) ||
-            (int.personalPolicial?.tipoLesion || '').toLowerCase().includes(filtroTipoLesion.toLowerCase()));
+            efectivosPol.some((ef) =>
+              (ef.tipoLesion || '').toLowerCase().includes(filtroTipoLesion.toLowerCase())
+            ));
 
       const matchFallecido =
         !soloFallecidos ||
@@ -264,6 +276,7 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
 
       const tienePolicial =
         !!int.involucraPersonalPolicial ||
+        efectivosPol.length > 0 ||
         (int.involucrados || []).some((i) => !!i.esPersonalPolicial);
       const matchPolicial = !soloPolicial || tienePolicial;
 
@@ -1020,22 +1033,29 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
                           </span>
                         </div>
                       )}
-                      {(int.involucraPersonalPolicial || (int.involucrados || []).some((i) => i.esPersonalPolicial)) && (
-                        <div className="mt-1">
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                            <ShieldAlert className="w-3 h-3 text-amber-700" />
-                            <span>
-                              Personal Policial:{' '}
-                              {int.personalPolicial?.apellidoYNombre
-                                ? `${int.personalPolicial.jerarquia} ${int.personalPolicial.apellidoYNombre} (Plaza ${int.personalPolicial.plaza})`
-                                : (int.involucrados || [])
-                                    .filter((i) => i.esPersonalPolicial)
-                                    .map((i) => `${i.jerarquia || ''} ${i.apellidoYNombre}`.trim())
-                                    .join(', ')}
+                      {(() => {
+                        const efectivosPol = getPersonalPolicialEfectivos(int);
+                        if (!int.involucraPersonalPolicial && efectivosPol.length === 0) return null;
+                        return (
+                          <div className="mt-1 space-y-0.5">
+                            {efectivosPol.length > 1 && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-red-100 text-red-900 border border-red-300">
+                                <Users className="w-2.5 h-2.5 text-red-700" />
+                                <span>Múltiples efectivos ({efectivosPol.length})</span>
+                              </span>
+                            )}
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                              <ShieldAlert className="w-3 h-3 text-amber-700 shrink-0" />
+                              <span>
+                                Personal Policial:{' '}
+                                {efectivosPol.length > 0
+                                  ? efectivosPol.map((ef) => formatEfectivoCorto(ef)).join(' | ')
+                                  : `${int.personalPolicial?.jerarquia || ''} ${int.personalPolicial?.apellidoYNombre || ''}`.trim()}
+                              </span>
                             </span>
-                          </span>
-                        </div>
-                      )}
+                          </div>
+                        );
+                      })()}
                     </td>
 
                     <td className="py-2.5 px-3">
@@ -1333,50 +1353,89 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
                 </div>
               )}
 
-              {detalleIntervencion.involucraPersonalPolicial && detalleIntervencion.personalPolicial && (
-                <div className="p-3 bg-amber-50 rounded-lg border border-amber-300 space-y-2">
-                  <div className="flex items-center gap-1.5 font-bold text-amber-950 text-xs">
-                    <ShieldAlert className="w-4 h-4 text-amber-700" />
-                    <span>Personal Policial Involucrado en el Hecho</span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    <div>
-                      <span className="text-slate-500 block text-[10px]">Efectivo Policial:</span>
-                      <span className="font-bold text-slate-900">
-                        {detalleIntervencion.personalPolicial.jerarquia} {detalleIntervencion.personalPolicial.apellidoYNombre}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block text-[10px]">Plaza Policial N°:</span>
-                      <span className="font-mono font-bold text-blue-900 bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                        {detalleIntervencion.personalPolicial.plaza}
-                      </span>
-                      {detalleIntervencion.personalPolicial.dni && (
-                        <span className="text-slate-600 ml-2 font-mono">DNI: {detalleIntervencion.personalPolicial.dni}</span>
-                      )}
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block text-[10px]">Rol / Condición en el Hecho:</span>
-                      <span className="font-bold text-amber-800">
-                        {detalleIntervencion.personalPolicial.rol || 'Involucrado'}
-                      </span>
-                    </div>
-                    {detalleIntervencion.personalPolicial.dependenciaRevista && (
-                      <div>
-                        <span className="text-slate-500 block text-[10px]">Dependencia de Revista:</span>
-                        <span className="font-medium text-slate-800">
-                          {detalleIntervencion.personalPolicial.dependenciaRevista}
+              {(() => {
+                const efectivosDetalle = getPersonalPolicialEfectivos(detalleIntervencion);
+                if (!detalleIntervencion.involucraPersonalPolicial && efectivosDetalle.length === 0) return null;
+                return (
+                  <div className="p-3 bg-amber-50 rounded-lg border border-amber-300 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 font-bold text-amber-950 text-xs">
+                        <ShieldAlert className="w-4 h-4 text-amber-700" />
+                        <span>
+                          {efectivosDetalle.length > 1
+                            ? `Causa con múltiples efectivos policiales involucrados (${efectivosDetalle.length} efectivos)`
+                            : 'Personal Policial Involucrado en el Hecho'}
                         </span>
                       </div>
-                    )}
-                  </div>
-                  {detalleIntervencion.personalPolicial.observaciones && (
-                    <div className="text-[11px] text-slate-600 italic">
-                      Obs: {detalleIntervencion.personalPolicial.observaciones}
+                      {efectivosDetalle.length > 1 && (
+                        <span className="text-[10px] font-extrabold bg-red-100 text-red-900 border border-red-300 px-2 py-0.5 rounded-full">
+                          Múltiples efectivos ({efectivosDetalle.length})
+                        </span>
+                      )}
                     </div>
-                  )}
-                </div>
-              )}
+
+                    <div className="space-y-2">
+                      {efectivosDetalle.map((ef, idx) => (
+                        <div key={idx} className="p-2.5 bg-white rounded border border-amber-200 space-y-1.5">
+                          {efectivosDetalle.length > 1 && (
+                            <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wide block">
+                              Efectivo Policial #{idx + 1}
+                            </span>
+                          )}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                            <div>
+                              <span className="text-slate-500 block text-[10px]">Efectivo Policial:</span>
+                              <span className="font-bold text-slate-900">
+                                {ef.jerarquia} {ef.apellidoYNombre}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-slate-500 block text-[10px]">Plaza Policial N°:</span>
+                              <span className="font-mono font-bold text-blue-900 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200">
+                                {ef.plaza || 'S/D'}
+                              </span>
+                              {ef.dni && (
+                                <span className="text-slate-600 ml-2 font-mono">DNI: {ef.dni}</span>
+                              )}
+                            </div>
+                            <div>
+                              <span className="text-slate-500 block text-[10px]">Rol / Condición en el Hecho:</span>
+                              <span className="font-bold text-amber-800">
+                                {ef.rol || 'Involucrado'}
+                              </span>
+                            </div>
+                            {(ef.dependenciaRevista || ef.destino) && (
+                              <div>
+                                <span className="text-slate-500 block text-[10px]">Dependencia de Revista:</span>
+                                <span className="font-medium text-slate-800">
+                                  {ef.dependenciaRevista || ef.destino}
+                                </span>
+                              </div>
+                            )}
+                            {ef.tipoLesion && (
+                              <div>
+                                <span className="text-slate-500 block text-[10px]">Tipo de Lesión:</span>
+                                <span className="font-semibold text-rose-800">{ef.tipoLesion}</span>
+                              </div>
+                            )}
+                            {ef.alcohotest && (
+                              <div>
+                                <span className="text-slate-500 block text-[10px]">Alcohotest:</span>
+                                <span className="font-semibold text-slate-800">{ef.alcohotest}</span>
+                              </div>
+                            )}
+                          </div>
+                          {ef.observaciones && (
+                            <div className="text-[11px] text-slate-600 italic">
+                              Obs: {ef.observaciones}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="p-4 border-t border-slate-200 bg-slate-50 flex justify-end">

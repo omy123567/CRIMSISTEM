@@ -5,6 +5,7 @@ import {
   IntervencionParte,
   ConfiguracionSistema,
   DelegacionPolicial,
+  PersonalPolicialCausa,
 } from '../../types/police';
 import {
   X,
@@ -19,7 +20,14 @@ import {
   Sparkles,
   Layers,
   CheckCircle2,
+  Plus,
+  Trash2,
+  Users,
 } from 'lucide-react';
+import {
+  getPersonalPolicialEfectivos,
+  hasEfectivoData,
+} from '../../utils/personalPolicialUtils';
 
 interface AccidentologiaModalProps {
   isOpen: boolean;
@@ -155,8 +163,10 @@ export const AccidentologiaModal: React.FC<AccidentologiaModalProps> = ({
     const lugarInterv = interv.inspeccionLugar || interv.direccion || '';
     const depInterv = interv.dependencia || formData.dependenciaInterviniente;
 
-    // Detectar si hay policía involucrado en la intervención
-    const pol = interv.personalPolicial;
+    // Detectar todos los efectivos policiales involucrados en la intervención
+    const efectivosInterv = getPersonalPolicialEfectivos(interv);
+    const pol = efectivosInterv[0] || interv.personalPolicial;
+    const polExtras = efectivosInterv.slice(1);
     const veh = interv.vehiculosSiniestro?.[0];
 
     setFormData((prev) => ({
@@ -174,11 +184,14 @@ export const AccidentologiaModal: React.FC<AccidentologiaModalProps> = ({
       dependenciaInterviniente: depInterv,
       tipoSiniestro: interv.hecho || prev.tipoSiniestro,
       observacionesSiniestro: interv.sintesisHecho || prev.observacionesSiniestro,
-      // Si tiene datos del personal policial
+      // Si tiene datos del personal policial principal
       jerarquia: pol?.jerarquia || prev.jerarquia,
       apellidoYNombre: pol?.apellidoYNombre || prev.apellidoYNombre,
-      destino: pol?.destino || prev.destino,
+      destino: pol?.destino || pol?.dependenciaRevista || prev.destino,
+      unidadRegional: pol?.unidadRegional || prev.unidadRegional,
       tipoLesiones: pol?.tipoLesion || prev.tipoLesiones,
+      alcohotest: pol?.alcohotest || prev.alcohotest,
+      personalPolicialAdicional: polExtras.length > 0 ? polExtras : prev.personalPolicialAdicional,
       // Si tiene rodados
       tipoRodadoPolicial: pol?.tipoRodado || veh?.tipo || prev.tipoRodadoPolicial,
       tipoRodadoOtros: veh ? `${veh.marca || ''} ${veh.modelo || ''} (${veh.tipo})`.trim() : prev.tipoRodadoOtros,
@@ -210,8 +223,13 @@ export const AccidentologiaModal: React.FC<AccidentologiaModalProps> = ({
       setActiveTabSub('modulo2');
       return;
     }
+    const adicionalesValidos = (formData.personalPolicialAdicional || []).filter((p) =>
+      hasEfectivoData(p)
+    );
     onSave({
       ...formData,
+      personalPolicialAdicional:
+        adicionalesValidos.length > 0 ? adicionalesValidos : undefined,
       updatedAt: new Date().toISOString(),
     });
     onClose();
@@ -750,6 +768,212 @@ export const AccidentologiaModal: React.FC<AccidentologiaModalProps> = ({
                   className="w-full px-3 py-1.5 rounded-lg border border-slate-300"
                   placeholder="Nosocomio donde fue asistido, médico forense interviniente, reposo médico..."
                 />
+              </div>
+
+              {/* Otros Efectivos Policiales Involucrados en el mismo siniestro */}
+              <div className="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/60 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-bold text-indigo-950 flex items-center gap-1.5 text-xs">
+                      <Users className="w-4 h-4 text-indigo-700" />
+                      <span>Otros Efectivos Policiales Involucrados en el mismo Siniestro</span>
+                    </h4>
+                    <p className="text-[11px] text-indigo-800">
+                      Si en este siniestro participó más de un efectivo policial, agréguelos aquí. Se especificará en todos los reportes.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nuevoExtra: PersonalPolicialCausa = {
+                        jerarquia: config.jerarquias?.[0] || 'Oficial Principal',
+                        plaza: '',
+                        apellidoYNombre: '',
+                        rol: 'Acompañante / Involucrado',
+                        destino: config.dependencia || '',
+                        dependenciaRevista: config.dependencia || '',
+                        unidadRegional: config.unidadRegional || '',
+                        tipoLesion: 'Sin Lesiones',
+                        alcohotest: '0.00 g/l (Negativo)',
+                        tipoRodado: formData.tipoRodadoPolicial || '',
+                      };
+                      setFormData((prev) => ({
+                        ...prev,
+                        personalPolicialAdicional: [
+                          ...(prev.personalPolicialAdicional || []),
+                          nuevoExtra,
+                        ],
+                      }));
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Agregar otro efectivo</span>
+                  </button>
+                </div>
+
+                {(formData.personalPolicialAdicional || []).length > 0 && (
+                  <div className="px-3 py-1.5 rounded-lg bg-indigo-100 border border-indigo-300 text-indigo-950 text-[11px] font-bold">
+                    Causa con múltiples efectivos policiales involucrados ({1 + (formData.personalPolicialAdicional || []).length} efectivos en total).
+                  </div>
+                )}
+
+                {(formData.personalPolicialAdicional || []).map((extra, idx) => {
+                  const updateExtra = (patch: Partial<PersonalPolicialCausa>) => {
+                    setFormData((prev) => ({
+                      ...prev,
+                      personalPolicialAdicional: (prev.personalPolicialAdicional || []).map((it, i) =>
+                        i === idx ? { ...it, ...patch } : it
+                      ),
+                    }));
+                  };
+                  return (
+                    <div key={idx} className="p-3 bg-white rounded-lg border border-indigo-200 space-y-2.5">
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                        <span className="text-[11px] font-extrabold text-indigo-900 uppercase">
+                          Efectivo Policial Adicional #{idx + 2}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {personalList.length > 0 && (
+                            <select
+                              value=""
+                              onChange={(e) => {
+                                const p = personalList.find((it) => it.id === e.target.value);
+                                if (p) {
+                                  updateExtra({
+                                    jerarquia: p.jerarquia,
+                                    plaza: p.plaza || extra.plaza || '',
+                                    apellidoYNombre: p.apellidoYNombre,
+                                    dni: p.dni,
+                                    destino: p.seccionGrupo || extra.destino || '',
+                                    dependenciaRevista: p.seccionGrupo || extra.dependenciaRevista || '',
+                                  });
+                                }
+                              }}
+                              className="text-[11px] px-2 py-1 rounded border border-slate-300 bg-slate-50 max-w-[220px]"
+                            >
+                              <option value="">-- Autocompletar Nómina --</option>
+                              {personalList.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.jerarquia} {p.apellidoYNombre}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFormData((prev) => ({
+                                ...prev,
+                                personalPolicialAdicional: (prev.personalPolicialAdicional || []).filter(
+                                  (_, i) => i !== idx
+                                ),
+                              }))
+                            }
+                            className="p-1 text-red-500 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer"
+                            title="Quitar efectivo adicional"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">Jerarquía</label>
+                          <input
+                            type="text"
+                            value={extra.jerarquia || ''}
+                            onChange={(e) => updateExtra({ jerarquia: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300"
+                            placeholder="Oficial, Sargento..."
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block font-semibold text-slate-700 mb-1">Apellido y Nombre *</label>
+                          <input
+                            type="text"
+                            value={extra.apellidoYNombre || ''}
+                            onChange={(e) => updateExtra({ apellidoYNombre: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold"
+                            placeholder="Apellido y Nombre completo"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">Destino</label>
+                          <input
+                            type="text"
+                            value={extra.destino || ''}
+                            onChange={(e) =>
+                              updateExtra({ destino: e.target.value, dependenciaRevista: e.target.value })
+                            }
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300"
+                            placeholder="Dependencia de revista"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">Unidad Regional</label>
+                          <input
+                            type="text"
+                            value={extra.unidadRegional || ''}
+                            onChange={(e) => updateExtra({ unidadRegional: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300"
+                            placeholder="UR-4"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">Rol / Condición</label>
+                          <input
+                            type="text"
+                            value={extra.rol || ''}
+                            onChange={(e) => updateExtra({ rol: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300"
+                            placeholder="Acompañante, Conductor..."
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">Tipo de Lesiones</label>
+                          <input
+                            type="text"
+                            list="lesiones-options"
+                            value={extra.tipoLesion || ''}
+                            onChange={(e) => updateExtra({ tipoLesion: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300"
+                            placeholder="Sin Lesiones..."
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">Alcohotest</label>
+                          <input
+                            type="text"
+                            list="alcohotest-options"
+                            value={extra.alcohotest || ''}
+                            onChange={(e) => updateExtra({ alcohotest: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300"
+                            placeholder="0.00 g/l (Negativo)"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">Tipo de Rodado</label>
+                          <input
+                            type="text"
+                            list="rodados-pol-options"
+                            value={extra.tipoRodado || ''}
+                            onChange={(e) => updateExtra({ tipoRodado: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300"
+                            placeholder="Motocicleta / Móvil..."
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

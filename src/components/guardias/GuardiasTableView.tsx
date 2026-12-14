@@ -461,7 +461,12 @@ export const GuardiasTableView: React.FC<GuardiasTableViewProps> = ({
             (i.personalPolicial?.tipoLesion &&
               i.personalPolicial.tipoLesion
                 .toLowerCase()
-                .includes(filtroTipoLesion.toLowerCase()))
+                .includes(filtroTipoLesion.toLowerCase())) ||
+            (i.personalPolicialList || []).some((p) =>
+              (p.tipoLesion || '')
+                .toLowerCase()
+                .includes(filtroTipoLesion.toLowerCase())
+            )
         );
 
       const matchFallecido =

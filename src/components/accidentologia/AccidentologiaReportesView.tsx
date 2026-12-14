@@ -20,6 +20,7 @@ import {
   Download,
 } from 'lucide-react';
 import { generarPdfReporteAccidentologia } from '../../services/pdfService';
+import { getAccidentologiaEfectivos } from '../../utils/personalPolicialUtils';
 
 interface AccidentologiaReportesViewProps {
   registros: AccidentologiaRegistro[];
@@ -51,14 +52,20 @@ export const AccidentologiaReportesView: React.FC<AccidentologiaReportesViewProp
     let franco = 0;
     let lesionesGraves = 0;
     let alcohotestNegativo = 0;
+    let siniestrosMultiEfectivos = 0;
+    let totalEfectivos = 0;
 
     registros.forEach((r) => {
+      const ef = getAccidentologiaEfectivos(r);
+      totalEfectivos += ef.length;
+      if (ef.length > 1) siniestrosMultiEfectivos++;
+
       if (r.cascoPolicial === 'Colocado') conCasco++;
       if (r.resultadoPolicial === 'EMBESTIDO') embestido++;
       if (r.resultadoPolicial === 'EMBISTENTE') embistente++;
       if (r.tipoServicio === 'ENTRANTE' || r.tipoServicio === 'SALIENTE') enServicio++;
       if (r.tipoServicio === 'FRANCO') franco++;
-      if ((r.tipoLesiones || '').toLowerCase().includes('grave')) lesionesGraves++;
+      if (ef.some((e) => (e.tipoLesion || '').toLowerCase().includes('grave'))) lesionesGraves++;
       if ((r.alcohotest || '').includes('0.00') || (r.alcohotest || '').toLowerCase().includes('negativo')) {
         alcohotestNegativo++;
       }
@@ -69,6 +76,8 @@ export const AccidentologiaReportesView: React.FC<AccidentologiaReportesViewProp
 
     return {
       totalSiniestros,
+      totalEfectivos,
+      siniestrosMultiEfectivos,
       conCasco,
       pctCasco,
       embestido,
@@ -168,13 +177,18 @@ export const AccidentologiaReportesView: React.FC<AccidentologiaReportesViewProp
         <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
           <div className="px-4 py-3.5 bg-white">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Total Siniestros
+              Total Siniestros ({kpis.totalEfectivos} efectivos)
             </div>
             <div className="mt-1 text-2xl font-bold text-slate-900 font-mono tabular-nums">
               {totalSiniestros}
             </div>
             <div className="mt-0.5 text-[11px] text-slate-500">
               Servicio: {kpis.enServicio} · Franco: {kpis.franco}
+              {kpis.siniestrosMultiEfectivos > 0 && (
+                <span className="ml-1 text-indigo-700 font-bold">
+                  · {kpis.siniestrosMultiEfectivos} c/ múltiples efectivos
+                </span>
+              )}
             </div>
           </div>
 

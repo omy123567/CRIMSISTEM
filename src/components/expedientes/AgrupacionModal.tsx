@@ -4,8 +4,10 @@ import {
   ExpedienteJudicial,
   ConfiguracionSistema,
   PersonaVinculada,
+  PersonalPolicialCausa,
 } from '../../types/police';
 import { X, Layers, CheckCircle2, AlertCircle } from 'lucide-react';
+import { getPersonalPolicialEfectivos, syncPersonalPolicialFields } from '../../utils/personalPolicialUtils';
 
 interface AgrupacionModalProps {
   casosSeleccionados: CasoFaltaOficio[];
@@ -23,8 +25,9 @@ export const AgrupacionModal: React.FC<AgrupacionModalProps> = ({
   onConfirmarAgrupacion,
   onClose,
 }) => {
-  // Extraer automáticamente todas las personas vinculadas
+  // Extraer automáticamente todas las personas vinculadas y efectivos policiales
   const todasPersonas: PersonaVinculada[] = [];
+  const efectivosAgrupados: PersonalPolicialCausa[] = [];
   casosSeleccionados.forEach((c) => {
     if (c.personasVinculadas && c.personasVinculadas.length > 0) {
       c.personasVinculadas.forEach((p) => {
@@ -34,6 +37,17 @@ export const AgrupacionModal: React.FC<AgrupacionModalProps> = ({
         }
       });
     }
+    getPersonalPolicialEfectivos(c).forEach((ef) => {
+      const existe = efectivosAgrupados.some(
+        (prev) =>
+          (ef.dni && prev.dni && prev.dni === ef.dni) ||
+          (ef.plaza && prev.plaza && prev.plaza === ef.plaza && prev.apellidoYNombre === ef.apellidoYNombre) ||
+          (ef.apellidoYNombre && prev.apellidoYNombre === ef.apellidoYNombre)
+      );
+      if (!existe) {
+        efectivosAgrupados.push(ef);
+      }
+    });
   });
 
   // Generar el texto consolidado inicial según la regla estricta:
@@ -79,6 +93,9 @@ export const AgrupacionModal: React.FC<AgrupacionModalProps> = ({
       )
       .join(' // ');
 
+    const polSync = syncPersonalPolicialFields(efectivosAgrupados);
+    const firstPol = polSync.personalPolicial;
+
     const nuevoExp: ExpedienteJudicial = {
       id: 'exp-' + Date.now(),
       nroOficioLetras,
@@ -95,7 +112,18 @@ export const AgrupacionModal: React.FC<AgrupacionModalProps> = ({
       resumen: resumenEditable,
       observaciones: `Causa judicial consolidada a partir de ${casosSeleccionados.length} intervenciones previas de falta de oficio.`,
       estadoEntrega: 'No entregado',
-      ppi: { tienePPI: false },
+      ...polSync,
+      ppi: firstPol
+        ? {
+            tienePPI: true,
+            jerarquia: firstPol.jerarquia,
+            plaza: firstPol.plaza,
+            apellidoYNombre: firstPol.apellidoYNombre,
+            dni: firstPol.dni,
+            rol: firstPol.rol,
+            dependencia: firstPol.dependenciaRevista,
+          }
+        : { tienePPI: false },
       personasVinculadas: todasPersonas,
       casosAgrupadosIds: casosSeleccionados.map((c) => c.id),
       createdAt: new Date().toISOString(),
@@ -139,6 +167,12 @@ export const AgrupacionModal: React.FC<AgrupacionModalProps> = ({
                 Se han extraído <strong>{todasPersonas.length} personas</strong> de los casos
                 seleccionados para el Resumen y la estadística oficial de resguardo. Cada caso
                 conservará su fecha histórica para los informes periciales.
+                {efectivosAgrupados.length > 0 && (
+                  <span className="block mt-1 font-bold text-amber-950">
+                    Además se transfieren {efectivosAgrupados.length} efectivo/s policial/es involucrado/s
+                    {efectivosAgrupados.length > 1 ? ' (causa con múltiples efectivos).' : '.'}
+                  </span>
+                )}
               </div>
             </div>
           </div>

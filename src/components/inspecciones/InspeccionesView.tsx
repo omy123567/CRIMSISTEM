@@ -58,6 +58,7 @@ import {
   sanitizeUltimoNroIO,
 } from '../../utils/numeracionUtils';
 import { getCrudPermissions } from '../../utils/permisosUtils';
+import { formatEfectivoCorto, getPersonalPolicialEfectivos } from '../../utils/personalPolicialUtils';
 
 interface InspeccionesViewProps {
   inspeccionesList: InspeccionOcular[];
@@ -205,8 +206,10 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
           .filter(Boolean)
           .join(' - ') || 'Personal Técnico de Guardia';
 
+      const efectivosPol = getPersonalPolicialEfectivos(interv);
       const polInvolucrado =
         Boolean(interv.involucraPersonalPolicial) ||
+        efectivosPol.length > 0 ||
         (interv.involucrados || []).some((inv) => inv.esPersonalPolicial);
 
       const ioFromInterv: InspeccionOcular = {
@@ -239,7 +242,8 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
         delegacionId: delId,
         grupoGuardia,
         involucraPersonalPolicial: polInvolucrado,
-        personalPolicial: interv.personalPolicial,
+        personalPolicial: efectivosPol[0] || interv.personalPolicial,
+        personalPolicialList: efectivosPol.length > 0 ? efectivosPol : interv.personalPolicialList,
         createdAt: interv.createdAt || new Date().toISOString(),
         updatedAt: interv.createdAt || new Date().toISOString(),
       };
@@ -329,6 +333,7 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
   const filteredList = useMemo(() => {
     return listaConsolidada.filter((io) => {
       const term = searchTerm.toLowerCase();
+      const efectivosPol = getPersonalPolicialEfectivos(io);
       const matchSearch =
         !term ||
         (io.nroIO || '').toLowerCase().includes(term) ||
@@ -341,7 +346,13 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
         (io.fotografo && io.fotografo.toLowerCase().includes(term)) ||
         (io.dependenciaSolicitante || '').toLowerCase().includes(term) ||
         (io.grupoGuardia && io.grupoGuardia.toLowerCase().includes(term)) ||
-        (io.expedienteVinculado && io.expedienteVinculado.toLowerCase().includes(term));
+        (io.expedienteVinculado && io.expedienteVinculado.toLowerCase().includes(term)) ||
+        efectivosPol.some(
+          (ef) =>
+            (ef.apellidoYNombre || '').toLowerCase().includes(term) ||
+            (ef.plaza || '').toLowerCase().includes(term) ||
+            (ef.dni || '').toLowerCase().includes(term)
+        );
 
       const matchTipo = filtroTipo === 'todos' || io.tipo === filtroTipo;
 
@@ -370,7 +381,8 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
         (filtroEstadoFotos === 'confirmadas' && isConfirmed) ||
         (filtroEstadoFotos === 'pendientes' && !isConfirmed);
 
-      const matchPolicial = !soloPolicial || Boolean(io.involucraPersonalPolicial);
+      const matchPolicial =
+        !soloPolicial || Boolean(io.involucraPersonalPolicial) || efectivosPol.length > 0;
 
       return (
         matchSearch &&
@@ -1270,14 +1282,29 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
                           <div className="font-bold text-blue-950 line-clamp-2">
                             {io.hecho || 'Inspección Ocular Pericial'}
                           </div>
-                          {io.involucraPersonalPolicial && (
-                            <div className="mt-1">
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                                <ShieldAlert className="w-3 h-3 text-amber-700" />
-                                <span>👮 Pers. Policial: {io.personalPolicial?.jerarquia} {io.personalPolicial?.apellidoYNombre} (Plaza {io.personalPolicial?.plaza})</span>
-                              </span>
-                            </div>
-                          )}
+                          {(() => {
+                            const efectivosIo = getPersonalPolicialEfectivos(io);
+                            if (!io.involucraPersonalPolicial && efectivosIo.length === 0) return null;
+                            return (
+                              <div className="mt-1 space-y-0.5">
+                                {efectivosIo.length > 1 && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-red-100 text-red-900 border border-red-300">
+                                    <Users className="w-2.5 h-2.5 text-red-700" />
+                                    <span>Múltiples efectivos ({efectivosIo.length})</span>
+                                  </span>
+                                )}
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                                  <ShieldAlert className="w-3 h-3 text-amber-700 shrink-0" />
+                                  <span>
+                                    Pers. Policial:{' '}
+                                    {efectivosIo.length > 0
+                                      ? efectivosIo.map((ef) => formatEfectivoCorto(ef)).join(' | ')
+                                      : `${io.personalPolicial?.jerarquia || ''} ${io.personalPolicial?.apellidoYNombre || ''}`.trim()}
+                                  </span>
+                                </span>
+                              </div>
+                            );
+                          })()}
                         </td>
 
                         {/* Tipo */}
@@ -1524,14 +1551,29 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
                           Hecho: {io.hecho}
                         </span>
                       </div>
-                      {io.involucraPersonalPolicial && (
-                        <div>
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                            <ShieldAlert className="w-3 h-3 text-amber-700" />
-                            <span>👮 Personal Policial: {io.personalPolicial?.jerarquia} {io.personalPolicial?.apellidoYNombre} (Plaza {io.personalPolicial?.plaza})</span>
-                          </span>
-                        </div>
-                      )}
+                      {(() => {
+                        const efectivosIo = getPersonalPolicialEfectivos(io);
+                        if (!io.involucraPersonalPolicial && efectivosIo.length === 0) return null;
+                        return (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {efectivosIo.length > 1 && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-red-100 text-red-900 border border-red-300">
+                                <Users className="w-3 h-3 text-red-700" />
+                                <span>Múltiples efectivos ({efectivosIo.length})</span>
+                              </span>
+                            )}
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                              <ShieldAlert className="w-3 h-3 text-amber-700 shrink-0" />
+                              <span>
+                                Personal Policial:{' '}
+                                {efectivosIo.length > 0
+                                  ? efectivosIo.map((ef) => formatEfectivoCorto(ef)).join(' | ')
+                                  : `${io.personalPolicial?.jerarquia || ''} ${io.personalPolicial?.apellidoYNombre || ''}`.trim()}
+                              </span>
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
 

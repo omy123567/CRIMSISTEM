@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ConfiguracionSistema, LineaMembrete, DelegacionPolicial } from '../../types/police';
 import {
   Settings,
@@ -39,6 +39,7 @@ import {
   Filter,
   CheckSquare,
   FileCheck2,
+  Calendar,
 } from 'lucide-react';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { AdministrarModulosModal } from '../layout/AdministrarModulosModal';
@@ -63,6 +64,11 @@ import { evaluarFortalezaPassword } from '../../services/securityClient';
 import { db } from '../../db/database';
 import { GestionPeriodoDatos } from './GestionPeriodoDatos';
 import { DelegacionesManager } from './DelegacionesManager';
+import {
+  CONFIG_SECCIONES_CATALOGO,
+  ConfigSectionId,
+  getAllowedConfigSections,
+} from '../../utils/configSecciones';
 
 import { UsuarioSistema } from '../../types/police';
 
@@ -90,6 +96,49 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
   onDeleteDelegacion,
 }) => {
   const membreteSectionRef = React.useRef<HTMLDivElement>(null);
+  const isSuperusuario = currentUser?.rol === 'superusuario';
+  const isSoloLectura = Boolean(
+    currentUser?.esSoloLectura || currentUser?.rol === 'Solo Lectura (Auditor / Consulta)'
+  );
+  const allowedSections = useMemo(
+    () => getAllowedConfigSections(currentUser),
+    [currentUser]
+  );
+  const visibleSections = useMemo(
+    () => CONFIG_SECCIONES_CATALOGO.filter((sec) => allowedSections.includes(sec.id)),
+    [allowedSections]
+  );
+  const [activeSection, setActiveSection] = useState<ConfigSectionId>(
+    () => getAllowedConfigSections(currentUser)[0] || 'membrete'
+  );
+
+  useEffect(() => {
+    if (allowedSections.length > 0 && !allowedSections.includes(activeSection)) {
+      setActiveSection(allowedSections[0]);
+    }
+  }, [allowedSections, activeSection]);
+
+  const getSectionIcon = (id: ConfigSectionId, className: string) => {
+    switch (id) {
+      case 'backup':
+        return <HardDrive className={className} />;
+      case 'periodo':
+        return <Archive className={className} />;
+      case 'delegaciones':
+        return <Building2 className={className} />;
+      case 'membrete':
+        return <Shield className={className} />;
+      case 'catalogos':
+        return <Layers className={className} />;
+      case 'numeradores':
+        return <Hash className={className} />;
+      case 'estructura':
+        return <FolderTree className={className} />;
+      case 'moviles':
+        return <Car className={className} />;
+    }
+  };
+
   const [formData, setFormData] = useState<ConfiguracionSistema>({ ...config });
   const [selectedDelegacionId, setSelectedDelegacionId] = useState<string>(activeDelegacionId);
   const [counts, setCounts] = useState<DatabaseCounts | null>(null);
@@ -741,32 +790,63 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
       <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              Configuración Institucional, Catálogos & Backups
-            </h1>
-            <span className="bg-emerald-100 text-emerald-800 text-xs px-2.5 py-0.5 rounded-full font-bold">
-              Offline-First Dexie IDB
-            </span>
-          </div>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+            Configuración Institucional, Catálogos & Backups
+          </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Gestión de membrete policial, edición de catálogos dinámicos y respaldo integral de la base de datos en JSON y ZIP.
+            Seleccione una sección para administrar membretes, catálogos, numeradores, estructura, delegaciones o respaldos según los permisos de su cuenta.
           </p>
         </div>
-
-        <button
-          onClick={() => setIsDemoConfirmOpen(true)}
-          disabled={isSeedingDemo}
-          className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white text-xs font-semibold px-3.5 py-2 rounded-lg cursor-pointer shadow-xs"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-          <span>{isSeedingDemo ? 'Cargando datos...' : 'Cargar 5 Datos Ficticios por Módulo'}</span>
-        </button>
       </div>
+
+      {/* Barra de Navegación Segmentada de Configuración (según permisos del usuario) */}
+      {visibleSections.length > 0 ? (
+        <nav
+          aria-label="Opciones de Configuración"
+          className="bg-[#0B0F1A] border border-slate-800/90 rounded-2xl p-2 shadow-lg flex flex-wrap items-center gap-1.5"
+        >
+          {visibleSections.map((sec) => {
+            const isActive = activeSection === sec.id;
+            const isDanger = sec.tone === 'danger';
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => setActiveSection(sec.id)}
+                title={sec.title}
+                className={`px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer border ${
+                  isActive
+                    ? isDanger
+                      ? 'bg-[#161E31] text-rose-400 border-rose-800/60 shadow-sm'
+                      : 'bg-[#161E31] text-blue-400 border-slate-700/70 shadow-sm'
+                    : 'bg-transparent text-slate-400 hover:text-slate-100 hover:bg-slate-800/50 border-transparent'
+                }`}
+              >
+                {getSectionIcon(
+                  sec.id,
+                  `w-4 h-4 shrink-0 ${
+                    isDanger
+                      ? 'text-rose-500'
+                      : isActive
+                      ? 'text-blue-400'
+                      : 'text-slate-400'
+                  }`
+                )}
+                <span>{sec.tabLabel}</span>
+              </button>
+            );
+          })}
+        </nav>
+      ) : (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-xs text-amber-900 flex items-center gap-2.5">
+          <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+          <span>No posee secciones habilitadas dentro del módulo de Configuración.</span>
+        </div>
+      )}
 
       {backupStatusMsg && (
         <div
@@ -788,67 +868,23 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
         </div>
       )}
 
-      {/* SECCIÓN DEMO: CARGA DE DATOS FICTICIOS (5 REGISTROS POR MÓDULO) */}
-      <div className="bg-linear-to-r from-amber-50 via-white to-blue-50 p-4 sm:p-5 rounded-xl border border-amber-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 bg-amber-100 text-amber-800 rounded-lg">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <h2 className="text-sm font-bold text-slate-900">
-              Carga de Datos Ficticios de Prueba (5 registros por módulo)
-            </h2>
-          </div>
-          <p className="text-xs text-slate-600 max-w-3xl">
-            Puebla automáticamente <strong>5 registros completos en todos los campos</strong> de cada módulo operativo
-            (Personal con fecha de ingreso, Grupos, Licencias Policiales Art. 7/11/15/42/47, Saldos, Partes de Guardia,
-            Intervenciones c/ Personal Policial y Fallecidos, Inspecciones Oculares, Expedientes, Falta de Oficio,
-            Informes Técnicos, Accidentología, Móviles, Reparaciones, Recargos, Forenses, Licenciados, Folios, Novedades y Charlas).
-          </p>
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-          {delegacionesList.length > 0 && (
-            <select
-              value={seedTargetDelegacionId}
-              disabled={!puedeVerTodasDelegaciones}
-              onChange={(e) => setSeedTargetDelegacionId(e.target.value)}
-              className="px-2.5 py-2 bg-white border border-amber-300 rounded-lg text-xs font-semibold text-slate-800 disabled:bg-slate-100"
-              title="Delegación destino para los datos ficticios"
-            >
-              {delegacionesList.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.siglas} - {d.ciudad}
-                </option>
-              ))}
-            </select>
-          )}
-          <button
-            type="button"
-            onClick={() => setIsDemoConfirmOpen(true)}
-            disabled={isSeedingDemo}
-            className="flex items-center justify-center gap-1.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-bold text-xs px-4 py-2 rounded-lg shadow-xs cursor-pointer transition-colors"
-          >
-            <Database className="w-3.5 h-3.5" />
-            <span>{isSeedingDemo ? 'Generando registros...' : 'Cargar 5 Registros por Módulo'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* SECCIÓN K: PANEL DE ESTADO DE LA BASE DE DATOS LOCAL Y RESPALDOS MEJORADOS */}
-      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-5">
-        <div className="flex items-center justify-between border-b pb-3">
-          <div className="flex items-center gap-2">
-            <HardDrive className="w-5 h-5 text-blue-900" />
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                Estado de la Base de Datos & Centro Avanzado de Backup / Exportación
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                Respaldo completo o selectivo con verificación SHA-256, cifrado AES-256-GCM, planillas CSV para Excel y vista previa antes de restaurar.
-              </p>
-            </div>
-          </div>
+      {/* SECCIÓN 1: ESTADO DE LA BASE DE DATOS & CENTRO AVANZADO DE BACKUP / EXPORTACIÓN */}
+      {activeSection === 'backup' && allowedSections.includes('backup') && (
+        <div className="space-y-5">
+          {/* PANEL DE ESTADO DE LA BASE DE DATOS LOCAL Y RESPALDOS MEJORADOS */}
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-5">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div className="flex items-center gap-2">
+                <HardDrive className="w-5 h-5 text-blue-900" />
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Estado de la Base de Datos & Centro Avanzado de Backup / Exportación
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Respaldo completo o selectivo con verificación SHA-256, cifrado AES-256-GCM, planillas CSV para Excel y vista previa antes de restaurar.
+                  </p>
+                </div>
+              </div>
           <button
             onClick={loadCounts}
             className="text-xs text-blue-700 hover:text-blue-900 font-semibold flex items-center gap-1 cursor-pointer shrink-0"
@@ -1067,43 +1103,55 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
           </div>
 
           {/* Restauración */}
-          <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/50 space-y-3 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-amber-950 text-sm">
-                Restauración Segura con Previsualización
-              </span>
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
-                <FileCheck2 className="w-3 h-3" />
-                Inspección Previa
-              </span>
-            </div>
-            <p className="text-slate-600">
-              Antes de modificar la base de datos, el sistema verifica el checksum SHA-256 y muestra el desglose de registros para elegir Combinar o Reemplazar.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <label className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold px-3 py-2 rounded-lg cursor-pointer transition-colors">
-                <Upload className="w-3.5 h-3.5" />
-                <span>Analizar y Restaurar JSON</span>
-                <input
-                  type="file"
-                  accept=".json,application/json"
-                  onChange={handleImportJsonFile}
-                  className="hidden"
-                />
-              </label>
+          {isSuperusuario ? (
+            <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/50 space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-amber-950 text-sm">
+                  Restauración Segura con Previsualización
+                </span>
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
+                  <FileCheck2 className="w-3 h-3" />
+                  Inspección Previa
+                </span>
+              </div>
+              <p className="text-slate-600">
+                Antes de modificar la base de datos, el sistema verifica el checksum SHA-256 y muestra el desglose de registros para elegir Combinar o Reemplazar.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <label className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold px-3 py-2 rounded-lg cursor-pointer transition-colors">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Analizar y Restaurar JSON</span>
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={handleImportJsonFile}
+                    className="hidden"
+                  />
+                </label>
 
-              <label className="flex items-center gap-1.5 bg-amber-700 hover:bg-amber-800 text-white font-semibold px-3 py-2 rounded-lg cursor-pointer transition-colors">
-                <Archive className="w-3.5 h-3.5" />
-                <span>Analizar y Restaurar ZIP</span>
-                <input
-                  type="file"
-                  accept=".zip,application/zip"
-                  onChange={handleImportZipFile}
-                  className="hidden"
-                />
-              </label>
+                <label className="flex items-center gap-1.5 bg-amber-700 hover:bg-amber-800 text-white font-semibold px-3 py-2 rounded-lg cursor-pointer transition-colors">
+                  <Archive className="w-3.5 h-3.5" />
+                  <span>Analizar y Restaurar ZIP</span>
+                  <input
+                    type="file"
+                    accept=".zip,application/zip"
+                    onChange={handleImportZipFile}
+                    className="hidden"
+                  />
+                </label>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2 text-xs flex flex-col justify-center">
+              <div className="flex items-center gap-2 font-bold text-slate-800">
+                <Lock className="w-4 h-4 text-slate-500" />
+                <span>Restauración Integral Reservada al Superusuario</span>
+              </div>
+              <p className="text-slate-600">
+                Su perfil puede consultar los contadores y exportar copias de respaldo en JSON, ZIP o planillas Excel CSV. La restauración global requiere privilegios de Superusuario.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Exportación Rápida por Módulo Individual (JSON y Excel CSV) */}
@@ -1158,89 +1206,150 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
         </div>
       </div>
 
-      {/* SECCIÓN: GESTIÓN, ELIMINACIÓN Y RESTAURACIÓN DE DATOS POR PERÍODO */}
-      <GestionPeriodoDatos
-        currentUser={currentUser}
-        onDataChanged={async () => {
-          await loadCounts();
-          onReloadAllData();
-        }}
-        onShowMessage={(text, isError) => {
-          setBackupStatusMsg({ text, isError });
-          setTimeout(() => setBackupStatusMsg(null), 5000);
-        }}
-      />
-
-      {/* SECCIÓN: VACIADO INTEGRAL DEL SISTEMA PARA CARGA DE DATOS PROPIOS */}
-      <div className="bg-red-50/60 p-5 rounded-xl border border-red-200 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-red-200 pb-3">
-          <div className="flex items-center gap-2">
-            <Trash2 className="w-5 h-5 text-red-700" />
-            <div>
-              <h2 className="text-sm font-bold text-red-950">
-                Puesta a Cero del Sistema (Cargar Mis Propios Datos)
-              </h2>
-              <p className="text-xs text-red-700">
-                Elimine todos los registros cargados de prueba para comenzar a operar con datos reales de su dependencia.
+      {isSuperusuario && (
+        <>
+          {/* SECCIÓN DEMO: CARGA DE DATOS FICTICIOS (5 REGISTROS POR MÓDULO) */}
+          <div className="bg-linear-to-r from-amber-50 via-white to-blue-50 p-4 sm:p-5 rounded-xl border border-amber-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 bg-amber-100 text-amber-800 rounded-lg">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Carga de Datos Ficticios de Prueba (5 registros por módulo)
+                </h2>
+              </div>
+              <p className="text-xs text-slate-600 max-w-3xl">
+                Puebla automáticamente <strong>5 registros completos en todos los campos</strong> de cada módulo operativo
+                (Personal con fecha de ingreso, Grupos, Licencias Policiales Art. 7/11/15/42/47, Saldos, Partes de Guardia,
+                Intervenciones c/ Personal Policial y Fallecidos, Inspecciones Oculares, Expedientes, Falta de Oficio,
+                Informes Técnicos, Accidentología, Móviles, Reparaciones, Recargos, Forenses, Licenciados, Folios, Novedades y Charlas).
               </p>
             </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setPalabraConfirmacionVaciar('');
-              setCrearBackupAntesDeVaciar(true);
-              setIsVaciarModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-red-700 hover:bg-red-800 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer shadow-xs self-start sm:self-center"
-          >
-            <Trash2 className="w-4 h-4 text-red-200" />
-            <span>Vaciar Todos los Datos Cargados</span>
-          </button>
-        </div>
 
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs text-slate-700">
-          <div className="space-y-1">
-            <p className="font-semibold text-slate-800">
-              ¿Desea limpiar el sistema y comenzar desde cero con el personal, expedientes y guardias de su propia división?
-            </p>
-            <p className="text-slate-600 text-[11px]">
-              Esta función borra en un solo clic todo el personal, expedientes, secuestros, inspecciones y libros de guardia.
-              <strong> Incluye la opción de generar y descargar automáticamente una copia de seguridad en JSON antes de vaciar.</strong> Se mantendrán las configuraciones de membrete y los usuarios creados.
-            </p>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+              {delegacionesList.length > 0 && (
+                <select
+                  value={seedTargetDelegacionId}
+                  disabled={!puedeVerTodasDelegaciones}
+                  onChange={(e) => setSeedTargetDelegacionId(e.target.value)}
+                  className="px-2.5 py-2 bg-white border border-amber-300 rounded-lg text-xs font-semibold text-slate-800 disabled:bg-slate-100"
+                  title="Delegación destino para los datos ficticios"
+                >
+                  {delegacionesList.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.siglas} - {d.ciudad}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsDemoConfirmOpen(true)}
+                disabled={isSeedingDemo}
+                className="flex items-center justify-center gap-1.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-bold text-xs px-4 py-2 rounded-lg shadow-xs cursor-pointer transition-colors"
+              >
+                <Database className="w-3.5 h-3.5" />
+                <span>{isSeedingDemo ? 'Generando registros...' : 'Cargar 5 Registros por Módulo'}</span>
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setPalabraConfirmacionVaciar('');
-              setCrearBackupAntesDeVaciar(true);
-              setIsVaciarModalOpen(true);
-            }}
-            className="px-3.5 py-2 bg-white border border-red-300 hover:bg-red-100/70 text-red-800 font-bold rounded-lg text-xs shrink-0 cursor-pointer shadow-2xs"
-          >
-            Configurar Vaciado y Respaldo
-          </button>
-        </div>
-      </div>
 
-      {/* SECCIÓN: ADMINISTRACIÓN DE DELEGACIONES POLICIALES (SOLO SUPERUSUARIO) */}
-      {currentUser?.rol === 'superusuario' && onSaveDelegacion && (
-        <DelegacionesManager
-          delegacionesList={delegacionesList}
-          usuariosList={usuariosList}
+          {/* SECCIÓN: VACIADO INTEGRAL DEL SISTEMA PARA CARGA DE DATOS PROPIOS */}
+          <div className="bg-red-50/60 p-5 rounded-xl border border-red-200 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-red-200 pb-3">
+              <div className="flex items-center gap-2">
+                <Trash2 className="w-5 h-5 text-red-700" />
+                <div>
+                  <h2 className="text-sm font-bold text-red-950">
+                    Puesta a Cero del Sistema (Cargar Mis Propios Datos)
+                  </h2>
+                  <p className="text-xs text-red-700">
+                    Elimine todos los registros cargados de prueba para comenzar a operar con datos reales de su dependencia.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPalabraConfirmacionVaciar('');
+                  setCrearBackupAntesDeVaciar(true);
+                  setIsVaciarModalOpen(true);
+                }}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-red-700 hover:bg-red-800 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer shadow-xs self-start sm:self-center"
+              >
+                <Trash2 className="w-4 h-4 text-red-200" />
+                <span>Vaciar Todos los Datos Cargados</span>
+              </button>
+            </div>
+
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs text-slate-700">
+              <div className="space-y-1">
+                <p className="font-semibold text-slate-800">
+                  ¿Desea limpiar el sistema y comenzar desde cero con el personal, expedientes y guardias de su propia división?
+                </p>
+                <p className="text-slate-600 text-[11px]">
+                  Esta función borra en un solo clic todo el personal, expedientes, secuestros, inspecciones y libros de guardia.
+                  <strong> Incluye la opción de generar y descargar automáticamente una copia de seguridad en JSON antes de vaciar.</strong> Se mantendrán las configuraciones de membrete y los usuarios creados.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPalabraConfirmacionVaciar('');
+                  setCrearBackupAntesDeVaciar(true);
+                  setIsVaciarModalOpen(true);
+                }}
+                className="px-3.5 py-2 bg-white border border-red-300 hover:bg-red-100/70 text-red-800 font-bold rounded-lg text-xs shrink-0 cursor-pointer shadow-2xs"
+              >
+                Configurar Vaciado y Respaldo
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+      )}
+
+      {/* SECCIÓN 2: GESTIÓN DE DATOS POR PERÍODO ESPECÍFICO */}
+      {activeSection === 'periodo' && allowedSections.includes('periodo') && (
+        <GestionPeriodoDatos
           currentUser={currentUser}
-          activeDelegacionId={activeDelegacionId}
-          onSaveDelegacion={onSaveDelegacion}
-          onDeleteDelegacion={onDeleteDelegacion}
-          onEditMembrete={(delId) => {
-            handleSelectDelegacionToEdit(delId);
-            membreteSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          onDataChanged={async () => {
+            await loadCounts();
+            onReloadAllData();
           }}
-          compactHeader
+          onShowMessage={(text, isError) => {
+            setBackupStatusMsg({ text, isError });
+            setTimeout(() => setBackupStatusMsg(null), 5000);
+          }}
         />
       )}
 
-      {/* SECCIÓN I: MEMBRETE INSTITUCIONAL PARA REPORTES OFICIALES (SEGÚN IMAGEN OFICIAL) */}
+      {/* SECCIÓN 3: ADMINISTRACIÓN DE DELEGACIONES POLICIALES (SOLO SUPERUSUARIO) */}
+      {activeSection === 'delegaciones' &&
+        allowedSections.includes('delegaciones') &&
+        isSuperusuario &&
+        onSaveDelegacion && (
+          <DelegacionesManager
+            delegacionesList={delegacionesList}
+            usuariosList={usuariosList}
+            currentUser={currentUser}
+            activeDelegacionId={activeDelegacionId}
+            onSaveDelegacion={onSaveDelegacion}
+            onDeleteDelegacion={onDeleteDelegacion}
+            onEditMembrete={(delId) => {
+              handleSelectDelegacionToEdit(delId);
+              if (allowedSections.includes('membrete')) {
+                setActiveSection('membrete');
+              }
+            }}
+            compactHeader
+          />
+        )}
+
+      {/* SECCIÓN 4: MEMBRETE OFICIAL POLICIAL (CONFIGURACIÓN DE REPORTES & PDFS) */}
+      {activeSection === 'membrete' && allowedSections.includes('membrete') && (
       <div ref={membreteSectionRef} className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3">
           <div className="flex items-center gap-2">
@@ -1739,18 +1848,22 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
           </div>
 
           <div className="pt-2 flex justify-end">
-            <button
-              type="submit"
-              className="px-5 py-2.5 rounded-lg bg-blue-900 hover:bg-blue-950 text-white font-bold flex items-center gap-2 shadow-md cursor-pointer transition-colors"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Guardar Membrete Institucional Oficial</span>
-            </button>
+            {!isSoloLectura && (
+              <button
+                type="submit"
+                className="px-5 py-2.5 rounded-lg bg-blue-900 hover:bg-blue-950 text-white font-bold flex items-center gap-2 shadow-md cursor-pointer transition-colors"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Guardar Membrete Institucional Oficial</span>
+              </button>
+            )}
           </div>
         </form>
       </div>
+      )}
 
-      {/* SECCIÓN I.2: EDITOR DE CATÁLOGOS DINÁMICOS */}
+      {/* SECCIÓN 5: EDITOR DE CATÁLOGOS DINÁMICOS (SIN OPCIONES FIJAS) */}
+      {activeSection === 'catalogos' && allowedSections.includes('catalogos') && (
       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
         <div className="flex items-center gap-2 border-b pb-3">
           <Layers className="w-5 h-5 text-blue-900" />
@@ -1818,8 +1931,10 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
           ))}
         </div>
       </div>
+      )}
 
-      {/* SECCIÓN I.3: CONTROL Y CONFIGURACIÓN DE NUMERADORES OFICIALES (CRIMINALÍSTICA Y ACCIDENTOLÓGICA) */}
+      {/* SECCIÓN 6: CONTROL DE NUMERADORES DE INTERVENCIONES (INICIO ANUAL, HORARIO Y RESETEO) */}
+      {activeSection === 'numeradores' && allowedSections.includes('numeradores') && (
       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3">
           <div className="flex items-center gap-2">
@@ -1993,8 +2108,10 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
           </div>
         </div>
       </div>
+      )}
 
-      {/* SECCIÓN I.4: ADMINISTRACIÓN DE ORDEN Y SUBMÓDULOS DEL SISTEMA */}
+      {/* SECCIÓN 7: ESTRUCTURA, ORDEN Y SUBMÓDULOS DEL SISTEMA */}
+      {activeSection === 'estructura' && allowedSections.includes('estructura') && (
       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3">
           <div className="flex items-center gap-2">
@@ -2037,8 +2154,10 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
           </button>
         </div>
       </div>
+      )}
 
-      {/* SECCIÓN I.5: CONTROL Y RECORDATORIOS DE MANTENIMIENTO DE MÓVILES (RTO Y SERVIS OFICIAL) */}
+      {/* SECCIÓN 8: CONTROL Y RECORDATORIOS DE MANTENIMIENTO DE MÓVILES (RTO & SERVIS) */}
+      {activeSection === 'moviles' && allowedSections.includes('moviles') && (
       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3">
           <div className="flex items-center gap-2">
@@ -2068,6 +2187,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
                 type="number"
                 min="1"
                 max="180"
+                disabled={isSoloLectura}
                 value={formData.recordatorioRtoDias ?? 30}
                 onChange={(e) => {
                   const val = parseInt(e.target.value) || 30;
@@ -2075,7 +2195,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
                   setFormData(upd);
                   onSaveConfig(upd);
                 }}
-                className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono font-bold text-slate-900"
+                className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono font-bold text-slate-900 disabled:bg-slate-100 disabled:text-slate-500"
               />
               <span className="text-slate-600 font-medium">días (ej. 30 días = 1 mes)</span>
             </div>
@@ -2097,6 +2217,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
                 type="number"
                 min="1000"
                 step="1000"
+                disabled={isSoloLectura}
                 value={formData.intervaloServiceKm ?? 10000}
                 onChange={(e) => {
                   const val = parseInt(e.target.value) || 10000;
@@ -2104,7 +2225,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
                   setFormData(upd);
                   onSaveConfig(upd);
                 }}
-                className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono font-bold text-slate-900"
+                className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono font-bold text-slate-900 disabled:bg-slate-100 disabled:text-slate-500"
               />
               <span className="text-slate-600 font-medium">Km (ej. cada 10.000 Km)</span>
             </div>
@@ -2126,6 +2247,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
                 type="number"
                 min="50"
                 step="50"
+                disabled={isSoloLectura}
                 value={formData.recordatorioServiceKm ?? 500}
                 onChange={(e) => {
                   const val = parseInt(e.target.value) || 500;
@@ -2133,7 +2255,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
                   setFormData(upd);
                   onSaveConfig(upd);
                 }}
-                className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono font-bold text-slate-900"
+                className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono font-bold text-slate-900 disabled:bg-slate-100 disabled:text-slate-500"
               />
               <span className="text-slate-600 font-medium">Km antes (ej. 500 Km)</span>
             </div>
@@ -2143,6 +2265,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* Confirmación para Cargar 5 Datos Ficticios por Módulo */}
       <ConfirmModal

@@ -1,4 +1,5 @@
 import { IntervencionParte, ParteNovedadesGuardia } from '../types/police';
+import { getPersonalPolicialEfectivos } from './personalPolicialUtils';
 
 export const LESION_A_DETERMINAR = 'A Determinar';
 
@@ -12,12 +13,13 @@ export function getResumenLesionADeterminarIntervencion(interv: IntervencionPart
   motivos: string[];
 } {
   const motivos: string[] = [];
+  const nombresPendientes = new Set<string>();
 
   (interv.involucrados || []).forEach((inv) => {
     if (esTipoLesionADeterminar(inv.tipoLesion)) {
-      motivos.push(
-        `Involucrado: ${inv.apellidoYNombre || 'Sin nombre'} (${inv.tipoLesion})`
-      );
+      const nombre = inv.apellidoYNombre || 'Sin nombre';
+      nombresPendientes.add(nombre.trim().toLowerCase());
+      motivos.push(`Involucrado: ${nombre} (${inv.tipoLesion})`);
     }
   });
 
@@ -31,16 +33,15 @@ export function getResumenLesionADeterminarIntervencion(interv: IntervencionPart
     motivos.push(`Lesiones LC (${interv.tipoLesionesLC})`);
   }
 
-  if (esTipoLesionADeterminar(interv.personalPolicial?.tipoLesion)) {
-    const yaIncluido = (interv.involucrados || []).some(
-      (i) => i.esPersonalPolicial && esTipoLesionADeterminar(i.tipoLesion)
-    );
-    if (!yaIncluido) {
-      motivos.push(
-        `Personal Policial: ${interv.personalPolicial?.apellidoYNombre || 'Efectivo'} (${interv.personalPolicial?.tipoLesion})`
-      );
+  getPersonalPolicialEfectivos(interv).forEach((ef) => {
+    if (esTipoLesionADeterminar(ef.tipoLesion)) {
+      const nombre = ef.apellidoYNombre || 'Efectivo';
+      if (!nombresPendientes.has(nombre.trim().toLowerCase())) {
+        nombresPendientes.add(nombre.trim().toLowerCase());
+        motivos.push(`Personal Policial: ${nombre} (${ef.tipoLesion})`);
+      }
     }
-  }
+  });
 
   return {
     tienePendiente: motivos.length > 0,

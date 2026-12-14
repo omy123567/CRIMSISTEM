@@ -43,6 +43,10 @@ import { SearchableSelect } from '../common/SearchableSelect';
 import { generarLaborCriminalisticaConIA } from '../../services/aiCriminalisticaService';
 import { getNextCorrelativoIntervencion } from '../../utils/numeracionUtils';
 import { esTipoLesionADeterminar, getResumenLesionADeterminarIntervencion } from '../../utils/lesionesUtils';
+import {
+  mapInvolucradoToEfectivo,
+  syncPersonalPolicialFields,
+} from '../../utils/personalPolicialUtils';
 
 interface IntervencionModalProps {
   intervencion?: IntervencionParte | null;
@@ -595,27 +599,12 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
     setFormData((prev) => {
       const updatedInvs = [...prev.involucrados, nuevo];
       const polInvs = updatedInvs.filter((i) => i.esPersonalPolicial);
-      const hasPoliceInvolucrado = polInvs.length > 0;
-      const firstPol = polInvs[0];
-      const policeData = firstPol
-        ? {
-            jerarquia: firstPol.jerarquia || config.jerarquias[0] || 'Oficial',
-            plaza: firstPol.plaza || 'S/D',
-            apellidoYNombre: firstPol.apellidoYNombre,
-            dni: firstPol.dni,
-            rol: firstPol.condicion || firstPol.funcionEnHecho || 'Personal Policial',
-            destino: firstPol.destino || config.destinosPoliciales?.[0] || config.dependencia || 'División Policía Científica',
-            dependenciaRevista: firstPol.destino || '',
-            tipoLesion: firstPol.tipoLesion || 'Sin Lesiones',
-            tipoRodado: '',
-          }
-        : undefined;
+      const polSync = syncPersonalPolicialFields(polInvs.map(mapInvolucradoToEfectivo));
 
       return {
         ...prev,
         involucrados: updatedInvs,
-        involucraPersonalPolicial: hasPoliceInvolucrado,
-        personalPolicial: policeData,
+        ...polSync,
       };
     });
 
@@ -721,22 +710,10 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
 
     // Derivar automáticamente estadística de Personal Policial Involucrado desde DEMORADO / PERSONAS INVOLUCRADAS
     const polInvs = formData.involucrados.filter((i) => i.esPersonalPolicial);
-    const firstPol = polInvs[0];
+    const polSync = syncPersonalPolicialFields(polInvs.map(mapInvolucradoToEfectivo));
     const finalPayload: IntervencionParte = {
       ...formData,
-      involucraPersonalPolicial: polInvs.length > 0,
-      personalPolicial: firstPol
-        ? {
-            jerarquia: firstPol.jerarquia || config.jerarquias[0] || 'Oficial',
-            plaza: firstPol.plaza || 'S/D',
-            apellidoYNombre: firstPol.apellidoYNombre,
-            dni: firstPol.dni,
-            rol: firstPol.condicion || firstPol.funcionEnHecho || 'Personal Policial',
-            destino: firstPol.destino || '',
-            dependenciaRevista: firstPol.destino || '',
-            tipoLesion: firstPol.tipoLesion || 'Sin Lesiones',
-          }
-        : undefined,
+      ...polSync,
       personalTecnico: {
         peritoAuxiliar: formData.personalTecnico.peritoAuxiliar,
         choferFotografo: formData.personalTecnico.choferFotografo,
@@ -1552,6 +1529,18 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
 
             {formData.involucrados.length > 0 && (
               <div className="space-y-2 pt-1">
+                {(() => {
+                  const totalPol = formData.involucrados.filter((i) => i.esPersonalPolicial).length;
+                  if (totalPol <= 1) return null;
+                  return (
+                    <div className="px-3 py-1.5 rounded-lg border border-blue-300 bg-blue-100/80 text-blue-950 text-[11px] font-bold flex items-center gap-2">
+                      <Users className="w-4 h-4 text-blue-800 shrink-0" />
+                      <span>
+                        Causa con múltiples efectivos policiales involucrados ({totalPol} efectivos) — Se especificará en todos los partes y reportes.
+                      </span>
+                    </div>
+                  );
+                })()}
                 {formData.involucrados.map((inv) => {
                   const esPendienteLesion = esTipoLesionADeterminar(inv.tipoLesion);
                   return (
@@ -1602,24 +1591,11 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                                   item.id === inv.id ? { ...item, tipoLesion: nuevaLesion } : item
                                 );
                                 const polInvs = updatedInvs.filter((i) => i.esPersonalPolicial);
-                                const firstPol = polInvs[0];
+                                const polSync = syncPersonalPolicialFields(polInvs.map(mapInvolucradoToEfectivo));
                                 return {
                                   ...prev,
                                   involucrados: updatedInvs,
-                                  personalPolicial: firstPol
-                                    ? {
-                                        ...(prev.personalPolicial || {
-                                          jerarquia: firstPol.jerarquia || config.jerarquias[0] || 'Oficial',
-                                          plaza: firstPol.plaza || 'S/D',
-                                          apellidoYNombre: firstPol.apellidoYNombre,
-                                          dni: firstPol.dni,
-                                          rol: firstPol.condicion || firstPol.funcionEnHecho || 'Personal Policial',
-                                          destino: firstPol.destino || '',
-                                          dependenciaRevista: firstPol.destino || '',
-                                        }),
-                                        tipoLesion: firstPol.tipoLesion || 'Sin Lesiones',
-                                      }
-                                    : prev.personalPolicial,
+                                  ...polSync,
                                 };
                               });
                             }}
@@ -1660,23 +1636,11 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                         setFormData((prev) => {
                           const updatedInvs = prev.involucrados.filter((i) => i.id !== inv.id);
                           const polInvs = updatedInvs.filter((i) => i.esPersonalPolicial);
-                          const firstPol = polInvs[0];
+                          const polSync = syncPersonalPolicialFields(polInvs.map(mapInvolucradoToEfectivo));
                           return {
                             ...prev,
                             involucrados: updatedInvs,
-                            involucraPersonalPolicial: polInvs.length > 0,
-                            personalPolicial: firstPol
-                              ? {
-                                  jerarquia: firstPol.jerarquia || config.jerarquias[0] || 'Oficial',
-                                  plaza: firstPol.plaza || 'S/D',
-                                  apellidoYNombre: firstPol.apellidoYNombre,
-                                  dni: firstPol.dni,
-                                  rol: firstPol.condicion || firstPol.funcionEnHecho || 'Personal Policial',
-                                  destino: firstPol.destino || '',
-                                  dependenciaRevista: firstPol.destino || '',
-                                  tipoLesion: firstPol.tipoLesion || 'Sin Lesiones',
-                                }
-                              : undefined,
+                            ...polSync,
                           };
                         })
                       }

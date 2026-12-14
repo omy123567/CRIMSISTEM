@@ -121,8 +121,10 @@ export interface PersonalPolicialCausa {
   dependenciaRevista?: string;
   observaciones?: string;
   destino?: string;
+  unidadRegional?: string;
   tipoLesion?: string;
   tipoRodado?: string;
+  alcohotest?: string;
 }
 
 export interface InspeccionOcular {
@@ -152,6 +154,7 @@ export interface InspeccionOcular {
   // Personal Policial Involucrado
   involucraPersonalPolicial?: boolean;
   personalPolicial?: PersonalPolicialCausa;
+  personalPolicialList?: PersonalPolicialCausa[];
 
   delegacionId?: string;
   grupoGuardia?: string;
@@ -204,6 +207,7 @@ export interface ExpedienteJudicial {
   // Personal Policial Involucrado
   involucraPersonalPolicial?: boolean;
   personalPolicial?: PersonalPolicialCausa;
+  personalPolicialList?: PersonalPolicialCausa[];
   ppi?: {
     tienePPI: boolean;
     jerarquia?: string;
@@ -243,6 +247,7 @@ export interface CasoFaltaOficio {
   // Personal Policial Involucrado
   involucraPersonalPolicial?: boolean;
   personalPolicial?: PersonalPolicialCausa;
+  personalPolicialList?: PersonalPolicialCausa[];
 
   estado: 'Pendiente' | 'Oficio Recepcionado' | 'Agrupado';
   oficioVinculadoId?: string;
@@ -409,6 +414,7 @@ export interface InformeTecnico {
   // Personal Policial Involucrado
   involucraPersonalPolicial?: boolean;
   personalPolicial?: PersonalPolicialCausa;
+  personalPolicialList?: PersonalPolicialCausa[];
 
   delegacionId?: string;
   createdAt: string;
@@ -500,6 +506,7 @@ export interface IntervencionParte {
   // Personal Policial Involucrado en el Hecho
   involucraPersonalPolicial?: boolean;
   personalPolicial?: PersonalPolicialCausa;
+  personalPolicialList?: PersonalPolicialCausa[];
 
   // Involucrados / Demorados
   involucrados: InvolucradoIntervencion[];
@@ -614,7 +621,11 @@ export interface RegistroCibercrimenGuardia {
     plaza?: string;
     unidadRegional?: string;
     destino?: string;
+    apellidoYNombre?: string;
+    dni?: string;
+    rol?: string;
   };
+  personalPolicialList?: PersonalPolicialCausa[];
   resumenTarea?: string; // Resumen de la tarea realizada / Síntesis operativa
   observaciones?: string;
 }
@@ -877,6 +888,7 @@ export interface UsuarioSistema {
   puedeVerOtrasDelegaciones: boolean;
   delegacionesPermitidas?: string[]; // IDs de delegaciones adicionales que puede ver
   modulosPermitidos: string[]; // Módulos a los que tiene acceso
+  configSeccionesPermitidas?: string[]; // Secciones específicas visibles dentro de Configuración
   puedeEliminar: boolean; // Si tiene permisos para borrar registros
   puedeCrear?: boolean; // Permiso para carga de registros nuevos
   puedeModificar?: boolean; // Permiso para editar registros
@@ -1019,6 +1031,7 @@ export interface AccidentologiaRegistro {
   tipoLesiones: string; // "Sin Lesiones", "Leves", "Graves", "Gravísimas", "Óbito"
   alcohotest: string; // "0.00 g/l (Negativo)", "Positivo 0.45 g/l", "No se realizó"
   observacionesPersonal?: string;
+  personalPolicialAdicional?: PersonalPolicialCausa[];
 
   // 3° Módulo: Rodados
   tipoRodadoPolicial: string;

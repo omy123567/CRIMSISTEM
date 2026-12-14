@@ -25,6 +25,12 @@ import {
   renderDonutChartPng,
   renderGroupedBarChartPng,
 } from '../utils/pdfChartUtils';
+import {
+  formatResumenPersonalPolicialReporte,
+  getAccidentologiaEfectivos,
+  getCibercrimenPpiList,
+  getPersonalPolicialEfectivos,
+} from '../utils/personalPolicialUtils';
 
 // Colores institucionales de la Policía
 const POLICE_NAVY: [number, number, number] = [17, 38, 77]; // #11264d
@@ -412,6 +418,25 @@ function buildParteGuardiaPdfDoc(
       ]);
     }
 
+    const efectivosPolInterv = getPersonalPolicialEfectivos(interv);
+    if (interv.involucraPersonalPolicial || efectivosPolInterv.length > 0) {
+      bodyRows.push([
+        {
+          content: efectivosPolInterv.length > 1 ? 'PERSONAL POLICIAL\n(MÚLTIPLES):' : 'PERSONAL POLICIAL\nINVOLUCRADO:',
+          styles: { fontStyle: 'bold', textColor: [153, 27, 27] },
+        },
+        {
+          content:
+            efectivosPolInterv.length > 0
+              ? formatResumenPersonalPolicialReporte(efectivosPolInterv)
+              : `${interv.personalPolicial?.jerarquia || ''} ${interv.personalPolicial?.apellidoYNombre || ''}`.trim() ||
+                'Efectivo policial involucrado',
+          colSpan: 3,
+          styles: { fontStyle: efectivosPolInterv.length > 1 ? 'bold' : 'normal' },
+        },
+      ]);
+    }
+
     if (interv.referencia) {
       bodyRows.push([
         { content: 'REFERENCIA:', styles: { fontStyle: 'bold' } },
@@ -575,10 +600,21 @@ function buildParteGuardiaPdfDoc(
         ],
       ];
 
-      if (ciber.conPersonalPolicialInvolucrado) {
-        const ppiTxt = `SÍ: ${ciber.personalPolicial?.jerarquia || ''} (Plaza: ${ciber.personalPolicial?.plaza || 's/p'}) - Destino: ${ciber.personalPolicial?.destino || '---'} - ${ciber.personalPolicial?.unidadRegional || ''}`;
+      const ciberPpiList = getCibercrimenPpiList(ciber);
+      if (ciber.conPersonalPolicialInvolucrado || ciberPpiList.length > 0) {
+        const ppiTxt =
+          ciberPpiList.length > 0
+            ? formatResumenPersonalPolicialReporte(ciberPpiList)
+            : `SÍ: ${ciber.personalPolicial?.jerarquia || ''} (Plaza: ${ciber.personalPolicial?.plaza || 's/p'}) - Destino: ${ciber.personalPolicial?.destino || '---'} - ${ciber.personalPolicial?.unidadRegional || ''}`;
         ciberRows.push([
-          { content: 'PERSONAL POLICIAL INVOLUCRADO (PPI):', colSpan: 2, styles: { fontStyle: 'bold', textColor: [180, 30, 30] } },
+          {
+            content:
+              ciberPpiList.length > 1
+                ? 'PERSONAL POLICIAL INVOLUCRADO (MÚLTIPLES):'
+                : 'PERSONAL POLICIAL INVOLUCRADO (PPI):',
+            colSpan: 2,
+            styles: { fontStyle: 'bold', textColor: [180, 30, 30] },
+          },
           { content: ppiTxt, colSpan: 2, styles: { fontStyle: 'bold' } },
         ]);
       }
@@ -726,7 +762,10 @@ export function generarPdfLibroExpedientes(
     const totalExp = expedientes.length;
     const entregados = expedientes.filter((e) => e.estadoEntrega === 'Entregado').length;
     const pendientes = totalExp - entregados;
-    const ppiTotal = expedientes.filter((e) => e.ppi?.tienePPI || e.involucraPersonalPolicial).length;
+    const ppiTotal = expedientes.filter(
+      (e) => e.ppi?.tienePPI || e.involucraPersonalPolicial || getPersonalPolicialEfectivos(e).length > 0
+    ).length;
+    const multiPpiTotal = expedientes.filter((e) => getPersonalPolicialEfectivos(e).length > 1).length;
     let resguardoPersonas = 0;
     const reqCounts: Record<string, number> = {};
     expedientes.forEach((exp) => {
@@ -756,7 +795,7 @@ export function generarPdfLibroExpedientes(
         {
           label: 'Pendientes de Entrega',
           value: pendientes,
-          subtitle: `Con PPI involucrado: ${ppiTotal}`,
+          subtitle: multiPpiTotal > 0 ? `Con PPI: ${ppiTotal} (${multiPpiTotal} c/ múltiples)` : `Con PPI involucrado: ${ppiTotal}`,
           accentColor: [217, 119, 6],
         },
         {
@@ -804,9 +843,13 @@ export function generarPdfLibroExpedientes(
       cantPersonas = `\n(${exp.personasVinculadas.length} pers. vinculadas)`;
     }
 
-    const ppiTexto = exp.ppi?.tienePPI
-      ? `SÍ: ${exp.ppi.jerarquia || ''} ${exp.ppi.apellidoYNombre || ''} (DNI ${exp.ppi.dni || ''})`
-      : 'NO';
+    const efectivosExp = getPersonalPolicialEfectivos(exp);
+    const ppiTexto =
+      efectivosExp.length > 0
+        ? formatResumenPersonalPolicialReporte(efectivosExp)
+        : exp.ppi?.tienePPI
+        ? `SÍ: ${exp.ppi.jerarquia || ''} ${exp.ppi.apellidoYNombre || ''} (DNI ${exp.ppi.dni || ''})`
+        : 'NO';
 
     return [
       idx + 1,
@@ -1767,39 +1810,60 @@ export function generarPdfInspeccionOcular(
       12
     );
 
+  const efectivosIo = getPersonalPolicialEfectivos(io);
+  const ioBodyRows: any[] = [
+    [
+      { content: 'N° INSPECCIÓN OCULAR:', styles: { fontStyle: 'bold' } },
+      { content: io.nroIO, styles: { fontStyle: 'bold', textColor: POLICE_NAVY } },
+      { content: 'TIPO DE INSPECCIÓN:', styles: { fontStyle: 'bold' } },
+      { content: io.tipo },
+    ],
+    [
+      { content: 'FECHA Y HORA:', styles: { fontStyle: 'bold' } },
+      { content: `${io.fecha} a las ${io.hora} hs.` },
+      { content: 'CANTIDAD FOTOGRAFÍAS:', styles: { fontStyle: 'bold' } },
+      { content: `${io.cantidadFotografias} tomas fotográficas` },
+    ],
+    [
+      { content: 'LUGAR OCURRIDO:', styles: { fontStyle: 'bold' } },
+      { content: io.lugar, colSpan: 3 },
+    ],
+    [
+      { content: 'DEPENDENCIA SOLICITANTE:', styles: { fontStyle: 'bold' } },
+      { content: io.dependenciaSolicitante, colSpan: 3 },
+    ],
+    [
+      { content: 'EXPEDIENTE / CAUSA:', styles: { fontStyle: 'bold' } },
+      { content: io.expedienteVinculado || 'Sin expediente formal vinculado aún', colSpan: 3 },
+    ],
+    [
+      { content: 'PERSONAL TÉCNICO INTERVINIENTE:', styles: { fontStyle: 'bold' } },
+      { content: io.personalInterviniente || 'Personal Pericial de Guardia', colSpan: 3 },
+    ],
+  ];
+
+  if (io.involucraPersonalPolicial || efectivosIo.length > 0) {
+    ioBodyRows.push([
+      {
+        content: efectivosIo.length > 1 ? 'PERSONAL POLICIAL (MÚLTIPLES):' : 'PERSONAL POLICIAL INVOLUCRADO:',
+        styles: { fontStyle: 'bold', textColor: [153, 27, 27] },
+      },
+      {
+        content:
+          efectivosIo.length > 0
+            ? formatResumenPersonalPolicialReporte(efectivosIo)
+            : `${io.personalPolicial?.jerarquia || ''} ${io.personalPolicial?.apellidoYNombre || ''}`.trim() ||
+              'Efectivo policial involucrado',
+        colSpan: 3,
+        styles: { fontStyle: efectivosIo.length > 1 ? 'bold' : 'normal' },
+      },
+    ]);
+  }
+
   autoTable(doc, {
     startY: currentY,
     head: [[{ content: 'DATOS DE LA INSPECCIÓN OCULAR PERICIAL', colSpan: 4, styles: { fillColor: POLICE_NAVY, textColor: [255, 255, 255], fontStyle: 'bold' } }]],
-    body: [
-      [
-        { content: 'N° INSPECCIÓN OCULAR:', styles: { fontStyle: 'bold' } },
-        { content: io.nroIO, styles: { fontStyle: 'bold', textColor: POLICE_NAVY } },
-        { content: 'TIPO DE INSPECCIÓN:', styles: { fontStyle: 'bold' } },
-        { content: io.tipo },
-      ],
-      [
-        { content: 'FECHA Y HORA:', styles: { fontStyle: 'bold' } },
-        { content: `${io.fecha} a las ${io.hora} hs.` },
-        { content: 'CANTIDAD FOTOGRAFÍAS:', styles: { fontStyle: 'bold' } },
-        { content: `${io.cantidadFotografias} tomas fotográficas` },
-      ],
-      [
-        { content: 'LUGAR OCURRIDO:', styles: { fontStyle: 'bold' } },
-        { content: io.lugar, colSpan: 3 },
-      ],
-      [
-        { content: 'DEPENDENCIA SOLICITANTE:', styles: { fontStyle: 'bold' } },
-        { content: io.dependenciaSolicitante, colSpan: 3 },
-      ],
-      [
-        { content: 'EXPEDIENTE / CAUSA:', styles: { fontStyle: 'bold' } },
-        { content: io.expedienteVinculado || 'Sin expediente formal vinculado aún', colSpan: 3 },
-      ],
-      [
-        { content: 'PERSONAL TÉCNICO INTERVINIENTE:', styles: { fontStyle: 'bold' } },
-        { content: io.personalInterviniente || 'Personal Pericial de Guardia', colSpan: 3 },
-      ],
-    ],
+    body: ioBodyRows,
     theme: 'grid',
     styles: { fontSize: 8.5, cellPadding: 2, lineColor: POLICE_BORDER, lineWidth: 0.2 },
     margin: { left: 14, right: 14 },
@@ -1951,16 +2015,20 @@ export function generarPdfReporteInspeccionesOcularesPorTipo(
   currentY = (doc as any).lastAutoTable.finalY + 5;
 
   // Tabla Detallada de Inspecciones
-  const detalleFilas = inspecciones.map((io, idx) => [
-    idx + 1,
-    io.nroIO,
-    `${io.fecha}\n${io.hora} hs`,
-    io.tipo,
-    io.lugar,
-    io.dependenciaSolicitante,
-    `${io.cantidadFotografias} f.`,
-    io.resumen || '---',
-  ]);
+  const detalleFilas = inspecciones.map((io, idx) => {
+    const efectivosIo = getPersonalPolicialEfectivos(io);
+    const ppiResumen = efectivosIo.length > 0 ? `\n\n${formatResumenPersonalPolicialReporte(efectivosIo)}` : '';
+    return [
+      idx + 1,
+      io.nroIO,
+      `${io.fecha}\n${io.hora} hs`,
+      io.tipo,
+      io.lugar,
+      io.dependenciaSolicitante,
+      `${io.cantidadFotografias} f.`,
+      `${io.resumen || '---'}${ppiResumen}`,
+    ];
+  });
 
   autoTable(doc, {
     startY: currentY,
@@ -2273,6 +2341,7 @@ export function generarPdfReporteAccidentologia(
     );
 
     const totalReg = registros.length;
+    const multiEfectivosCount = registros.filter((r) => getAccidentologiaEfectivos(r).length > 1).length;
     const conCasco = registros.filter((r) => (r.cascoPolicial || '').toLowerCase().includes('colocado') && !(r.cascoPolicial || '').toLowerCase().includes('no')).length;
     const pendientesDatos = registros.filter((r) => r.faltaDatos || (r.tipoLesiones || '').toLowerCase().includes('determinar')).length;
     const positivosAlc = registros.filter((r) => (r.alcohotest || '').toLowerCase().includes('positivo')).length;
@@ -2281,7 +2350,15 @@ export function generarPdfReporteAccidentologia(
       doc,
       currentY,
       [
-        { label: 'Total Siniestros', value: totalReg, subtitle: 'Registros consolidados', accentColor: [17, 38, 77] },
+        {
+          label: 'Total Siniestros',
+          value: totalReg,
+          subtitle:
+            multiEfectivosCount > 0
+              ? `${multiEfectivosCount} c/ múltiples efectivos`
+              : 'Registros consolidados',
+          accentColor: [17, 38, 77],
+        },
         { label: 'Con Casco Colocado', value: conCasco, subtitle: `${totalReg > 0 ? Math.round((conCasco / totalReg) * 100) : 0}% del total`, accentColor: [15, 118, 110] },
         { label: 'Datos Pendientes', value: pendientesDatos, subtitle: 'Lesiones/Alcohotest a completar', accentColor: [217, 119, 6] },
         { label: 'Alcohotest Positivo', value: positivosAlc, subtitle: 'Detecciones registradas', accentColor: [220, 38, 38] },
@@ -2316,17 +2393,24 @@ export function generarPdfReporteAccidentologia(
       10
     );
 
-  const filas = registros.map((r, idx) => [
-    idx + 1,
-    r.codigo,
-    `${r.fecha}\n${r.horarioOcurrido}`,
-    `${r.lugarOcurrido}\n(${r.localidad})`,
-    `${r.jerarquia}\n${r.apellidoYNombre}\n(${r.destino})`,
-    `${r.tipoServicio}\n(${r.situacionLaboral})`,
-    `${r.tipoRodadoPolicial}\nvs\n${r.tipoRodadoOtros}`,
-    `Casco: ${r.cascoPolicial}\nRol: ${r.resultadoPolicial}`,
-    `${r.tipoLesiones}\nAlc: ${r.alcohotest}`,
-  ]);
+  const filas = registros.map((r, idx) => {
+    const efectivosAcc = getAccidentologiaEfectivos(r);
+    const efectivoColumna =
+      efectivosAcc.length > 1
+        ? formatResumenPersonalPolicialReporte(efectivosAcc)
+        : `${r.jerarquia}\n${r.apellidoYNombre}\n(${r.destino})`;
+    return [
+      idx + 1,
+      r.codigo,
+      `${r.fecha}\n${r.horarioOcurrido}`,
+      `${r.lugarOcurrido}\n(${r.localidad})`,
+      efectivoColumna,
+      `${r.tipoServicio}\n(${r.situacionLaboral})`,
+      `${r.tipoRodadoPolicial}\nvs\n${r.tipoRodadoOtros}`,
+      `Casco: ${r.cascoPolicial}\nRol: ${r.resultadoPolicial}`,
+      `${r.tipoLesiones}\nAlc: ${r.alcohotest}`,
+    ];
+  });
 
   autoTable(doc, {
     startY: currentY,
@@ -2798,6 +2882,8 @@ export function generarPdfReporteIntervenciones(
             const hasPend =
               i.tipoLesionesLC === 'A Determinar' ||
               (i.involucrados || []).some((inv) => inv.tipoLesion === 'A Determinar');
+            const efectivosInt = getPersonalPolicialEfectivos(i);
+            const polResumen = efectivosInt.length > 0 ? `\n${formatResumenPersonalPolicialReporte(efectivosInt)}` : '';
             return [
               idx + 1,
               i.codigoIntervencion || `N° ${i.nroCorrelativo}`,
@@ -2806,7 +2892,7 @@ export function generarPdfReporteIntervenciones(
               i.hecho || '---',
               i.inspeccionLugar || i.direccion || '---',
               i.dependencia || '---',
-              `${(i.involucrados || []).length} pers.${hasPend ? ' [A DETERMINAR]' : ''}`,
+              `${(i.involucrados || []).length} pers.${hasPend ? ' [A DETERMINAR]' : ''}${polResumen}`,
             ];
           })
         : [['---', 'Sin intervenciones registradas', '', '', '', '', '', '']],
@@ -2912,16 +2998,20 @@ export function generarPdfReporteInformesTecnicos(
         'Estado',
       ]],
       body: informes.length > 0
-        ? informes.map((inf, idx) => [
-            idx + 1,
-            inf.fecha || '---',
-            inf.oficioNro || '---',
-            `${inf.tipoExpediente || ''} ${inf.nroExpediente || ''}/${inf.anio || ''}`,
-            inf.caratula || '---',
-            inf.juzgado || '---',
-            inf.licenciadoACargoNombre || '---',
-            inf.estado,
-          ])
+        ? informes.map((inf, idx) => {
+            const efectivosInf = getPersonalPolicialEfectivos(inf);
+            const polResumen = efectivosInf.length > 0 ? `\n${formatResumenPersonalPolicialReporte(efectivosInf)}` : '';
+            return [
+              idx + 1,
+              inf.fecha || '---',
+              inf.oficioNro || '---',
+              `${inf.tipoExpediente || ''} ${inf.nroExpediente || ''}/${inf.anio || ''}`,
+              `${inf.caratula || '---'}${polResumen}`,
+              inf.juzgado || '---',
+              inf.licenciadoACargoNombre || '---',
+              inf.estado,
+            ];
+          })
         : [['---', 'Sin informes técnicos registrados', '', '', '', '', '', '']],
       theme: 'grid',
       styles: { fontSize: 7.3, cellPadding: 1.7, lineColor: POLICE_BORDER, lineWidth: 0.15 },
