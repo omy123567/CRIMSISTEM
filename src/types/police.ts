@@ -681,6 +681,8 @@ export interface ConfiguracionSistema {
   ordenColumnasGuardia?: string[]; // Orden personalizable: ['personal', 'moviles', 'lc', 'forense', 'segVial', 'cibercrimen']
   tiposLicenciaCatalogo?: TipoLicenciaConfig[]; // Catálogo de tipos de licencia policial (Anual, Invernal, Extraordinaria, otros)
   tiposMemoCatalogo?: TipoMemoCatalogoItem[]; // Catálogo de tipos de Memos y Notas (Memorándum, Nota V, Nota, personalizados)
+  sectoresDependenciaCatalogo?: string[]; // Catálogo de sectores edilicios para Reparaciones y Mantenimiento
+  tiposElementosCatalogo?: string[]; // Catálogo de tipos de elementos para Entrega de Elementos
 
   // Supabase Sync opcional
   supabaseUrl?: string;
@@ -765,6 +767,7 @@ export interface AccionesRol {
   puedeConfirmarFotografias?: boolean;       // Validar y confirmar cantidad de fotografías en Inspecciones Oculares
   puedeCambiarPasswordOtros?: boolean;       // Cambiar contraseñas de otros usuarios
   puedeGestionar2faOtros?: boolean;          // Activar o desactivar Google Authenticator (2FA) de otros usuarios
+  puedeEntregarElementos?: boolean;          // Emitir entregas de elementos (por defecto exclusivo de Dirección General)
 }
 
 export type ColorRol = 'blue' | 'purple' | 'emerald' | 'amber' | 'rose' | 'indigo' | 'cyan' | 'slate';
@@ -921,6 +924,9 @@ export interface UsuarioSistema {
   // Permiso específico: Activar o desactivar 2FA (Google Authenticator) de otros usuarios
   puedeGestionar2faOtros?: boolean;
 
+  // Permiso específico: Emitir entregas de elementos a Delegaciones u Oficinas (por defecto solo Dirección General)
+  puedeEntregarElementos?: boolean;
+
   // Tipos o series de folios ocultos/quitados en Memos y Notas para este usuario
   tiposMemosOcultos?: string[];
 
@@ -1069,6 +1075,93 @@ export interface CharlaPrevencion {
   observaciones?: string;
   estado: EstadoCharlaPrevencion;
   adjuntos?: AdjuntoArchivo[];
+  creadoPorUsuario?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface DisertanteAcademia {
+  id: string;
+  personalId?: string;
+  nombre: string;
+  jerarquia?: string;
+  dependencia?: string;
+  esManual?: boolean;
+}
+
+export interface CharlaAcademia {
+  id: string;
+  fecha: string; // YYYY-MM-DD (mostrado como DD/MM/AAAA)
+  hora: string; // HH:mm
+  tema: string;
+  participantesGrupos: string[]; // Ej: ["Dirección General", "Delegación Nueva Formosa"]
+  disertantes: DisertanteAcademia[]; // Uno o más disertantes
+  informeReunion: string; // Desarrollo / acta / informe de la reunión
+  delegacionId: string;
+  delegacionNombre?: string;
+  adjuntos?: AdjuntoArchivo[];
+  creadoPorUsuario?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export type TipoTrabajoDependencia =
+  | 'Reparación'
+  | 'Mantenimiento'
+  | 'Mejora / Ampliación'
+  | 'Instalación / Servicio';
+
+export type EstadoReparacionDependencia =
+  | 'Finalizada'
+  | 'En Ejecución'
+  | 'Pendiente / Solicitada';
+
+export interface ReparacionDependencia {
+  id: string;
+  fecha: string; // YYYY-MM-DD (mostrado como DD/MM/AAAA)
+  tipoTrabajo: TipoTrabajoDependencia | string;
+  sectorArea: string; // Ej: Guardia de Prevención, Sala de Pericias, Sanitarios, Instalación Eléctrica, Patio, Techos, etc.
+  tareaRealizada: string;
+  responsableEjecucion?: string; // Personal policial o prestador/contratista externo
+  personalResponsableId?: string;
+  materialesUtilizados?: string;
+  costoEstimado?: number;
+  estado: EstadoReparacionDependencia | string;
+  observaciones?: string;
+  imagenes?: AdjuntoArchivo[]; // Evidencia fotográfica / comprobantes adjuntos
+  delegacionId: string;
+  delegacionNombre?: string;
+  creadoPorUsuario?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export type DestinoTipoEntrega = 'Delegación Policial' | 'Oficina / Sección Interna';
+
+export type EstadoEntregaElemento = 'Entregado' | 'Recibido Conforme' | 'Pendiente';
+
+export interface EntregaElemento {
+  id: string;
+  fecha: string; // YYYY-MM-DD (mostrado como DD/MM/AAAA)
+  hora: string; // HH:mm
+  tipo: string; // Ej: Descartables / Bioseguridad, Higiene y Desinfección, Soportes Ópticos CD/DVD, etc.
+  elemento: string; // Ej: Guantes de Látex, Alcohol Etílico, Discos CD-R / DVD-R, etc.
+  cantidad: number;
+  unidad: string; // Ej: Unidades, Cajas, Paquetes, Litros, Resmas, Kits
+  destinoTipo: DestinoTipoEntrega;
+  destinoDelegacionId?: string;
+  destinoDelegacionNombre?: string;
+  destinoOficina?: string; // Cuando se entrega a una oficina/sección interna de la Delegación Central
+  personalRecibeId?: string;
+  personalRecibeNombre: string;
+  personalRecibeJerarquia?: string;
+  personalRecibeDni?: string;
+  personalEntregaNombre?: string;
+  nroRemito?: string;
+  estadoEntrega: EstadoEntregaElemento | string;
+  observaciones?: string;
+  delegacionId: string; // Delegación emisora (por defecto Dirección General)
+  delegacionOrigenNombre?: string;
   creadoPorUsuario?: string;
   createdAt: string;
   updatedAt?: string;

@@ -37,12 +37,15 @@ export const ALLOWED_COLLECTIONS: readonly (keyof SispolDatabase)[] = [
   'auditoria',
   'novedadesDelegaciones',
   'charlasPrevencion',
+  'charlasAcademia',
   'licenciasPoliciales',
   'saldosLicencias',
   'feriados',
   'memosNotas',
   'inventarioBienes',
   'actasCambioJefe',
+  'reparacionesDependencia',
+  'entregasElementos',
 ];
 
 let cachedSecret: string | null = null;
@@ -494,11 +497,14 @@ const DELEGATION_SCOPED_COLLECTIONS = new Set<string>([
   'folios',
   'seriesNumerario',
   'charlasPrevencion',
+  'charlasAcademia',
   'licenciasPoliciales',
   'saldosLicencias',
   'memosNotas',
   'inventarioBienes',
   'actasCambioJefe',
+  'reparacionesDependencia',
+  'entregasElementos',
 ]);
 
 export type PerfilAccesoFolioServer = 'comun' | 'jefe' | 'mayoria_judicial';
@@ -667,8 +673,8 @@ function isMemoHiddenForUserServer(memo: any, user: any, db?: SispolDatabase): b
 }
 
 export const COLLECTION_REQUIRED_MODULES: Record<string, string[]> = {
-  personal: ['personal', 'guardias', 'licencias', 'grupos', 'recargos', 'charlas-prevencion', 'informes-tecnicos', 'licenciados'],
-  grupos: ['grupos', 'personal', 'guardias', 'recargos'],
+  personal: ['personal', 'guardias', 'licencias', 'grupos', 'recargos', 'charlas-prevencion', 'charlas-academia', 'informes-tecnicos', 'licenciados', 'reparaciones-dependencia', 'entregas-elementos'],
+  grupos: ['grupos', 'personal', 'guardias', 'recargos', 'charlas-academia'],
   expedientes: ['expedientes', 'informes-tecnicos', 'dashboard'],
   casosFaltaOficio: ['falta-oficio', 'dashboard'],
   moviles: ['moviles', 'guardias', 'dashboard'],
@@ -684,11 +690,14 @@ export const COLLECTION_REQUIRED_MODULES: Record<string, string[]> = {
   folios: ['numerario', 'memos-notas'],
   seriesNumerario: ['numerario', 'memos-notas'],
   charlasPrevencion: ['charlas-prevencion'],
+  charlasAcademia: ['charlas-academia'],
   licenciasPoliciales: ['licencias'],
   saldosLicencias: ['licencias'],
   memosNotas: ['memos-notas'],
   inventarioBienes: ['inventario'],
   actasCambioJefe: ['inventario'],
+  reparacionesDependencia: ['reparaciones-dependencia', 'dashboard'],
+  entregasElementos: ['entregas-elementos', 'dashboard'],
   novedadesDelegaciones: ['novedades-delegaciones', 'guardias', 'dashboard'],
 };
 
@@ -710,11 +719,14 @@ const COLLECTION_WRITE_MODULES: Record<string, string[]> = {
   folios: ['numerario', 'memos-notas'],
   seriesNumerario: ['numerario', 'memos-notas'],
   charlasPrevencion: ['charlas-prevencion'],
+  charlasAcademia: ['charlas-academia'],
   licenciasPoliciales: ['licencias'],
   saldosLicencias: ['licencias'],
   memosNotas: ['memos-notas'],
   inventarioBienes: ['inventario'],
   actasCambioJefe: ['inventario'],
+  reparacionesDependencia: ['reparaciones-dependencia'],
+  entregasElementos: ['entregas-elementos'],
   feriados: ['licencias'],
   novedadesDelegaciones: ['novedades-delegaciones', 'guardias'],
 };
@@ -887,6 +899,14 @@ export function filterDatabaseForUser(db: SispolDatabase, user: any): Partial<Si
           allowed.includes(item.delegacionId || 'del-laguna-blanca') &&
           !isMemoHiddenForUserServer(item, user, db)
       );
+    } else if (col === 'entregasElementos') {
+      result[col] = items.filter(
+        (item: any) =>
+          allowed.includes(item.delegacionId || 'del-laguna-blanca') ||
+          (item.destinoTipo === 'Delegación Policial' &&
+            item.destinoDelegacionId &&
+            allowed.includes(item.destinoDelegacionId))
+      );
     } else {
       result[col] = items.filter((item: any) =>
         allowed.includes(item.delegacionId || 'del-laguna-blanca')
@@ -1034,7 +1054,45 @@ const PRIVILEGED_USER_FLAGS = [
   'puedeConfirmarFotografias',
   'puedeCambiarPasswordOtros',
   'puedeGestionar2faOtros',
+  'puedeEntregarElementos',
 ] as const;
+
+function isDireccionGeneralDelegationServer(delegacionId?: string, db?: SispolDatabase): boolean {
+  const idNorm = normalizeMemoTipoKeyServer(delegacionId);
+  if (idNorm === 'del-formosa-central') return true;
+  if (!db || !Array.isArray(db.delegaciones)) return false;
+  const del = db.delegaciones.find((d: any) => d && d.id === delegacionId);
+  if (!del) return false;
+  const nombre = normalizeMemoTipoKeyServer(del.nombre);
+  const ur = normalizeMemoTipoKeyServer(del.unidadRegional);
+  const siglas = normalizeMemoTipoKeyServer(del.siglas);
+  if (nombre.includes('direccion general') || nombre.includes('sede central') || nombre.includes('central')) {
+    return true;
+  }
+  if (ur.includes('direccion general') && ur.includes('central')) {
+    return true;
+  }
+  if (siglas === 'dgpc' || siglas === 'dgpc-central' || siglas === 'dg') {
+    return true;
+  }
+  return false;
+}
+
+function canEmitEntregasElementosServer(
+  user: any,
+  originDelegacionId?: string,
+  db?: SispolDatabase
+): boolean {
+  if (!user || !user.activo || user.esSoloLectura) return false;
+  if (isSuperusuario(user)) return true;
+  if (userHoldsFlag(user, 'puedeEntregarElementos')) return true;
+  const userDel = user.delegacionId;
+  const targetDel = originDelegacionId || userDel;
+  return (
+    isDireccionGeneralDelegationServer(userDel, db) &&
+    isDireccionGeneralDelegationServer(targetDel, db)
+  );
+}
 
 function countActiveSuperusuarios(db?: SispolDatabase, excludeId?: string): number {
   if (!db || !Array.isArray(db.usuarios)) return 0;
@@ -1165,6 +1223,7 @@ export function canWriteCollection(
         'puedeEmitirNovedades',
         'puedeCambiarPasswordOtros',
         'puedeGestionar2faOtros',
+        'puedeEntregarElementos',
         'accionesPersonalizadas',
         'tiposMemosOcultos',
         'perfilFolio',
@@ -1349,6 +1408,23 @@ export function canWriteCollection(
     if (collection === 'personal' && existingItem && canAccessDelegation(user, existingItem.delegacionId)) {
       return { allowed: true };
     }
+    if (collection === 'entregasElementos') {
+      const targetOriginDel = existingItem?.delegacionId || incomingItem?.delegacionId || user.delegacionId;
+      if (!canEmitEntregasElementosServer(user, targetOriginDel, db)) {
+        return {
+          allowed: false,
+          reason:
+            'Por defecto, solo Dirección General (o usuarios con permiso especial de Entrega de Elementos) puede registrar o modificar entregas.',
+        };
+      }
+      if (existingItem && existingItem.delegacionId && !canAccessDelegation(user, existingItem.delegacionId)) {
+        return { allowed: false, reason: 'No tiene permisos sobre entregas de otra delegación.' };
+      }
+      if (incomingItem.delegacionId && !canAccessDelegation(user, incomingItem.delegacionId)) {
+        return { allowed: false, reason: 'No puede registrar entregas asignadas a una delegación no autorizada.' };
+      }
+      return { allowed: true };
+    }
     if (existingItem && existingItem.delegacionId && !canAccessDelegation(user, existingItem.delegacionId)) {
       return { allowed: false, reason: 'No tiene permisos sobre registros de otra delegación.' };
     }
@@ -1512,6 +1588,17 @@ export function canDeleteCollection(
 
   if (collection === 'roles' && existingItem?.esSistema) {
     return { allowed: false, reason: 'Los roles predeterminados del sistema no pueden eliminarse.' };
+  }
+
+  if (collection === 'entregasElementos') {
+    const targetOriginDel = existingItem?.delegacionId || user.delegacionId;
+    if (!canEmitEntregasElementosServer(user, targetOriginDel, db)) {
+      return {
+        allowed: false,
+        reason:
+          'Solo Dirección General o usuarios con permiso especial habilitado pueden eliminar entregas de elementos.',
+      };
+    }
   }
 
   if (existingItem?.delegacionId && !canAccessDelegation(user, existingItem.delegacionId)) {

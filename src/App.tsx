@@ -25,18 +25,22 @@ import {
   EstadoOperativoVehiculo,
   PrioridadNovedad,
   CharlaPrevencion,
+  CharlaAcademia,
   LicenciaPolicial,
   SaldoLicenciaAnio,
   FeriadoDiaNoLaborable,
   MemoNota,
   InventarioBien,
   ActaCambioJefe,
+  ReparacionDependencia,
+  EntregaElemento,
 } from './types/police';
 
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar, ActiveTab } from './components/layout/Sidebar';
 import { NovedadesDelegacionesView } from './components/novedades/NovedadesDelegacionesView';
 import { CharlasPrevencionView, getDiasHastaCharla } from './components/charlas/CharlasPrevencionView';
+import { CharlasAcademiaView } from './components/charlas/CharlasAcademiaView';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { PersonnelView } from './components/personnel/PersonnelView';
 import { GruposView } from './components/grupos/GruposView';
@@ -61,6 +65,11 @@ import { AuditoriaView } from './components/auditoria/AuditoriaView';
 import { LicenciasPolicialesView } from './components/licencias/LicenciasPolicialesView';
 import { MemosNotasView } from './components/memos/MemosNotasView';
 import { InventarioView } from './components/inventario/InventarioView';
+import { ReparacionesDependenciaView } from './components/reparaciones/ReparacionesDependenciaView';
+import { EntregasElementosView } from './components/logistica/EntregasElementosView';
+import { ReporteGeneralDelegacionesModal } from './components/common/ReporteGeneralDelegacionesModal';
+import { ReporteGeneralDataset } from './services/reportesGeneralesService';
+import { puedeUsuarioEmitirEntregas } from './utils/entregasUtils';
 import { esTipoLesionADeterminar, getResumenLesionADeterminarIntervencion } from './utils/lesionesUtils';
 import { getPersonalPolicialEfectivos } from './utils/personalPolicialUtils';
 import {
@@ -179,6 +188,7 @@ export default function App() {
   const [isSidebarVisible, setIsSidebarVisible] = useState<boolean>(true);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState<boolean>(false);
   const [isTwoFactorModalOpen, setIsTwoFactorModalOpen] = useState<boolean>(false);
+  const [isReporteGeneralOpen, setIsReporteGeneralOpen] = useState<boolean>(false);
   const [actionNotice, setActionNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [inactivityCountdown, setInactivityCountdown] = useState<number | null>(null);
   const lastActivityRef = useRef<number>(Date.now());
@@ -211,12 +221,15 @@ export default function App() {
   const [rolesList, setRolesList] = useState<RolSistema[]>([]);
   const [novedadesList, setNovedadesList] = useState<AvisoNovedad[]>([]);
   const [charlasList, setCharlasList] = useState<CharlaPrevencion[]>([]);
+  const [charlasAcademiaList, setCharlasAcademiaList] = useState<CharlaAcademia[]>([]);
   const [licenciasPolicialesList, setLicenciasPolicialesList] = useState<LicenciaPolicial[]>([]);
   const [saldosLicenciasList, setSaldosLicenciasList] = useState<SaldoLicenciaAnio[]>([]);
   const [feriadosList, setFeriadosList] = useState<FeriadoDiaNoLaborable[]>([]);
   const [memosNotasList, setMemosNotasList] = useState<MemoNota[]>([]);
   const [inventarioBienesList, setInventarioBienesList] = useState<InventarioBien[]>([]);
   const [actasCambioJefeList, setActasCambioJefeList] = useState<ActaCambioJefe[]>([]);
+  const [reparacionesDependenciaList, setReparacionesDependenciaList] = useState<ReparacionDependencia[]>([]);
+  const [entregasElementosList, setEntregasElementosList] = useState<EntregaElemento[]>([]);
 
   // Delegación activa en visualización
   const [activeDelegacionId, setActiveDelegacionId] = useState<string>(() => {
@@ -282,12 +295,15 @@ export default function App() {
         roles,
         novs,
         charlas,
+        charlasAcad,
         licsPol,
         saldosLic,
         fers,
         memos,
         invBienes,
         actasJefe,
+        repDeps,
+        entregasElem,
       ] = await Promise.all([
         db.personal.toArray(),
         db.grupos.toArray(),
@@ -310,12 +326,15 @@ export default function App() {
         db.roles.toArray(),
         db.novedadesDelegaciones.toArray(),
         db.charlasPrevencion.toArray(),
+        db.charlasAcademia.toArray(),
         db.licenciasPoliciales.toArray(),
         db.saldosLicencias.toArray(),
         db.feriados.toArray(),
         db.memosNotas.toArray(),
         db.inventarioBienes.toArray(),
         db.actasCambioJefe.toArray(),
+        db.reparacionesDependencia.toArray(),
+        db.entregasElementos.toArray(),
       ]);
 
       setPersonalList(pers);
@@ -339,12 +358,15 @@ export default function App() {
       setRolesList(roles);
       setNovedadesList(novs);
       setCharlasList(charlas);
+      setCharlasAcademiaList(charlasAcad);
       setLicenciasPolicialesList(licsPol);
       setSaldosLicenciasList(saldosLic);
       setFeriadosList(fers && fers.length > 0 ? fers : DEFAULT_FERIADOS_ARGENTINA);
       setMemosNotasList(memos);
       setInventarioBienesList(invBienes);
       setActasCambioJefeList(actasJefe);
+      setReparacionesDependenciaList(repDeps);
+      setEntregasElementosList(entregasElem);
 
       // Si el usuario ya está logueado, sincronizar su sesión fresca sin contraseñas en claro
       if (currentUser) {
@@ -616,6 +638,12 @@ export default function App() {
     );
   }, [charlasList, activeDelegacionId]);
 
+  const filteredCharlasAcademia = useMemo(() => {
+    return charlasAcademiaList.filter(
+      (c) => (c.delegacionId || 'del-laguna-blanca') === activeDelegacionId
+    );
+  }, [charlasAcademiaList, activeDelegacionId]);
+
   const filteredForenses = useMemo(() => {
     return forensesList.filter(
       (f) => !f.delegacionId || f.delegacionId === activeDelegacionId
@@ -653,6 +681,127 @@ export default function App() {
       (a) => !a.delegacionId || a.delegacionId === activeDelegacionId
     );
   }, [actasCambioJefeList, activeDelegacionId]);
+
+  const filteredReparacionesDependencia = useMemo(() => {
+    return reparacionesDependenciaList.filter(
+      (r) => (r.delegacionId || 'del-laguna-blanca') === activeDelegacionId
+    );
+  }, [reparacionesDependenciaList, activeDelegacionId]);
+
+  const filteredEntregasElementos = useMemo(() => {
+    return entregasElementosList.filter(
+      (e) =>
+        (e.delegacionId || 'del-laguna-blanca') === activeDelegacionId ||
+        (e.destinoTipo === 'Delegación Policial' && e.destinoDelegacionId === activeDelegacionId)
+    );
+  }, [entregasElementosList, activeDelegacionId]);
+
+  const puedeVerReportesGenerales = Boolean(
+    currentUser && (currentUser.rol === 'superusuario' || currentUser.puedeVerOtrasDelegaciones)
+  );
+
+  const delegacionesAutorizadasReporte = useMemo(() => {
+    if (!currentUser) return [];
+    return delegacionesList.filter((d) => {
+      if (currentUser.rol === 'superusuario') return true;
+      if (!currentUser.puedeVerOtrasDelegaciones) return d.id === currentUser.delegacionId;
+      return (
+        !currentUser.delegacionesPermitidas?.length ||
+        d.id === currentUser.delegacionId ||
+        currentUser.delegacionesPermitidas.includes(d.id)
+      );
+    });
+  }, [currentUser, delegacionesList]);
+
+  const reporteGeneralDataset: ReporteGeneralDataset = useMemo(() => {
+    const allowedSet = new Set(delegacionesAutorizadasReporte.map((d) => d.id));
+    const parteDelMap = new Map<string, string>();
+    partesGuardiaList.forEach((p) => {
+      parteDelMap.set(p.id, p.delegacionId || 'del-laguna-blanca');
+    });
+
+    const intMap = new Map<string, IntervencionParte & { delegacionId?: string }>();
+    partesGuardiaList.forEach((p) => {
+      const pDel = p.delegacionId || 'del-laguna-blanca';
+      (p.intervenciones || []).forEach((item) => {
+        intMap.set(item.id, {
+          ...item,
+          delegacionId: (item as any).delegacionId || pDel,
+        });
+      });
+    });
+    intervencionesList.forEach((item) => {
+      if (!intMap.has(item.id)) {
+        const resolvedDel =
+          (item as any).delegacionId ||
+          (item.parteId ? parteDelMap.get(item.parteId) : undefined) ||
+          'del-laguna-blanca';
+        intMap.set(item.id, { ...item, delegacionId: resolvedDel });
+      }
+    });
+
+    const inAllowed = (delId?: string) => allowedSet.has(delId || 'del-laguna-blanca');
+
+    return {
+      delegacionesList: delegacionesAutorizadasReporte,
+      personalList: personalList.filter((x) => inAllowed(x.delegacionId)),
+      gruposList: gruposList.filter((x) => inAllowed(x.delegacionId)),
+      licenciasPolicialesList: licenciasPolicialesList.filter((x) => inAllowed(x.delegacionId)),
+      recargosList: recargosList.filter((x) => inAllowed(x.delegacionId)),
+      partesGuardiaList: partesGuardiaList.filter((x) => inAllowed(x.delegacionId)),
+      intervencionesList: Array.from(intMap.values()).filter((x) => inAllowed(x.delegacionId)),
+      inspeccionesList: inspeccionesList.filter((x) => inAllowed(x.delegacionId)),
+      accidentologiaList: accidentologiaList.filter((x) => inAllowed(x.delegacionId)),
+      expedientesList: expedientesList.filter((x) => inAllowed(x.delegacionId)),
+      casosFaltaOficioList: casosFaltaOficioList.filter((x) => inAllowed(x.delegacionId)),
+      informesTecnicosList: informesTecnicosList.filter((x) => inAllowed(x.delegacionId)),
+      forensesList: forensesList.filter((x) => inAllowed(x.delegacionId)),
+      licenciadosList: licenciadosList.filter((x) => inAllowed(x.delegacionId)),
+      foliosList: foliosList.filter((x) => inAllowed(x.delegacionId)),
+      memosNotasList: memosNotasList.filter((x) => inAllowed(x.delegacionId)),
+      movilesList: movilesList.filter((x) => inAllowed(x.delegacionId)),
+      inventarioBienesList: inventarioBienesList.filter((x) => inAllowed(x.delegacionId)),
+      actasCambioJefeList: actasCambioJefeList.filter((x) => inAllowed(x.delegacionId)),
+      reparacionesDependenciaList: reparacionesDependenciaList.filter((x) => inAllowed(x.delegacionId)),
+      entregasElementosList: entregasElementosList.filter(
+        (x) => inAllowed(x.delegacionId) || (x.destinoDelegacionId && allowedSet.has(x.destinoDelegacionId))
+      ),
+      charlasList: charlasList.filter((x) => inAllowed(x.delegacionId)),
+      charlasAcademiaList: charlasAcademiaList.filter((x) => inAllowed(x.delegacionId)),
+      novedadesList: novedadesList.filter((n) => {
+        const o = n.origenDelegacionId || 'del-laguna-blanca';
+        const d = n.destinoDelegacionId || n.destinatarioDelegacionId || '';
+        return allowedSet.has(o) || (d && allowedSet.has(d)) || d === 'todas';
+      }),
+      usuariosList: usuariosList.filter((x) => inAllowed(x.delegacionId)),
+    };
+  }, [
+    delegacionesAutorizadasReporte,
+    personalList,
+    gruposList,
+    licenciasPolicialesList,
+    recargosList,
+    partesGuardiaList,
+    intervencionesList,
+    inspeccionesList,
+    accidentologiaList,
+    expedientesList,
+    casosFaltaOficioList,
+    informesTecnicosList,
+    forensesList,
+    licenciadosList,
+    foliosList,
+    memosNotasList,
+    movilesList,
+    inventarioBienesList,
+    actasCambioJefeList,
+    reparacionesDependenciaList,
+    entregasElementosList,
+    charlasList,
+    charlasAcademiaList,
+    novedadesList,
+    usuariosList,
+  ]);
 
   // Intervenciones de la delegación activa (combinadas de partes de guardia e independientes)
   const filteredIntervenciones = useMemo(() => {
@@ -2075,6 +2224,163 @@ export default function App() {
     });
   };
 
+  // --- CRUD CHARLAS DE ACADEMIA (DELEGACIÓN) ---
+  const handleSaveCharlaAcademia = async (academia: CharlaAcademia) => {
+    const isNew = !charlasAcademiaList.some((c) => c.id === academia.id);
+    if (isNew ? !verificarPermisoCrear() : !verificarPermisoModificar()) return;
+    const entity: CharlaAcademia = {
+      ...academia,
+      delegacionId: academia.delegacionId || activeDelegacionId,
+    };
+    await db.charlasAcademia.put(entity);
+    saveItemToServer('charlasAcademia', entity);
+    setCharlasAcademiaList((prev) => {
+      const idx = prev.findIndex((c) => c.id === entity.id);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = entity;
+        return copy;
+      }
+      return [entity, ...prev];
+    });
+
+    const disertantesStr = (entity.disertantes || []).map((d) => d.nombre).join(', ');
+    const gruposStr = (entity.participantesGrupos || []).join(', ');
+    await registrarAuditoria({
+      currentUser: currentUser || undefined,
+      modulo: 'Charlas de Academia',
+      accion: isNew ? 'CREAR' : 'MODIFICAR',
+      descripcion: `${isNew ? 'Registró' : 'Actualizó'} charla de academia "${entity.tema}" (${entity.fecha} ${entity.hora} hs). Grupos: ${gruposStr}. Disertante/s: ${disertantesStr}`,
+      delegacionId: entity.delegacionId,
+    });
+  };
+
+  const handleDeleteCharlaAcademia = async (id: string) => {
+    if (!verificarPermisoEliminar()) return;
+    const target = charlasAcademiaList.find((c) => c.id === id);
+    await db.charlasAcademia.delete(id);
+    deleteItemFromServer('charlasAcademia', id);
+    setCharlasAcademiaList((prev) => prev.filter((c) => c.id !== id));
+
+    await registrarAuditoria({
+      currentUser: currentUser || undefined,
+      modulo: 'Charlas de Academia',
+      accion: 'ELIMINAR',
+      descripcion: `Eliminó charla de academia "${target?.tema || id}" (${target?.fecha || ''})`,
+      delegacionId: target?.delegacionId || activeDelegacionId,
+    });
+  };
+
+  // --- CRUD REPARACIONES Y MANTENIMIENTO DE LA DEPENDENCIA ---
+  const handleSaveReparacionDependencia = async (rep: ReparacionDependencia) => {
+    const isNew = !reparacionesDependenciaList.some((r) => r.id === rep.id);
+    if (isNew ? !verificarPermisoCrear() : !verificarPermisoModificar()) return;
+    const entity: ReparacionDependencia = {
+      ...rep,
+      delegacionId: rep.delegacionId || activeDelegacionId,
+    };
+    await db.reparacionesDependencia.put(entity);
+    saveItemToServer('reparacionesDependencia', entity);
+    setReparacionesDependenciaList((prev) => {
+      const idx = prev.findIndex((r) => r.id === entity.id);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = entity;
+        return copy;
+      }
+      return [entity, ...prev];
+    });
+
+    await registrarAuditoria({
+      currentUser: currentUser || undefined,
+      modulo: 'Reparaciones y Mantenimiento',
+      accion: isNew ? 'CREAR' : 'MODIFICAR',
+      descripcion: `${isNew ? 'Registró' : 'Actualizó'} ${entity.tipoTrabajo.toLowerCase()} en ${entity.sectorArea || 'Dependencia'}: "${entity.tareaRealizada}" (${entity.fecha})`,
+      delegacionId: entity.delegacionId,
+    });
+  };
+
+  const handleDeleteReparacionDependencia = async (id: string) => {
+    if (!verificarPermisoEliminar()) return;
+    const target = reparacionesDependenciaList.find((r) => r.id === id);
+    await db.reparacionesDependencia.delete(id);
+    deleteItemFromServer('reparacionesDependencia', id);
+    setReparacionesDependenciaList((prev) => prev.filter((r) => r.id !== id));
+
+    await registrarAuditoria({
+      currentUser: currentUser || undefined,
+      modulo: 'Reparaciones y Mantenimiento',
+      accion: 'ELIMINAR',
+      descripcion: `Eliminó registro edilicio "${target?.tareaRealizada || id}" (${target?.fecha || ''})`,
+      delegacionId: target?.delegacionId || activeDelegacionId,
+    });
+  };
+
+  // --- CRUD ENTREGA DE ELEMENTOS (LOGÍSTICA) ---
+  const handleSaveEntregaElemento = async (entrega: EntregaElemento) => {
+    const isNew = !entregasElementosList.some((e) => e.id === entrega.id);
+    if (isNew ? !verificarPermisoCrear() : !verificarPermisoModificar()) return;
+    if (!puedeUsuarioEmitirEntregas(currentUser, delegacionesList, activeDelegacionId)) {
+      showNotice(
+        'Acceso denegado: Solo la Dirección General o usuarios habilitados pueden registrar o editar entregas de elementos.',
+        true
+      );
+      return;
+    }
+
+    const entity: EntregaElemento = {
+      ...entrega,
+      delegacionId: entrega.delegacionId || activeDelegacionId,
+    };
+    await db.entregasElementos.put(entity);
+    await saveItemToServer('entregasElementos', entity);
+    setEntregasElementosList((prev) => {
+      const idx = prev.findIndex((e) => e.id === entity.id);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = entity;
+        return copy;
+      }
+      return [entity, ...prev];
+    });
+
+    const destinoDesc =
+      entity.destinoTipo === 'Oficina / Sección Interna'
+        ? entity.destinoOficina || 'Oficina Central'
+        : entity.destinoDelegacionNombre || entity.destinoDelegacionId || 'Delegación';
+
+    await registrarAuditoria({
+      currentUser: currentUser || undefined,
+      modulo: 'Entrega de Elementos',
+      accion: isNew ? 'CREAR' : 'MODIFICAR',
+      descripcion: `${isNew ? 'Registró' : 'Actualizó'} entrega de ${entity.cantidad} ${entity.unidad || 'Unidades'} de "${entity.elemento}" (${entity.tipo}) hacia ${destinoDesc} — Recibe: ${entity.personalRecibeNombre}`,
+      delegacionId: entity.delegacionId,
+    });
+  };
+
+  const handleDeleteEntregaElemento = async (id: string) => {
+    if (!verificarPermisoEliminar()) return;
+    if (!puedeUsuarioEmitirEntregas(currentUser, delegacionesList, activeDelegacionId)) {
+      showNotice(
+        'Acceso denegado: Solo la Dirección General o usuarios habilitados pueden eliminar entregas de elementos.',
+        true
+      );
+      return;
+    }
+    const target = entregasElementosList.find((e) => e.id === id);
+    await db.entregasElementos.delete(id);
+    await deleteItemFromServer('entregasElementos', id);
+    setEntregasElementosList((prev) => prev.filter((e) => e.id !== id));
+
+    await registrarAuditoria({
+      currentUser: currentUser || undefined,
+      modulo: 'Entrega de Elementos',
+      accion: 'ELIMINAR',
+      descripcion: `Eliminó entrega "${target?.elemento || id}" (${target?.fecha || ''})`,
+      delegacionId: target?.delegacionId || activeDelegacionId,
+    });
+  };
+
   // --- CRUD LICENCIAS POLICIALES, SALDOS Y FERIADOS ---
   const handleSaveLicencia = async (lic: LicenciaPolicial) => {
     const isNew = !licenciasPolicialesList.some((l) => l.id === lic.id);
@@ -2688,6 +2994,9 @@ export default function App() {
         onOpenTwoFactor={() => setIsTwoFactorModalOpen(true)}
         onLogout={handleLogout}
         onOpenBackups={() => setActiveTab('config')}
+        onOpenReporteGeneral={
+          puedeVerReportesGenerales ? () => setIsReporteGeneralOpen(true) : undefined
+        }
         isSidebarVisible={isSidebarVisible}
         onToggleSidebar={() => setIsSidebarVisible((prev) => !prev)}
       />
@@ -2762,6 +3071,9 @@ export default function App() {
               currentUser={currentUser || undefined}
               config={config}
               onNavigate={(tab) => setActiveTab(tab)}
+              onOpenReporteGeneral={
+                puedeVerReportesGenerales ? () => setIsReporteGeneralOpen(true) : undefined
+              }
             />
           )}
 
@@ -3039,6 +3351,34 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'reparaciones-dependencia' && (
+            <ReparacionesDependenciaView
+              reparacionesList={filteredReparacionesDependencia}
+              personalList={filteredPersonal}
+              delegacionesList={delegacionesList}
+              activeDelegacionId={activeDelegacionId}
+              currentUser={currentUser || undefined}
+              config={config}
+              onSaveConfig={handleSaveConfig}
+              onSaveReparacion={handleSaveReparacionDependencia}
+              onDeleteReparacion={handleDeleteReparacionDependencia}
+            />
+          )}
+
+          {activeTab === 'entregas-elementos' && (
+            <EntregasElementosView
+              entregasList={filteredEntregasElementos}
+              personalList={personalList}
+              delegacionesList={delegacionesList}
+              activeDelegacionId={activeDelegacionId}
+              currentUser={currentUser || undefined}
+              config={config}
+              onSaveConfig={handleSaveConfig}
+              onSaveEntrega={handleSaveEntregaElemento}
+              onDeleteEntrega={handleDeleteEntregaElemento}
+            />
+          )}
+
           {activeTab === 'usuarios' && currentUser && (
             <UsuariosView
               usuariosList={usuariosList}
@@ -3093,6 +3433,20 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'charlas-academia' && (
+            <CharlasAcademiaView
+              academiasList={filteredCharlasAcademia}
+              personalList={personalList}
+              gruposList={gruposList}
+              delegacionesList={delegacionesList}
+              activeDelegacionId={activeDelegacionId}
+              currentUser={currentUser || undefined}
+              config={config}
+              onSaveAcademia={handleSaveCharlaAcademia}
+              onDeleteAcademia={handleDeleteCharlaAcademia}
+            />
+          )}
+
           {activeTab === 'licencias' && (
             <LicenciasPolicialesView
               personalList={personalList}
@@ -3144,6 +3498,18 @@ export default function App() {
           currentUser={currentUser}
           onUserUpdated={handleUserSecurityUpdated}
           onClose={() => setIsTwoFactorModalOpen(false)}
+        />
+      )}
+
+      {/* Modal de Reportes Generales Multi-Delegación (para usuarios con permiso) */}
+      {isReporteGeneralOpen && currentUser && puedeVerReportesGenerales && (
+        <ReporteGeneralDelegacionesModal
+          isOpen={isReporteGeneralOpen}
+          onClose={() => setIsReporteGeneralOpen(false)}
+          currentUser={currentUser}
+          delegacionesDisponibles={delegacionesAutorizadasReporte}
+          dataset={reporteGeneralDataset}
+          config={config}
         />
       )}
 

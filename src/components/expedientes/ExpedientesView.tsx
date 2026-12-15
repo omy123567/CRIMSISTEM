@@ -37,6 +37,7 @@ import { ExpedienteModal } from './ExpedienteModal';
 import { FaltaOficioModal } from './FaltaOficioModal';
 import { AgrupacionModal } from './AgrupacionModal';
 import { generarPdfLibroExpedientes } from '../../services/pdfService';
+import { generarPdfCasosFaltaOficio } from '../../services/reportesGeneralesService';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
 import { ModuleStatsPanel } from '../common/ModuleStatsPanel';
@@ -527,6 +528,15 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
             </>
           ) : (
             <>
+              <button
+                type="button"
+                onClick={() => generarPdfCasosFaltaOficio(filteredCasosFalta, config)}
+                className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Reporte PDF</span>
+              </button>
+
               {canCreate && selectedCasosIds.length > 0 && (
                 <button
                   onClick={() => setIsAgrupacionOpen(true)}

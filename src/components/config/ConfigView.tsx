@@ -787,6 +787,8 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
     { id: 'unidadesRegionales', label: 'Unidades Regionales' },
     { id: 'destinosPoliciales', label: 'Destinos Policiales' },
     { id: 'tiposRecargo', label: 'Tipos de Recargo' },
+    { id: 'sectoresDependenciaCatalogo', label: 'Sectores de Dependencia (Reparaciones)' },
+    { id: 'tiposElementosCatalogo', label: 'Tipos de Elementos (Entregas)' },
   ];
 
   return (
@@ -917,7 +919,10 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
               { label: 'Memos y Notas', value: counts.memosNotas, color: 'text-cyan-800' },
               { label: 'Inv. Bienes', value: counts.inventarioBienes, color: 'text-blue-900' },
               { label: 'Actas Relevo Jefe', value: counts.actasCambioJefe, color: 'text-indigo-800' },
+              { label: 'Reparaciones Dep.', value: counts.reparacionesDependencia, color: 'text-amber-800' },
+              { label: 'Entregas Elem.', value: counts.entregasElementos, color: 'text-amber-700' },
               { label: 'Charlas Prev.', value: counts.charlasPrevencion, color: 'text-emerald-800' },
+              { label: 'Charlas Acad.', value: counts.charlasAcademia, color: 'text-emerald-700' },
               { label: 'Novedades Del.', value: counts.novedadesDelegaciones, color: 'text-slate-900' },
             ].map((item) => (
               <div key={item.label} className="p-2.5 bg-slate-50 rounded-lg border border-slate-200">

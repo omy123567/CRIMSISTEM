@@ -24,12 +24,15 @@ import {
   AccionesRol,
   AvisoNovedad,
   CharlaPrevencion,
+  CharlaAcademia,
   LicenciaPolicial,
   SaldoLicenciaAnio,
   FeriadoDiaNoLaborable,
   MemoNota,
   InventarioBien,
   ActaCambioJefe,
+  ReparacionDependencia,
+  EntregaElemento,
 } from '../types/police';
 import { DEFAULT_FERIADOS_ARGENTINA, DEFAULT_TIPOS_LICENCIA } from '../services/licenciaService';
 import { DEFAULT_TIPOS_MEMO, normalizeTipoKey } from '../utils/memosCatalogUtils';
@@ -37,6 +40,10 @@ import {
   getDefaultEstructuraModulos,
   standardizeModulosFolders,
 } from '../utils/modulosCatalogo';
+import {
+  SECTORES_DEPENDENCIA_DEFAULT,
+  TIPOS_ELEMENTO_ENTREGA_DEFAULT,
+} from '../utils/entregasUtils';
 
 export class SisPolDatabase extends Dexie {
   personal!: Table<Personal, string>;
@@ -62,12 +69,15 @@ export class SisPolDatabase extends Dexie {
   roles!: Table<RolSistema, string>;
   novedadesDelegaciones!: Table<AvisoNovedad, string>;
   charlasPrevencion!: Table<CharlaPrevencion, string>;
+  charlasAcademia!: Table<CharlaAcademia, string>;
   licenciasPoliciales!: Table<LicenciaPolicial, string>;
   saldosLicencias!: Table<SaldoLicenciaAnio, string>;
   feriados!: Table<FeriadoDiaNoLaborable, string>;
   memosNotas!: Table<MemoNota, string>;
   inventarioBienes!: Table<InventarioBien, string>;
   actasCambioJefe!: Table<ActaCambioJefe, string>;
+  reparacionesDependencia!: Table<ReparacionDependencia, string>;
+  entregasElementos!: Table<EntregaElemento, string>;
 
   constructor() {
     super('SisPolDB');
@@ -128,6 +138,15 @@ export class SisPolDatabase extends Dexie {
     this.version(14).stores({
       inventarioBienes: 'id, nroInventario, categoria, denominacion, estadoConservacion, situacionPatrimonial, ubicacionSector, origenModulo, origenModuloRefId, delegacionId, createdAt',
       actasCambioJefe: 'id, nroActa, fecha, tipoCambio, estado, delegacionId, createdAt',
+    });
+    this.version(15).stores({
+      charlasAcademia: 'id, fecha, hora, tema, delegacionId, createdAt',
+    });
+    this.version(16).stores({
+      reparacionesDependencia: 'id, fecha, tipoTrabajo, sectorArea, estado, delegacionId, createdAt',
+    });
+    this.version(17).stores({
+      entregasElementos: 'id, fecha, hora, tipo, elemento, destinoTipo, destinoDelegacionId, destinoOficina, estadoEntrega, delegacionId, createdAt',
     });
   }
 }
@@ -351,6 +370,8 @@ export const DEFAULT_CONFIG: ConfiguracionSistema = {
   recordatorioServiceKm: 500,
   tiposLicenciaCatalogo: DEFAULT_TIPOS_LICENCIA,
   tiposMemoCatalogo: DEFAULT_TIPOS_MEMO,
+  sectoresDependenciaCatalogo: SECTORES_DEPENDENCIA_DEFAULT,
+  tiposElementosCatalogo: TIPOS_ELEMENTO_ENTREGA_DEFAULT,
   estructuraModulos: getDefaultEstructuraModulos(),
 };
 
@@ -512,8 +533,8 @@ export const DEFAULT_ROLES: RolSistema[] = [
       'dashboard', 'personal', 'licencias', 'grupos', 'expedientes', 'falta-oficio',
       'moviles', 'recargos', 'guardias', 'inspecciones', 'intervenciones',
       'causas-policiales', 'accidentologia', 'personas', 'vehiculos',
-      'forense', 'licenciados', 'informes-tecnicos', 'numerario', 'memos-notas', 'inventario',
-      'usuarios', 'auditoria', 'config', 'charlas-prevencion'
+      'forense', 'licenciados', 'informes-tecnicos', 'numerario', 'memos-notas', 'inventario', 'reparaciones-dependencia', 'entregas-elementos',
+      'usuarios', 'auditoria', 'config', 'charlas-prevencion', 'charlas-academia'
     ],
     acciones: {
       puedeCrear: true,
@@ -531,6 +552,7 @@ export const DEFAULT_ROLES: RolSistema[] = [
       puedeConfirmarFotografias: true,
       puedeCambiarPasswordOtros: true,
       puedeGestionar2faOtros: true,
+      puedeEntregarElementos: true,
     },
     activo: true,
     createdAt: new Date().toISOString(),
@@ -545,8 +567,8 @@ export const DEFAULT_ROLES: RolSistema[] = [
       'dashboard', 'personal', 'licencias', 'grupos', 'expedientes', 'falta-oficio',
       'moviles', 'recargos', 'guardias', 'inspecciones', 'intervenciones',
       'causas-policiales', 'accidentologia', 'personas', 'vehiculos',
-      'forense', 'licenciados', 'informes-tecnicos', 'numerario', 'memos-notas', 'inventario',
-      'usuarios', 'config', 'charlas-prevencion'
+      'forense', 'licenciados', 'informes-tecnicos', 'numerario', 'memos-notas', 'inventario', 'reparaciones-dependencia', 'entregas-elementos',
+      'usuarios', 'config', 'charlas-prevencion', 'charlas-academia'
     ],
     acciones: {
       puedeCrear: true,
@@ -564,6 +586,7 @@ export const DEFAULT_ROLES: RolSistema[] = [
       puedeConfirmarFotografias: true,
       puedeCambiarPasswordOtros: false,
       puedeGestionar2faOtros: false,
+      puedeEntregarElementos: true,
     },
     activo: true,
     createdAt: new Date().toISOString(),
@@ -578,8 +601,8 @@ export const DEFAULT_ROLES: RolSistema[] = [
       'dashboard', 'personal', 'licencias', 'grupos', 'expedientes', 'falta-oficio',
       'moviles', 'recargos', 'guardias', 'inspecciones', 'intervenciones',
       'causas-policiales', 'accidentologia', 'personas', 'vehiculos',
-      'forense', 'licenciados', 'informes-tecnicos', 'numerario', 'memos-notas', 'inventario',
-      'novedades-delegaciones', 'charlas-prevencion'
+      'forense', 'licenciados', 'informes-tecnicos', 'numerario', 'memos-notas', 'inventario', 'reparaciones-dependencia', 'entregas-elementos',
+      'novedades-delegaciones', 'charlas-prevencion', 'charlas-academia'
     ],
     acciones: {
       puedeCrear: true,
@@ -595,6 +618,7 @@ export const DEFAULT_ROLES: RolSistema[] = [
       puedeRecargarOtrasDelegaciones: false,
       puedeGestionarUsuarios: false,
       puedeConfirmarFotografias: true,
+      puedeEntregarElementos: false,
     },
     activo: true,
     createdAt: new Date().toISOString(),
@@ -608,7 +632,7 @@ export const DEFAULT_ROLES: RolSistema[] = [
     modulosPermitidos: [
       'dashboard', 'personal', 'licencias', 'expedientes', 'falta-oficio',
       'inspecciones', 'intervenciones', 'causas-policiales', 'personas', 'vehiculos',
-      'forense', 'informes-tecnicos', 'numerario', 'memos-notas', 'inventario', 'novedades-delegaciones'
+      'forense', 'informes-tecnicos', 'numerario', 'memos-notas', 'inventario', 'entregas-elementos', 'novedades-delegaciones'
     ],
     acciones: {
       puedeCrear: true,
@@ -747,7 +771,7 @@ export const DEFAULT_ROLES: RolSistema[] = [
     esSistema: true,
     modulosPermitidos: [
       'dashboard', 'guardias', 'inspecciones', 'intervenciones', 'moviles',
-      'recargos', 'vehiculos', 'personas', 'accidentologia', 'forense', 'licenciados', 'novedades-delegaciones', 'charlas-prevencion'
+      'recargos', 'vehiculos', 'personas', 'accidentologia', 'forense', 'licenciados', 'novedades-delegaciones', 'charlas-prevencion', 'charlas-academia', 'reparaciones-dependencia'
     ],
     acciones: {
       puedeCrear: true,
@@ -775,7 +799,7 @@ export const DEFAULT_ROLES: RolSistema[] = [
     esSistema: true,
     modulosPermitidos: [
       'dashboard', 'guardias', 'inspecciones', 'intervenciones', 'expedientes',
-      'falta-oficio', 'vehiculos', 'personas', 'accidentologia', 'informes-tecnicos', 'novedades-delegaciones', 'charlas-prevencion'
+      'falta-oficio', 'vehiculos', 'personas', 'accidentologia', 'informes-tecnicos', 'novedades-delegaciones', 'charlas-prevencion', 'charlas-academia'
     ],
     acciones: {
       puedeCrear: true,
@@ -803,7 +827,7 @@ export const DEFAULT_ROLES: RolSistema[] = [
     esSistema: true,
     modulosPermitidos: [
       'dashboard', 'personal', 'expedientes', 'guardias', 'inspecciones',
-      'intervenciones', 'accidentologia', 'numerario', 'auditoria', 'novedades-delegaciones', 'charlas-prevencion'
+      'intervenciones', 'accidentologia', 'numerario', 'auditoria', 'novedades-delegaciones', 'charlas-prevencion', 'charlas-academia', 'reparaciones-dependencia', 'entregas-elementos'
     ],
     acciones: {
       puedeCrear: false,
@@ -1096,18 +1120,22 @@ export async function seedInitialDataIfEmpty() {
   } else {
     const foldersMigrated =
       typeof localStorage !== 'undefined' &&
-      localStorage.getItem('sispol_modulos_folders_v4') === '1';
+      localStorage.getItem('sispol_modulos_folders_v7') === '1';
     if (!foldersMigrated) {
       const curConfigs = await db.configuracion.toArray();
       const updatedConfigs: ConfiguracionSistema[] = [];
       const nowIso = new Date().toISOString();
       for (const cfg of curConfigs) {
         const res = standardizeModulosFolders(cfg.estructuraModulos);
-        if (res.changed) {
+        const needsSectores = !Array.isArray(cfg.sectoresDependenciaCatalogo) || cfg.sectoresDependenciaCatalogo.length === 0;
+        const needsTiposEnt = !Array.isArray(cfg.tiposElementosCatalogo) || cfg.tiposElementosCatalogo.length === 0;
+        if (res.changed || needsSectores || needsTiposEnt) {
           updatedConfigs.push({
             ...cfg,
             estructuraModulos: res.estructuraModulos,
-            estructuraModulosUpdatedAt: nowIso,
+            estructuraModulosUpdatedAt: res.changed ? nowIso : cfg.estructuraModulosUpdatedAt,
+            sectoresDependenciaCatalogo: needsSectores ? SECTORES_DEPENDENCIA_DEFAULT : cfg.sectoresDependenciaCatalogo,
+            tiposElementosCatalogo: needsTiposEnt ? TIPOS_ELEMENTO_ENTREGA_DEFAULT : cfg.tiposElementosCatalogo,
           });
         }
       }
@@ -1116,6 +1144,9 @@ export async function seedInitialDataIfEmpty() {
       }
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem('sispol_modulos_folders_v4', '1');
+        localStorage.setItem('sispol_modulos_folders_v5', '1');
+        localStorage.setItem('sispol_modulos_folders_v6', '1');
+        localStorage.setItem('sispol_modulos_folders_v7', '1');
       }
     }
   }
@@ -1125,6 +1156,33 @@ export async function seedInitialDataIfEmpty() {
     const existingRol = await db.roles.get(rol.id);
     if (!existingRol) {
       await db.roles.put(rol);
+    } else if (Array.isArray(existingRol.modulosPermitidos)) {
+      const nextMods = [...existingRol.modulosPermitidos];
+      let rolChanged = false;
+      if (nextMods.includes('charlas-prevencion') && !nextMods.includes('charlas-academia')) {
+        nextMods.push('charlas-academia');
+        rolChanged = true;
+      }
+      if (
+        (nextMods.includes('inventario') || nextMods.includes('moviles')) &&
+        !nextMods.includes('reparaciones-dependencia')
+      ) {
+        nextMods.push('reparaciones-dependencia');
+        rolChanged = true;
+      }
+      if (
+        (nextMods.includes('inventario') || nextMods.includes('reparaciones-dependencia')) &&
+        !nextMods.includes('entregas-elementos')
+      ) {
+        nextMods.push('entregas-elementos');
+        rolChanged = true;
+      }
+      if (rolChanged) {
+        await db.roles.put({
+          ...existingRol,
+          modulosPermitidos: nextMods,
+        });
+      }
     }
   }
 
@@ -1202,10 +1260,13 @@ export async function wipeAllOperationalData() {
     db.informesTecnicos.clear(),
     db.novedadesDelegaciones.clear(),
     db.charlasPrevencion.clear(),
+    db.charlasAcademia.clear(),
     db.licenciasPoliciales.clear(),
     db.saldosLicencias.clear(),
     db.memosNotas.clear(),
     db.inventarioBienes.clear(),
     db.actasCambioJefe.clear(),
+    db.reparacionesDependencia.clear(),
+    db.entregasElementos.clear(),
   ]);
 }

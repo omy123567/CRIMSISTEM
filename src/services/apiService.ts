@@ -42,12 +42,15 @@ const COLLECTIONS = [
   'configuracion',
   'novedadesDelegaciones',
   'charlasPrevencion',
+  'charlasAcademia',
   'licenciasPoliciales',
   'saldosLicencias',
   'feriados',
   'memosNotas',
   'inventarioBienes',
   'actasCambioJefe',
+  'reparacionesDependencia',
+  'entregasElementos',
 ] as const;
 
 type CollectionName = (typeof COLLECTIONS)[number];
@@ -104,82 +107,6 @@ async function cacheAuthenticatedUserLocally(user: UsuarioSistema, rawPassword?:
     });
   } catch (e) {
     console.warn('[Security] No se pudo actualizar caché local de usuario:', e);
-  }
-}
-
-export async function fetchBootstrapStatus(): Promise<{ initialized: boolean; offline?: boolean }> {
-  if (!navigator.onLine) {
-    return { initialized: true, offline: true };
-  }
-  try {
-    const res = await fetch('/api/auth/bootstrap-status', {
-      method: 'GET',
-      credentials: 'same-origin',
-    });
-    if (!res.ok) {
-      return { initialized: true, offline: true };
-    }
-    const data = await res.json().catch(() => ({}));
-    return { initialized: Boolean(data.initialized) };
-  } catch {
-    return { initialized: true, offline: true };
-  }
-}
-
-export async function bootstrapInitialSuperadmin(params: {
-  username: string;
-  password: string;
-  email?: string;
-  apellidoYNombre?: string;
-}): Promise<{
-  ok: boolean;
-  user?: UsuarioSistema;
-  token?: string;
-  status?: number;
-  error?: string;
-}> {
-  try {
-    const res = await fetch('/api/auth/bootstrap', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'SisPol-Client',
-      },
-      credentials: 'same-origin',
-      body: JSON.stringify({
-        username: params.username,
-        password: params.password,
-        email: params.email,
-        apellidoYNombre: params.apellidoYNombre,
-      }),
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.token || !data.user) {
-      return {
-        ok: false,
-        status: res.status,
-        error: data.error || `No se pudo registrar el Superusuario inicial (HTTP ${res.status}).`,
-      };
-    }
-
-    setAuthToken(data.token);
-    await cacheAuthenticatedUserLocally(data.user, params.password);
-
-    currentStatus.isOnline = true;
-    currentStatus.serverError = null;
-    notifyStatus();
-
-    return {
-      ok: true,
-      user: data.user,
-      token: data.token,
-    };
-  } catch (err: any) {
-    return {
-      ok: false,
-      error: err?.message || 'Error de conexión al inicializar el Superusuario.',
-    };
   }
 }
 

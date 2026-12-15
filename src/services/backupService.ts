@@ -34,12 +34,15 @@ export interface DatabaseCounts {
   folios: number;
   novedadesDelegaciones: number;
   charlasPrevencion: number;
+  charlasAcademia: number;
   licenciasPoliciales: number;
   saldosLicencias: number;
   feriados: number;
   memosNotas: number;
   inventarioBienes: number;
   actasCambioJefe: number;
+  reparacionesDependencia: number;
+  entregasElementos: number;
 }
 
 export interface BackupModuleCatalogItem {
@@ -72,8 +75,11 @@ export const BACKUP_MODULES_CATALOG: BackupModuleCatalogItem[] = [
   { id: 'memosNotas', label: 'Memos y Notas', category: 'Administración', supportsDelegacionFilter: true },
   { id: 'inventarioBienes', label: 'Inventario de Bienes y Patrimonio', category: 'Administración', supportsDelegacionFilter: true },
   { id: 'actasCambioJefe', label: 'Actas de Cambio de Jefe', category: 'Administración', supportsDelegacionFilter: true },
+  { id: 'reparacionesDependencia', label: 'Reparaciones y Mantenimiento Edilicio', category: 'Administración', supportsDelegacionFilter: true },
+  { id: 'entregasElementos', label: 'Entrega de Elementos e Insumos', category: 'Administración', supportsDelegacionFilter: true },
   { id: 'novedadesDelegaciones', label: 'Novedades Inter-Delegaciones', category: 'Administración', supportsDelegacionFilter: true },
   { id: 'charlasPrevencion', label: 'Charlas de Prevención', category: 'Operativo', supportsDelegacionFilter: true },
+  { id: 'charlasAcademia', label: 'Charlas de Academia', category: 'Operativo', supportsDelegacionFilter: true },
   { id: 'delegaciones', label: 'Delegaciones Policiales', category: 'Sistema', supportsDelegacionFilter: false },
   { id: 'roles', label: 'Roles y Permisos', category: 'Sistema', supportsDelegacionFilter: false },
   { id: 'usuarios', label: 'Usuarios del Sistema', category: 'Sistema', supportsDelegacionFilter: true },
@@ -105,10 +111,13 @@ export const MODULOS_OPERATIVOS_PERIODO: ModuloPeriodoInfo[] = [
   { id: 'informesTecnicos', label: 'Informes Técnicos Periciales', dateFields: ['fecha', 'fechaRecepcion', 'createdAt'] },
   { id: 'accidentologia', label: 'Accidentología y Siniestros Viales', dateFields: ['fecha', 'createdAt'] },
   { id: 'charlasPrevencion', label: 'Charlas de Prevención', dateFields: ['fecha', 'createdAt'] },
+  { id: 'charlasAcademia', label: 'Charlas de Academia', dateFields: ['fecha', 'createdAt'] },
   { id: 'memosNotas', label: 'Memos y Notas', dateFields: ['fecha', 'createdAt'] },
   { id: 'inventarioBienes', label: 'Inventario de Bienes', dateFields: ['fechaAlta', 'ultimaVerificacionFecha', 'createdAt'] },
   { id: 'actasCambioJefe', label: 'Actas de Cambio de Jefe', dateFields: ['fecha', 'createdAt'] },
   { id: 'reparaciones', label: 'Reparaciones Mecánicas de Móviles', dateFields: ['fecha', 'createdAt'] },
+  { id: 'reparacionesDependencia', label: 'Reparaciones y Mantenimiento Dependencia', dateFields: ['fecha', 'createdAt'] },
+  { id: 'entregasElementos', label: 'Entrega de Elementos a Delegaciones y Oficinas', dateFields: ['fecha', 'createdAt'] },
   { id: 'auditoria', label: 'Registros de Auditoría del Sistema', dateFields: ['fechaHora'] },
 ];
 
@@ -255,12 +264,15 @@ export async function getDatabaseCounts(): Promise<DatabaseCounts> {
     folios,
     novedadesDelegaciones,
     charlasPrevencion,
+    charlasAcademia,
     licenciasPoliciales,
     saldosLicencias,
     feriados,
     memosNotas,
     inventarioBienes,
     actasCambioJefe,
+    reparacionesDependencia,
+    entregasElementos,
   ] = await Promise.all([
     db.personal.count(),
     db.expedientes.count(),
@@ -284,12 +296,15 @@ export async function getDatabaseCounts(): Promise<DatabaseCounts> {
     db.folios.count(),
     db.novedadesDelegaciones.count(),
     db.charlasPrevencion.count(),
+    db.charlasAcademia.count(),
     db.licenciasPoliciales.count(),
     db.saldosLicencias.count(),
     db.feriados.count(),
     db.memosNotas.count(),
     db.inventarioBienes.count(),
     db.actasCambioJefe.count(),
+    db.reparacionesDependencia.count(),
+    db.entregasElementos.count(),
   ]);
 
   return {
@@ -315,12 +330,15 @@ export async function getDatabaseCounts(): Promise<DatabaseCounts> {
     folios,
     novedadesDelegaciones,
     charlasPrevencion,
+    charlasAcademia,
     licenciasPoliciales,
     saldosLicencias,
     feriados,
     memosNotas,
     inventarioBienes,
     actasCambioJefe,
+    reparacionesDependencia,
+    entregasElementos,
   };
 }
 
@@ -1144,9 +1162,12 @@ export async function vaciarBaseDeDatosCompleta(
     db.folios,
     db.novedadesDelegaciones,
     db.charlasPrevencion,
+    db.charlasAcademia,
     db.memosNotas,
     db.inventarioBienes,
     db.actasCambioJefe,
+    db.reparacionesDependencia,
+    db.entregasElementos,
   ];
 
   for (const table of tablasOperativas) {

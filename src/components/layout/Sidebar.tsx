@@ -30,6 +30,8 @@ import {
   CalendarCheck,
   Files,
   PackageCheck,
+  PackagePlus,
+  Wrench,
 } from 'lucide-react';
 import { UsuarioSistema, ConfiguracionSistema, ModuloEstructuraConfig, TonalidadModulo } from '../../types/police';
 import { AdministrarModulosModal } from './AdministrarModulosModal';
@@ -49,6 +51,7 @@ export type ActiveTab =
   | 'guardias'
   | 'novedades-delegaciones'
   | 'charlas-prevencion'
+  | 'charlas-academia'
   | 'inspecciones'
   | 'intervenciones'
   | 'causas-policiales'
@@ -61,6 +64,8 @@ export type ActiveTab =
   | 'numerario'
   | 'memos-notas'
   | 'inventario'
+  | 'reparaciones-dependencia'
+  | 'entregas-elementos'
   | 'usuarios'
   | 'auditoria'
   | 'config';
@@ -109,8 +114,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Personal y Legajos',
       icon: Users,
       desc: 'Nómina, Armas y Chalecos',
-      badge: badgeCounts.armasRetenidas ? `${badgeCounts.armasRetenidas} ret.` : undefined,
-      badgeColor: 'bg-amber-600/30 text-amber-300 border-amber-600/50',
     },
     {
       id: 'licencias',
@@ -135,16 +138,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Casos Falta de Oficio',
       icon: ShieldAlert,
       desc: 'Urgencias preliminares',
-      badge: badgeCounts.faltaOficio ? `${badgeCounts.faltaOficio}` : undefined,
-      badgeColor: 'bg-red-600/30 text-red-300 border-red-600/50',
     },
     {
       id: 'moviles',
       label: 'Parque Automotor',
       icon: Car,
       desc: 'Móviles y Reparaciones',
-      badge: badgeCounts.movilesTaller ? `${badgeCounts.movilesTaller} taller` : undefined,
-      badgeColor: 'bg-orange-600/30 text-orange-300 border-orange-600/50',
     },
     {
       id: 'recargos',
@@ -169,16 +168,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Charlas y Prevención',
       icon: BookOpen,
       desc: 'Prevención Comunitaria & Agenda',
-      badge: badgeCounts.charlasProximas ? `${badgeCounts.charlasProximas} próx.` : undefined,
-      badgeColor: 'bg-emerald-600/30 text-emerald-300 border-emerald-600/50',
+    },
+    {
+      id: 'charlas-academia',
+      label: 'Charlas de Academia',
+      icon: GraduationCap,
+      desc: 'Academias Internas & Informes',
     },
     {
       id: 'inspecciones',
       label: 'Inspecciones Oculares',
       icon: Camera,
       desc: 'Intervenciones Criminalísticas',
-      badge: badgeCounts.inspecciones ? `${badgeCounts.inspecciones}` : undefined,
-      badgeColor: 'bg-indigo-600/30 text-indigo-300 border-indigo-600/50',
     },
     {
       id: 'intervenciones',
@@ -239,16 +240,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Memos y Notas',
       icon: Files,
       desc: 'Memorándums, Nota V, Notas & Anexos',
-      badge: badgeCounts.memosNotas ? `${badgeCounts.memosNotas}` : undefined,
-      badgeColor: 'bg-cyan-600/30 text-cyan-300 border-cyan-600/50',
     },
     {
       id: 'inventario',
       label: 'Inventario y Cambio de Jefe',
       icon: PackageCheck,
       desc: 'Patrimonio, Bienes y Actas de Relevo',
-      badge: badgeCounts.inventarioBienes ? `${badgeCounts.inventarioBienes}` : undefined,
-      badgeColor: 'bg-blue-600/30 text-blue-300 border-blue-600/50',
+    },
+    {
+      id: 'reparaciones-dependencia',
+      label: 'Reparaciones y Mantenimiento',
+      icon: Wrench,
+      desc: 'Reparaciones, Mantenimiento y Mejoras Edilicias',
+    },
+    {
+      id: 'entregas-elementos',
+      label: 'Entrega de Elementos',
+      icon: PackagePlus,
+      desc: 'Provisión de insumos a Delegaciones u Oficinas',
     },
     {
       id: 'usuarios',
@@ -291,6 +300,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         return Car;
       case 'users':
         return Users;
+      case 'book':
+        return BookOpen;
       case 'folder':
       default:
         return Folder;
@@ -552,11 +563,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <span className="truncate">{item.label}</span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded font-mono font-bold ${tonal.sidebarCountBadgeClass}`}
-                      >
-                        {children.length}
-                      </span>
                       {isExpanded ? (
                         <span className="text-xs text-slate-300 font-bold">▲</span>
                       ) : (
@@ -602,16 +608,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </button>
 
                     <div className="flex items-center gap-1 pr-2 shrink-0">
-                      {(item as any).badge && (
-                        <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${
-                            (item as any).badgeColor || 'bg-blue-900 text-blue-200'
-                          }`}
-                        >
-                          {(item as any).badge}
-                        </span>
-                      )}
-
                       {/* Botón colapsar / expandir submódulos */}
                       {hasChildren && (
                         <button
@@ -664,16 +660,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             />
                             <span className="truncate">{child.label}</span>
                           </div>
-
-                          {(child as any).badge && (
-                            <span
-                              className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full border ${
-                                (child as any).badgeColor || 'bg-blue-900 text-blue-200'
-                              }`}
-                            >
-                              {(child as any).badge}
-                            </span>
-                          )}
                         </button>
                       );
                     })}

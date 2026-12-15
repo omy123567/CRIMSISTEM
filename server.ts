@@ -269,7 +269,8 @@ function buildInitialSuperusuarioRecord(
       'dashboard', 'personal', 'licencias', 'grupos', 'expedientes', 'falta-oficio',
       'moviles', 'recargos', 'guardias', 'inspecciones', 'intervenciones', 'causas-policiales',
       'accidentologia', 'personas', 'vehiculos', 'forense', 'licenciados', 'informes-tecnicos',
-      'numerario', 'memos-notas', 'inventario', 'novedades-delegaciones', 'charlas-prevencion',
+      'numerario', 'memos-notas', 'inventario', 'reparaciones-dependencia', 'entregas-elementos',
+      'novedades-delegaciones', 'charlas-prevencion', 'charlas-academia',
       'usuarios', 'auditoria', 'config',
     ],
     puedeCrear: true,
@@ -284,6 +285,7 @@ function buildInitialSuperusuarioRecord(
     puedeRecargarOtrasDelegaciones: true,
     puedeGestionarUsuarios: true,
     puedeConfirmarFotografias: true,
+    puedeEntregarElementos: true,
     esSoloLectura: false,
     puedeCambiarPasswordOtros: true,
     puedeGestionar2faOtros: true,
@@ -392,82 +394,6 @@ async function startServer() {
   } catch (err) {
     console.error('[Sis.Pol. Security] Error inicializando seguridad de BD:', err);
   }
-
-  app.get('/api/auth/bootstrap-status', (_req, res) => {
-    try {
-      const db = getDatabase();
-      res.json({ initialized: Array.isArray(db.usuarios) && db.usuarios.length > 0 });
-    } catch {
-      res.status(500).json({ error: 'Error consultando estado de inicialización.' });
-    }
-  });
-
-  app.post('/api/auth/bootstrap', async (req, res) => {
-    try {
-      const ip = getClientIp(req);
-      if (!checkApiRateLimit(`bootstrap:${ip}`, 10, 15 * 60 * 1000)) {
-        res.status(429).json({ error: 'Demasiados intentos de inicialización. Aguarde unos minutos.' });
-        return;
-      }
-
-      const { username, password, email, apellidoYNombre } = req.body || {};
-      const cleanUser = typeof username === 'string' ? username.trim().toLowerCase() : '';
-      const cleanPass = typeof password === 'string' ? password.trim() : '';
-      const cleanEmail = typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : 'superadmin@sispol.local';
-      const cleanName = typeof apellidoYNombre === 'string' && apellidoYNombre.trim()
-        ? apellidoYNombre.trim().slice(0, 120)
-        : 'Administrador Superior D.G.P.C.';
-
-      if (!/^[a-z0-9._-]{3,40}$/.test(cleanUser)) {
-        res.status(400).json({ error: 'El usuario debe tener entre 3 y 40 caracteres (letras, números, punto, guión o guión bajo).' });
-        return;
-      }
-
-      const policy = validatePasswordPolicy(cleanPass);
-      if (!policy.valid) {
-        res.status(400).json({ error: policy.error });
-        return;
-      }
-
-      await withDbWriteLock(() => {
-        const db = getDatabase();
-        if (Array.isArray(db.usuarios) && db.usuarios.length > 0) {
-          res.status(403).json({
-            error: 'El sistema ya cuenta con usuarios registrados. Inicie sesión con una cuenta autorizada.',
-          });
-          return;
-        }
-
-        const adminUser = buildInitialSuperusuarioRecord(db, {
-          username: cleanUser,
-          password: cleanPass,
-          email: cleanEmail,
-          apellidoYNombre: cleanName,
-          debeCambiarPassword: false,
-        });
-
-        db.usuarios = [adminUser];
-        appendServerAudit(db, req, adminUser, {
-          modulo: 'Autenticación',
-          accion: 'CREAR',
-          descripcion: `Cuenta Superusuario inicial @${adminUser.username} registrada en primer arranque.`,
-        });
-        saveDatabase(db);
-
-        const token = signSessionToken(adminUser);
-        setSessionCookie(req, res, token);
-
-        res.json({
-          success: true,
-          token,
-          user: sanitizeUserForClient(adminUser),
-        });
-      });
-    } catch (err: any) {
-      console.error('[API POST /api/auth/bootstrap] Error:', err);
-      res.status(500).json({ error: 'Error al registrar el Superusuario inicial.' });
-    }
-  });
 
   // --- AUTHENTICATION ENDPOINTS ---
   app.post('/api/auth/login', async (req, res) => {

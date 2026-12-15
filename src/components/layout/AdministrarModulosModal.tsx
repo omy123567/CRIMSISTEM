@@ -41,6 +41,7 @@ import {
   ArrowLeft,
   FolderOutput,
   Globe,
+  BookOpen,
 } from 'lucide-react';
 
 interface AdministrarModulosModalProps {
@@ -103,6 +104,8 @@ function renderFolderPreviewIcon(iconName?: string, className = 'w-4 h-4') {
       return <Car className={className} />;
     case 'users':
       return <Users className={className} />;
+    case 'book':
+      return <BookOpen className={className} />;
     case 'folder':
     default:
       return <Folder className={className} />;
@@ -1035,6 +1038,7 @@ export const AdministrarModulosModal: React.FC<AdministrarModulosModalProps> = (
                   <option value="layers">📑 Capas / Secciones</option>
                   <option value="car">🚗 Parque Automotor</option>
                   <option value="users">👥 Personal Policial</option>
+                  <option value="book">📚 Charlas y Academias</option>
                 </select>
               </div>
 

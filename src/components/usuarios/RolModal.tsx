@@ -26,6 +26,7 @@ import {
   KeyRound,
   Smartphone,
   Folder,
+  PackagePlus,
 } from 'lucide-react';
 import { MODULOS_DISPONIBLES } from './UsuariosView';
 import { buildModulosAgrupadosParaSelector } from '../../utils/modulosCatalogo';
@@ -66,6 +67,7 @@ const DEFAULT_ACCIONES: AccionesRol = {
   puedeConfirmarFotografias: false,
   puedeCambiarPasswordOtros: false,
   puedeGestionar2faOtros: false,
+  puedeEntregarElementos: false,
 };
 
 export const RolModal: React.FC<RolModalProps> = ({
@@ -149,6 +151,7 @@ export const RolModal: React.FC<RolModalProps> = ({
       puedeConfirmarFotografias: val,
       puedeCambiarPasswordOtros: val,
       puedeGestionar2faOtros: val,
+      puedeEntregarElementos: val,
     });
   };
 
@@ -170,6 +173,7 @@ export const RolModal: React.FC<RolModalProps> = ({
         puedeConfirmarFotografias: false,
         puedeCambiarPasswordOtros: false,
         puedeGestionar2faOtros: false,
+        puedeEntregarElementos: false,
       });
       setModulosPermitidos(['dashboard', 'guardias', 'inspecciones', 'intervenciones', 'vehiculos', 'personas', 'accidentologia', 'expedientes', 'falta-oficio']);
       setColor('slate');
@@ -190,6 +194,7 @@ export const RolModal: React.FC<RolModalProps> = ({
         puedeConfirmarFotografias: true,
         puedeCambiarPasswordOtros: false,
         puedeGestionar2faOtros: false,
+        puedeEntregarElementos: false,
       });
       setModulosPermitidos(['dashboard', 'personal', 'licencias', 'guardias', 'inspecciones', 'intervenciones', 'causas-policiales', 'accidentologia', 'expedientes', 'falta-oficio', 'vehiculos', 'personas', 'forense', 'licenciados', 'informes-tecnicos', 'numerario']);
       setColor('emerald');
@@ -210,6 +215,7 @@ export const RolModal: React.FC<RolModalProps> = ({
         puedeConfirmarFotografias: true,
         puedeCambiarPasswordOtros: true,
         puedeGestionar2faOtros: true,
+        puedeEntregarElementos: true,
       });
       setModulosPermitidos(MODULOS_DISPONIBLES.filter(m => m.id !== 'auditoria').map(m => m.id));
       setColor('blue');
@@ -230,6 +236,7 @@ export const RolModal: React.FC<RolModalProps> = ({
         puedeConfirmarFotografias: false,
         puedeCambiarPasswordOtros: false,
         puedeGestionar2faOtros: false,
+        puedeEntregarElementos: false,
       });
       setColor('amber');
     }
@@ -774,6 +781,25 @@ export const RolModal: React.FC<RolModalProps> = ({
                     </span>
                     <span className="text-[10px] text-slate-600 block leading-tight">
                       Autoriza a vincular o desactivar Google Authenticator (2FA) en cuentas de otros usuarios.
+                    </span>
+                  </div>
+                </label>
+
+                {/* puedeEntregarElementos */}
+                <label className="flex items-start gap-2.5 p-2.5 bg-white rounded-lg border border-amber-200 cursor-pointer hover:border-amber-400 sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(acciones.puedeEntregarElementos)}
+                    onChange={() => toggleAccion('puedeEntregarElementos')}
+                    className="w-4 h-4 text-amber-700 rounded mt-0.5"
+                  />
+                  <div>
+                    <span className="font-bold text-amber-950 block flex items-center gap-1">
+                      <PackagePlus className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Emitir Entrega de Elementos (Habilitación fuera de Dirección General)</span>
+                    </span>
+                    <span className="text-[10px] text-slate-600 block leading-tight">
+                      Por defecto la entrega de elementos es exclusiva de Dirección General. Active esta casilla para autorizar a usuarios con este rol a emitir entregas en cualquier delegación.
                     </span>
                   </div>
                 </label>

@@ -44,7 +44,10 @@ export const MODULOS_BASE_CATALOGO: ModuloCatalogoItem[] = [
 
   { id: 'moviles', label: 'Parque Automotor', desc: 'Móviles y Reparaciones', defaultColor: 'ambar' },
   { id: 'inventario', label: 'Inventario y Cambio de Jefe', desc: 'Patrimonio, Bienes y Actas de Relevo', defaultColor: 'azul' },
+  { id: 'reparaciones-dependencia', label: 'Reparaciones y Mantenimiento', desc: 'Reparaciones, Mantenimiento y Mejoras Edilicias', defaultColor: 'ambar' },
+  { id: 'entregas-elementos', label: 'Entrega de Elementos', desc: 'Provisión de insumos a Delegaciones u Oficinas', defaultColor: 'ambar' },
   { id: 'charlas-prevencion', label: 'Charlas y Prevención', desc: 'Prevención Comunitaria & Agenda', defaultColor: 'esmeralda' },
+  { id: 'charlas-academia', label: 'Charlas de Academia', desc: 'Academias Internas, Disertantes e Informe', defaultColor: 'esmeralda' },
 
   { id: 'usuarios', label: 'Gestión de Usuarios', desc: 'Roles, Permisos & Cuentas', defaultColor: 'slate' },
   { id: 'config', label: 'Configuración & Membrete', desc: 'Ajustes, Membrete & Backups', defaultColor: 'slate' },
@@ -99,11 +102,19 @@ export const DEFAULT_CARPETAS_MODULOS: CarpetaDefaultDef[] = [
   },
   {
     id: 'folder-logistica-patrimonio',
-    label: 'Logística, Patrimonio y Prevención',
-    desc: 'Flota automotor, inventario y prevención',
+    label: 'Logística y Patrimonio',
+    desc: 'Flota automotor, inventario y mantenimiento edilicio',
     iconoPersonalizado: 'layers',
     colorTonalidad: 'ambar',
-    childrenIds: ['moviles', 'inventario', 'charlas-prevencion'],
+    childrenIds: ['moviles', 'inventario', 'reparaciones-dependencia', 'entregas-elementos'],
+  },
+  {
+    id: 'folder-charlas-academias',
+    label: 'Charlas y Academias',
+    desc: 'Prevención Comunitaria y Academias Internas',
+    iconoPersonalizado: 'book',
+    colorTonalidad: 'esmeralda',
+    childrenIds: ['charlas-prevencion', 'charlas-academia'],
   },
   {
     id: 'folder-admin-sistema',
@@ -200,11 +211,131 @@ export function standardizeModulosFolders(estructura?: ModuloEstructuraConfig[])
     return { estructuraModulos: migrated, changed: true };
   }
 
-  // Ya posee carpetas personalizadas: solo asegurar que no falte ningún módulo base nuevo
+  // Ya posee carpetas personalizadas: asegurar carpeta Charlas y Academias y módulos base nuevos
   let changed = false;
-  const next = [...estructura];
-  const validFolderIds = new Set(next.filter((m) => m.esGrupoPersonalizado).map((m) => m.id));
+  let next = [...estructura];
   const canonicalById = new Map(canonical.map((c) => [c.id, c]));
+
+  if (!existingById.has('folder-charlas-academias') && !existingById.has('charlas-academia')) {
+    const folderCanon = canonicalById.get('folder-charlas-academias')!;
+    const prevCharlaExisting = existingById.get('charlas-prevencion');
+    const academiaCanon = canonicalById.get('charlas-academia')!;
+
+    // Quitar charlas-prevencion de su ubicación anterior para reubicarlo dentro de Charlas y Academias
+    next = next
+      .filter((m) => m.id !== 'charlas-prevencion')
+      .map((m) => {
+        if (m.id === 'folder-logistica-patrimonio' && Array.isArray(m.modulosHijosIds)) {
+          return {
+            ...m,
+            modulosHijosIds: m.modulosHijosIds.filter((cid) => cid !== 'charlas-prevencion'),
+          };
+        }
+        return m;
+      });
+
+    const newPrevItem: ModuloEstructuraConfig = prevCharlaExisting
+      ? {
+          ...prevCharlaExisting,
+          padreId: 'folder-charlas-academias',
+        }
+      : { ...canonicalById.get('charlas-prevencion')! };
+
+    const newAcadItem: ModuloEstructuraConfig = {
+      ...academiaCanon,
+      padreId: 'folder-charlas-academias',
+    };
+
+    const sortedNext = [...next].sort((a, b) => (a.orden ?? 999) - (b.orden ?? 999));
+    // Insertar justo antes de folder-admin-sistema (o al final si no existe)
+    const adminIdx = sortedNext.findIndex((m) => m.id === 'folder-admin-sistema');
+    const insertBlock = [
+      { ...folderCanon },
+      newPrevItem,
+      newAcadItem,
+    ];
+    if (adminIdx >= 0) {
+      sortedNext.splice(adminIdx, 0, ...insertBlock);
+    } else {
+      sortedNext.push(...insertBlock);
+    }
+
+    next = sortedNext.map((m, idx) => ({ ...m, orden: idx + 1 }));
+    next.forEach((it) => existingById.set(it.id, it));
+    changed = true;
+  }
+
+  if (!existingById.has('reparaciones-dependencia')) {
+    const repCanon = canonicalById.get('reparaciones-dependencia')!;
+    const hasLogisticaFolder = next.some((m) => m.id === 'folder-logistica-patrimonio');
+    const newRepItem: ModuloEstructuraConfig = {
+      ...repCanon,
+      padreId: hasLogisticaFolder ? 'folder-logistica-patrimonio' : null,
+    };
+
+    const sortedNext = [...next].sort((a, b) => (a.orden ?? 999) - (b.orden ?? 999)).map((m) => {
+      if (m.id === 'folder-logistica-patrimonio' && Array.isArray(m.modulosHijosIds)) {
+        return {
+          ...m,
+          modulosHijosIds: m.modulosHijosIds.includes('reparaciones-dependencia')
+            ? m.modulosHijosIds
+            : [...m.modulosHijosIds, 'reparaciones-dependencia'],
+        };
+      }
+      return m;
+    });
+
+    const invIdx = sortedNext.findIndex((m) => m.id === 'inventario');
+    const movIdx = sortedNext.findIndex((m) => m.id === 'moviles');
+    const folderIdx = sortedNext.findIndex((m) => m.id === 'folder-logistica-patrimonio');
+    const insertAfter = invIdx >= 0 ? invIdx : movIdx >= 0 ? movIdx : folderIdx;
+    if (insertAfter >= 0) {
+      sortedNext.splice(insertAfter + 1, 0, newRepItem);
+    } else {
+      sortedNext.push(newRepItem);
+    }
+
+    next = sortedNext.map((m, idx) => ({ ...m, orden: idx + 1 }));
+    next.forEach((it) => existingById.set(it.id, it));
+    changed = true;
+  }
+
+  if (!existingById.has('entregas-elementos')) {
+    const entCanon = canonicalById.get('entregas-elementos')!;
+    const hasLogisticaFolder = next.some((m) => m.id === 'folder-logistica-patrimonio');
+    const newEntItem: ModuloEstructuraConfig = {
+      ...entCanon,
+      padreId: hasLogisticaFolder ? 'folder-logistica-patrimonio' : null,
+    };
+
+    const sortedNext = [...next].sort((a, b) => (a.orden ?? 999) - (b.orden ?? 999)).map((m) => {
+      if (m.id === 'folder-logistica-patrimonio' && Array.isArray(m.modulosHijosIds)) {
+        return {
+          ...m,
+          modulosHijosIds: m.modulosHijosIds.includes('entregas-elementos')
+            ? m.modulosHijosIds
+            : [...m.modulosHijosIds, 'entregas-elementos'],
+        };
+      }
+      return m;
+    });
+
+    const repIdx = sortedNext.findIndex((m) => m.id === 'reparaciones-dependencia');
+    const invIdx = sortedNext.findIndex((m) => m.id === 'inventario');
+    const folderIdx = sortedNext.findIndex((m) => m.id === 'folder-logistica-patrimonio');
+    const insertAfter = repIdx >= 0 ? repIdx : invIdx >= 0 ? invIdx : folderIdx;
+    if (insertAfter >= 0) {
+      sortedNext.splice(insertAfter + 1, 0, newEntItem);
+    } else {
+      sortedNext.push(newEntItem);
+    }
+
+    next = sortedNext.map((m, idx) => ({ ...m, orden: idx + 1 }));
+    next.forEach((it) => existingById.set(it.id, it));
+    changed = true;
+  }
+
+  const validFolderIds = new Set(next.filter((m) => m.esGrupoPersonalizado).map((m) => m.id));
 
   for (const base of MODULOS_BASE_CATALOGO) {
     if (!existingById.has(base.id)) {

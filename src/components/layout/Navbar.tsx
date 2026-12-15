@@ -32,6 +32,7 @@ import {
   BookOpen,
   Paperclip,
   Smartphone,
+  Globe,
 } from 'lucide-react';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import { OfflineIndicator } from '../common/OfflineIndicator';
@@ -56,6 +57,7 @@ interface NavbarProps {
   onOpenTwoFactor?: () => void;
   onLogout: () => void;
   onOpenBackups: () => void;
+  onOpenReporteGeneral?: () => void;
   isSidebarVisible?: boolean;
   onToggleSidebar?: () => void;
 }
@@ -78,6 +80,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenTwoFactor,
   onLogout,
   onOpenBackups,
+  onOpenReporteGeneral,
   isSidebarVisible = true,
   onToggleSidebar,
 }) => {
@@ -361,6 +364,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                   ))}
                 </select>
               </div>
+            )}
+
+            {puedeCambiarDelegacion && onOpenReporteGeneral && (
+              <button
+                type="button"
+                onClick={onOpenReporteGeneral}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-900/60 hover:bg-sky-800 text-sky-100 border border-sky-600/60 text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                title="Generar Reportes Generales de todas las delegaciones autorizadas"
+              >
+                <Globe className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                <span className="hidden xl:inline">Reporte General</span>
+              </button>
             )}
 
             {/* Recordatorio en parte superior derecha cuando hay intervenciones con Tipo de Lesiones "A Determinar" */}

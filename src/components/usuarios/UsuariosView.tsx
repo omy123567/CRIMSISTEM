@@ -50,7 +50,15 @@ import {
   Edit3,
   Smartphone,
   Folder,
+  Download,
+  Sparkles,
+  RefreshCw,
+  PackagePlus,
 } from 'lucide-react';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
+import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from '../../services/pdfExportBus';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
 import { RolModal } from './RolModal';
@@ -65,6 +73,11 @@ import {
   ConfigSectionId,
   getDefaultConfigSectionsForUser,
 } from '../../utils/configSecciones';
+import {
+  esDelegacionDireccionGeneral,
+  generarPasswordSegura,
+  generarUsernameDesdeNombre,
+} from '../../utils/entregasUtils';
 
 interface UsuariosViewProps {
   usuariosList: UsuarioSistema[];
@@ -96,6 +109,7 @@ export const MODULOS_DISPONIBLES = [
   { id: 'guardias', label: 'Parte de Novedades', desc: 'Novedades de Guardia' },
   { id: 'novedades-delegaciones', label: 'Novedades y Avisos', desc: 'Avisos Inter-Delegaciones' },
   { id: 'charlas-prevencion', label: 'Charlas y Prevención Comunitaria', desc: 'Agenda, Disertantes & Eventos' },
+  { id: 'charlas-academia', label: 'Charlas de Academia', desc: 'Academias Internas, Disertantes e Informe' },
   { id: 'inspecciones', label: 'Inspecciones Oculares', desc: 'Actas I.O.' },
   { id: 'intervenciones', label: 'Intervenciones', desc: 'LC y Siniestros Viales' },
   { id: 'causas-policiales', label: 'Causas c/ Personal Policial', desc: 'Hechos con Efectivos Policiales' },
@@ -108,6 +122,8 @@ export const MODULOS_DISPONIBLES = [
   { id: 'numerario', label: 'Control de Folios', desc: 'Numerario y Asignación de Folios' },
   { id: 'memos-notas', label: 'Memos y Notas', desc: 'Memorándums, Nota V, Notas & Anexos' },
   { id: 'inventario', label: 'Inventario y Cambio de Jefe', desc: 'Patrimonio, Bienes y Actas de Relevo' },
+  { id: 'reparaciones-dependencia', label: 'Reparaciones y Mantenimiento', desc: 'Reparaciones, Mantenimiento y Mejoras Edilicias' },
+  { id: 'entregas-elementos', label: 'Entrega de Elementos', desc: 'Provisión de insumos a Delegaciones u Oficinas' },
   { id: 'usuarios', label: 'Gestión de Usuarios', desc: 'Administración de Cuentas' },
   { id: 'auditoria', label: 'Auditoría del Sistema', desc: 'Trazabilidad y registro de eventos (Superusuario)' },
   { id: 'config', label: 'Configuración & Membrete', desc: 'Ajustes de Delegación' },
@@ -237,6 +253,9 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
   const [formPuedeConfirmarFotografias, setFormPuedeConfirmarFotografias] = useState(false);
   const [formPuedeCambiarPasswordOtros, setFormPuedeCambiarPasswordOtros] = useState(false);
   const [formPuedeGestionar2faOtros, setFormPuedeGestionar2faOtros] = useState(false);
+  const [formPuedeEntregarElementos, setFormPuedeEntregarElementos] = useState(false);
+  const [formAutoGenerarCredenciales, setFormAutoGenerarCredenciales] = useState(true);
+  const [credencialesCopiadas, setCredencialesCopiadas] = useState(false);
   const [formTiposMemosOcultos, setFormTiposMemosOcultos] = useState<string[]>([]);
   const [formConfigSeccionesPermitidas, setFormConfigSeccionesPermitidas] = useState<ConfigSectionId[] | undefined>(undefined);
   const [formPerfilFolio, setFormPerfilFolio] = useState<'' | PerfilAccesoFolio>('');
@@ -316,7 +335,9 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
     setFormApellidoYNombre('');
     setFormEmail('');
     setFormUsername('');
-    setFormPassword('');
+    setFormAutoGenerarCredenciales(true);
+    setFormPassword(generarPasswordSegura(10));
+    setCredencialesCopiadas(false);
     setFormDelegacionId(currentUser.delegacionId || delegacionesList[0]?.id || 'del-laguna-blanca');
     
     // Seleccionar por defecto el rol Operador o el primer rol
@@ -348,13 +369,14 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
       setFormPuedeConfirmarFotografias(false);
       setFormPuedeCambiarPasswordOtros(false);
       setFormPuedeGestionar2faOtros(false);
+      setFormPuedeEntregarElementos(false);
     }
 
     setFormTiposMemosOcultos([]);
     setFormConfigSeccionesPermitidas(undefined);
     setFormPerfilFolio('');
     setFormActivo(true);
-    setShowPassword(false);
+    setShowPassword(true);
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -371,6 +393,8 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
     setFormApellidoYNombre(user.apellidoYNombre);
     setFormEmail(user.email);
     setFormUsername(user.username);
+    setFormAutoGenerarCredenciales(false);
+    setCredencialesCopiadas(false);
     setFormPassword('');
     setShowPassword(false);
     setFormError(null);
@@ -391,6 +415,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
     setFormPuedeConfirmarFotografias(Boolean(user.puedeConfirmarFotografias || user.accionesPersonalizadas?.puedeConfirmarFotografias));
     setFormPuedeCambiarPasswordOtros(Boolean(user.puedeCambiarPasswordOtros || user.accionesPersonalizadas?.puedeCambiarPasswordOtros));
     setFormPuedeGestionar2faOtros(Boolean(user.puedeGestionar2faOtros || user.accionesPersonalizadas?.puedeGestionar2faOtros));
+    setFormPuedeEntregarElementos(Boolean(user.puedeEntregarElementos || user.accionesPersonalizadas?.puedeEntregarElementos));
     setFormTiposMemosOcultos(Array.isArray(user.tiposMemosOcultos) ? [...user.tiposMemosOcultos] : []);
     setFormConfigSeccionesPermitidas(
       Array.isArray(user.configSeccionesPermitidas)
@@ -423,6 +448,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
       setFormPuedeConfirmarFotografias(Boolean(rol.acciones.puedeConfirmarFotografias));
       setFormPuedeCambiarPasswordOtros(Boolean(rol.acciones.puedeCambiarPasswordOtros));
       setFormPuedeGestionar2faOtros(Boolean(rol.acciones.puedeGestionar2faOtros));
+      setFormPuedeEntregarElementos(Boolean(rol.acciones.puedeEntregarElementos));
     }
   };
 
@@ -545,11 +571,13 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
       puedeConfirmarFotografias: formPuedeConfirmarFotografias,
       puedeCambiarPasswordOtros: formRol === 'superusuario' ? true : formPuedeCambiarPasswordOtros,
       puedeGestionar2faOtros: formRol === 'superusuario' ? true : formPuedeGestionar2faOtros,
+      puedeEntregarElementos: formPuedeEntregarElementos,
       accionesPersonalizadas: {
         ...(editingUser?.accionesPersonalizadas || {}),
         puedeConfirmarFotografias: formPuedeConfirmarFotografias,
         puedeCambiarPasswordOtros: formRol === 'superusuario' ? true : formPuedeCambiarPasswordOtros,
         puedeGestionar2faOtros: formRol === 'superusuario' ? true : formPuedeGestionar2faOtros,
+        puedeEntregarElementos: formPuedeEntregarElementos,
       },
       tiposMemosOcultos: formRol === 'superusuario' ? [] : formTiposMemosOcultos,
       configSeccionesPermitidas:
@@ -615,7 +643,108 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => {
+              const effectiveConfig = config || DEFAULT_CONFIG;
+              if (activeSubTab === 'roles') {
+                requestPdfExport({
+                  title: 'Reporte de Roles y Permisos del Sistema',
+                  fileName: `SisPol_Roles_Permisos_${new Date().toISOString().slice(0, 10)}.pdf`,
+                  defaultOrientation: 'landscape',
+                  defaultPaperSize: 'a4',
+                  buildDoc: (opts) => {
+                    const doc = new jsPDF(resolveJsPdfOrientation(opts.orientation), 'mm', resolveJsPdfFormat(opts.paperSize));
+                    const y = drawPoliceHeader(doc, effectiveConfig, 'MATRIZ DE ROLES Y PERMISOS DEL SISTEMA');
+                    autoTable(doc, {
+                      startY: y + 3,
+                      head: [['Rol', 'Descripción', 'Usuarios', 'Módulos Habilitados', 'Multi-Delegación', 'Eliminar']],
+                      body: visibleRoles.map((r) => [
+                        r.nombre,
+                        r.descripcion || '-',
+                        String(getUsuariosCountByRol(r)),
+                        `${r.modulosPermitidos?.length || 0} módulos`,
+                        r.acciones?.puedeVerOtrasDelegaciones ? 'Sí' : 'No',
+                        r.acciones?.puedeEliminar ? 'Sí' : 'No',
+                      ]),
+                      theme: 'grid',
+                      headStyles: { fillColor: [17, 38, 77], fontSize: 8 },
+                      styles: { fontSize: 7.5, cellPadding: 2 },
+                    });
+                    drawPoliceFooter(doc, effectiveConfig);
+                    return doc;
+                  },
+                });
+              } else if (activeSubTab === 'delegaciones') {
+                requestPdfExport({
+                  title: 'Nómina de Delegaciones Policiales',
+                  fileName: `SisPol_Delegaciones_${new Date().toISOString().slice(0, 10)}.pdf`,
+                  defaultOrientation: 'landscape',
+                  defaultPaperSize: 'a4',
+                  buildDoc: (opts) => {
+                    const doc = new jsPDF(resolveJsPdfOrientation(opts.orientation), 'mm', resolveJsPdfFormat(opts.paperSize));
+                    const y = drawPoliceHeader(doc, effectiveConfig, 'DELEGACIONES POLICIALES REGISTRADAS');
+                    autoTable(doc, {
+                      startY: y + 3,
+                      head: [['Nombre', 'Siglas', 'Unidad Regional', 'Ciudad', 'Dirección', 'Contacto', 'Estado']],
+                      body: delegacionesList.map((d) => [
+                        d.nombre,
+                        d.siglas || '-',
+                        d.unidadRegional || '-',
+                        d.ciudad || '-',
+                        d.direccion || '-',
+                        [d.telefono, d.email].filter(Boolean).join(' / ') || '-',
+                        d.activo !== false ? 'Activa' : 'Inactiva',
+                      ]),
+                      theme: 'grid',
+                      headStyles: { fillColor: [17, 38, 77], fontSize: 8 },
+                      styles: { fontSize: 7.5, cellPadding: 2 },
+                    });
+                    drawPoliceFooter(doc, effectiveConfig);
+                    return doc;
+                  },
+                });
+              } else {
+                requestPdfExport({
+                  title: 'Nómina Oficial de Usuarios del Sistema',
+                  fileName: `SisPol_Usuarios_${new Date().toISOString().slice(0, 10)}.pdf`,
+                  defaultOrientation: 'landscape',
+                  defaultPaperSize: 'a4',
+                  buildDoc: (opts) => {
+                    const doc = new jsPDF(resolveJsPdfOrientation(opts.orientation), 'mm', resolveJsPdfFormat(opts.paperSize));
+                    const y = drawPoliceHeader(doc, effectiveConfig, 'NÓMINA OFICIAL DE USUARIOS Y PERMISOS');
+                    autoTable(doc, {
+                      startY: y + 3,
+                      head: [['Apellido y Nombre', 'Usuario', 'Delegación', 'Rol', 'Multi-Deleg.', '2FA', 'Estado']],
+                      body: visibleUsuarios.map((u) => {
+                        const delName = delegacionesList.find((d) => d.id === u.delegacionId)?.nombre || u.delegacionId;
+                        return [
+                          u.apellidoYNombre,
+                          `@${u.username}`,
+                          delName,
+                          u.rol,
+                          u.puedeVerOtrasDelegaciones || u.rol === 'superusuario' ? 'Sí' : 'No',
+                          u.totpEnabled ? 'Activo' : 'No',
+                          u.activo ? 'Activo' : 'Inactivo',
+                        ];
+                      }),
+                      theme: 'grid',
+                      headStyles: { fillColor: [17, 38, 77], fontSize: 8 },
+                      styles: { fontSize: 7.5, cellPadding: 2 },
+                    });
+                    drawPoliceFooter(doc, effectiveConfig);
+                    return doc;
+                  },
+                });
+              }
+            }}
+            className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3.5 py-2.5 rounded-lg shadow-sm transition-colors cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            <span>Exportar Reporte PDF</span>
+          </button>
+
           {canFullUserCrud && activeSubTab === 'usuarios' && (
             <button
               onClick={handleOpenCreate}
@@ -1392,7 +1521,21 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                     type="text"
                     required
                     value={formApellidoYNombre}
-                    onChange={(e) => setFormApellidoYNombre(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFormApellidoYNombre(val);
+                      if (!editingUser && formAutoGenerarCredenciales) {
+                        setCredencialesCopiadas(false);
+                        setFormUsername(
+                          val.trim()
+                            ? generarUsernameDesdeNombre(
+                                val,
+                                usuariosList.map((u) => u.username)
+                              )
+                            : ''
+                        );
+                      }
+                    }}
                     placeholder="Ej. Crio. ALVAREZ Marcos"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 text-xs focus:ring-2 focus:ring-blue-600 focus:bg-white"
                   />
@@ -1413,6 +1556,95 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                 </div>
               </div>
 
+              {/* Generación automática de credenciales al crear usuario */}
+              {!editingUser && (
+                <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-xl space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formAutoGenerarCredenciales}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setFormAutoGenerarCredenciales(checked);
+                          if (checked) {
+                            if (formApellidoYNombre.trim()) {
+                              setFormUsername(
+                                generarUsernameDesdeNombre(
+                                  formApellidoYNombre,
+                                  usuariosList.map((u) => u.username)
+                                )
+                              );
+                            }
+                            if (!formPassword.trim()) {
+                              setFormPassword(generarPasswordSegura(10));
+                              setShowPassword(true);
+                            }
+                          }
+                        }}
+                        className="w-4 h-4 text-blue-700 rounded border-slate-300 focus:ring-blue-500"
+                      />
+                      <span className="font-bold text-blue-950 text-xs flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-blue-700" />
+                        <span>Generar usuario y contraseña automáticamente desde Apellido y Nombre</span>
+                      </span>
+                    </label>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormUsername(
+                            generarUsernameDesdeNombre(
+                              formApellidoYNombre,
+                              usuariosList.map((u) => u.username)
+                            )
+                          );
+                          setCredencialesCopiadas(false);
+                        }}
+                        disabled={!formApellidoYNombre.trim()}
+                        className="px-2 py-1 bg-white hover:bg-blue-100 disabled:opacity-50 text-blue-900 border border-blue-300 rounded-lg font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Generar usuario</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormPassword(generarPasswordSegura(10));
+                          setShowPassword(true);
+                          setCredencialesCopiadas(false);
+                        }}
+                        className="px-2 py-1 bg-white hover:bg-blue-100 text-blue-900 border border-blue-300 rounded-lg font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      >
+                        <KeyRound className="w-3 h-3" />
+                        <span>Nueva clave segura</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const text = `Usuario: ${formUsername.trim()}\nContraseña: ${formPassword.trim()}`;
+                          if (navigator.clipboard?.writeText) {
+                            navigator.clipboard.writeText(text).then(() => {
+                              setCredencialesCopiadas(true);
+                              setTimeout(() => setCredencialesCopiadas(false), 2500);
+                            });
+                          }
+                        }}
+                        disabled={!formUsername.trim() || !formPassword.trim()}
+                        className="px-2 py-1 bg-blue-800 hover:bg-blue-900 disabled:opacity-50 text-white rounded-lg font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      >
+                        {credencialesCopiadas ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        <span>{credencialesCopiadas ? 'Copiado' : 'Copiar credenciales'}</span>
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-blue-900">
+                    Al escribir el Apellido y Nombre se sugiere automáticamente el usuario (sin jerarquía ni acentos) y una clave segura aleatoria de 10 caracteres. Puede editarlos manualmente si lo desea.
+                  </p>
+                </div>
+              )}
+
               {/* Usuario & Contraseña */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -1423,7 +1655,10 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                     type="text"
                     required
                     value={formUsername}
-                    onChange={(e) => setFormUsername(e.target.value)}
+                    onChange={(e) => {
+                      setFormUsername(e.target.value);
+                      setCredencialesCopiadas(false);
+                    }}
                     placeholder="ej. alvarez.marcos"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-mono text-slate-900 text-xs focus:ring-2 focus:ring-blue-600 focus:bg-white"
                   />
@@ -1456,7 +1691,10 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                         required={!editingUser}
                         minLength={!editingUser || formPassword.trim().length > 0 ? 8 : undefined}
                         value={formPassword}
-                        onChange={(e) => setFormPassword(e.target.value)}
+                        onChange={(e) => {
+                          setFormPassword(e.target.value);
+                          setCredencialesCopiadas(false);
+                        }}
                         placeholder={
                           editingUser
                             ? 'Dejar vacío para mantener contraseña actual'
@@ -1980,6 +2218,44 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                   </div>
                 </label>
               </div>
+
+              {/* Permiso Especial: Emitir Entregas de Elementos */}
+              {(() => {
+                const selectedDel = delegacionesList.find((d) => d.id === formDelegacionId);
+                const esDirGeneral = esDelegacionDireccionGeneral(selectedDel, formDelegacionId);
+                return (
+                  <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-xl space-y-1.5 shadow-2xs">
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formRol === 'superusuario' ? true : formPuedeEntregarElementos}
+                        disabled={formRol === 'superusuario'}
+                        onChange={(e) => setFormPuedeEntregarElementos(e.target.checked)}
+                        className="w-4 h-4 text-amber-700 rounded border-slate-300 focus:ring-amber-500 mt-0.5"
+                      />
+                      <div>
+                        <span className="font-bold text-amber-950 block text-xs flex flex-wrap items-center gap-1.5">
+                          <PackagePlus className="w-3.5 h-3.5 text-amber-700" />
+                          <span>¿Permitir emitir Entregas de Elementos (Logística)?</span>
+                          {formRol === 'superusuario' && (
+                            <span className="text-[10px] text-purple-700 font-bold bg-purple-100 px-1.5 py-0.2 rounded border border-purple-200">
+                              Automático (Superusuario)
+                            </span>
+                          )}
+                          {formRol !== 'superusuario' && esDirGeneral && (
+                            <span className="text-[10px] text-amber-900 font-bold bg-amber-100 px-1.5 py-0.2 rounded border border-amber-300">
+                              Habilitado por defecto (Dirección General)
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-[11px] text-amber-900 block mt-0.5 leading-relaxed">
+                          Por defecto, únicamente la <strong>Dirección General</strong> emite entregas de insumos (guantes, alcohol, CD/DVD, etc.) a Delegaciones u Oficinas internas. Marque esta casilla si desea autorizar excepcionalmente a este usuario a registrar o modificar entregas.
+                        </span>
+                      </div>
+                    </label>
+                  </div>
+                );
+              })()}
 
               {/* Módulos Permitidos agrupados por Carpeta */}
               <div className="space-y-2 pt-1">

@@ -45,6 +45,7 @@ import {
   BarChart3,
   Printer,
   Layers,
+  Globe,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -103,6 +104,7 @@ interface DashboardViewProps {
   currentUser?: UsuarioSistema;
   config: ConfiguracionSistema;
   onNavigate: (tab: any) => void;
+  onOpenReporteGeneral?: () => void;
 }
 
 export type PeriodoTipo = 'hoy' | 'semana' | 'mes' | 'año' | 'personalizado';
@@ -145,7 +147,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   currentUser,
   config,
   onNavigate,
+  onOpenReporteGeneral,
 }) => {
+  const puedeVerTodasDelegaciones = Boolean(
+    currentUser && (currentUser.rol === 'superusuario' || currentUser.puedeVerOtrasDelegaciones)
+  );
   const [periodo, setPeriodo] = useState<PeriodoTipo>('mes');
   const [anioFiltro, setAnioFiltro] = useState<string>('todos');
   const [fechaDesde, setFechaDesde] = useState<string>('');
@@ -674,6 +680,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="bg-white px-1.5 py-0.5 rounded border border-slate-300 text-xs font-mono"
                 />
               </div>
+            )}
+
+            {puedeVerTodasDelegaciones && onOpenReporteGeneral && (
+              <button
+                type="button"
+                onClick={onOpenReporteGeneral}
+                className="inline-flex items-center gap-1.5 bg-blue-800 hover:bg-blue-900 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>Reporte General (Delegaciones)</span>
+              </button>
             )}
 
             <button
@@ -1314,13 +1331,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* TAB 3: CENTRO DE REPORTES PDF CON GRÁFICOS */}
       {activeSubTab === 'reportes' && (
         <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900">
-              Centro de Reportes Oficiales en PDF con Gráficos Estadísticos
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Cada documento incluye cabecera institucional, indicadores KPI y gráficos estadísticos de alta resolución
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Centro de Reportes Oficiales en PDF con Gráficos Estadísticos
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Cada documento incluye cabecera institucional, indicadores KPI y gráficos estadísticos de alta resolución
+              </p>
+            </div>
+            {puedeVerTodasDelegaciones && onOpenReporteGeneral && (
+              <button
+                type="button"
+                onClick={onOpenReporteGeneral}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-800 hover:bg-blue-900 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>Generar Reporte General Multi-Delegación</span>
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">

@@ -13,6 +13,10 @@ import {
 import { DEFAULT_FERIADOS_ARGENTINA, DEFAULT_TIPOS_LICENCIA } from '../src/services/licenciaService';
 import { DEFAULT_TIPOS_MEMO } from '../src/utils/memosCatalogUtils';
 import { standardizeModulosFolders } from '../src/utils/modulosCatalogo';
+import {
+  SECTORES_DEPENDENCIA_DEFAULT,
+  TIPOS_ELEMENTO_ENTREGA_DEFAULT,
+} from '../src/utils/entregasUtils';
 import { getSessionSecret } from './security';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -46,12 +50,15 @@ export interface SispolDatabase {
   auditoria: any[];
   novedadesDelegaciones: any[];
   charlasPrevencion: any[];
+  charlasAcademia: any[];
   licenciasPoliciales: any[];
   saldosLicencias: any[];
   feriados: any[];
   memosNotas: any[];
   inventarioBienes: any[];
   actasCambioJefe: any[];
+  reparacionesDependencia: any[];
+  entregasElementos: any[];
   _dbHmac?: string;
 }
 
@@ -119,12 +126,15 @@ function getInitialDatabase(): SispolDatabase {
     auditoria: [],
     novedadesDelegaciones: [],
     charlasPrevencion: [],
+    charlasAcademia: [],
     licenciasPoliciales: [],
     saldosLicencias: [],
     feriados: DEFAULT_FERIADOS_ARGENTINA.map((f) => ({ ...f })),
     memosNotas: [],
     inventarioBienes: [],
     actasCambioJefe: [],
+    reparacionesDependencia: [],
+    entregasElementos: [],
   };
 }
 
@@ -336,22 +346,86 @@ export function initDatabase(): SispolDatabase {
       modified = true;
     }
 
-    if (!parsed.modulosFoldersStandardizedV4) {
+    if (
+      !parsed.modulosFoldersStandardizedV4 ||
+      !parsed.modulosCharlasAcademiasV5 ||
+      !parsed.modulosReparacionesDepV6 ||
+      !parsed.modulosEntregasElementosV7
+    ) {
       if (Array.isArray(parsed.configuracion)) {
         const nowIso = new Date().toISOString();
         parsed.configuracion = parsed.configuracion.map((cfg: any) => {
           const res = standardizeModulosFolders(cfg?.estructuraModulos);
-          if (res.changed) {
+          const needsSectores = !Array.isArray(cfg?.sectoresDependenciaCatalogo) || cfg.sectoresDependenciaCatalogo.length === 0;
+          const needsTiposEnt = !Array.isArray(cfg?.tiposElementosCatalogo) || cfg.tiposElementosCatalogo.length === 0;
+          if (res.changed || needsSectores || needsTiposEnt) {
             return {
               ...cfg,
               estructuraModulos: res.estructuraModulos,
-              estructuraModulosUpdatedAt: nowIso,
+              estructuraModulosUpdatedAt: res.changed ? nowIso : cfg?.estructuraModulosUpdatedAt,
+              sectoresDependenciaCatalogo: needsSectores ? SECTORES_DEPENDENCIA_DEFAULT : cfg.sectoresDependenciaCatalogo,
+              tiposElementosCatalogo: needsTiposEnt ? TIPOS_ELEMENTO_ENTREGA_DEFAULT : cfg.tiposElementosCatalogo,
             };
           }
           return cfg;
         });
       }
+      if (Array.isArray(parsed.roles)) {
+        parsed.roles = parsed.roles.map((r: any) => {
+          if (!Array.isArray(r.modulosPermitidos)) return r;
+          const nextMods = [...r.modulosPermitidos];
+          let changed = false;
+          if (nextMods.includes('charlas-prevencion') && !nextMods.includes('charlas-academia')) {
+            nextMods.push('charlas-academia');
+            changed = true;
+          }
+          if (
+            (nextMods.includes('inventario') || nextMods.includes('moviles')) &&
+            !nextMods.includes('reparaciones-dependencia')
+          ) {
+            nextMods.push('reparaciones-dependencia');
+            changed = true;
+          }
+          if (
+            (nextMods.includes('inventario') || nextMods.includes('reparaciones-dependencia')) &&
+            !nextMods.includes('entregas-elementos')
+          ) {
+            nextMods.push('entregas-elementos');
+            changed = true;
+          }
+          return changed ? { ...r, modulosPermitidos: nextMods } : r;
+        });
+      }
+      if (Array.isArray(parsed.usuarios)) {
+        parsed.usuarios = parsed.usuarios.map((u: any) => {
+          if (!Array.isArray(u.modulosPermitidos)) return u;
+          const nextMods = [...u.modulosPermitidos];
+          let changed = false;
+          if (nextMods.includes('charlas-prevencion') && !nextMods.includes('charlas-academia')) {
+            nextMods.push('charlas-academia');
+            changed = true;
+          }
+          if (
+            (nextMods.includes('inventario') || nextMods.includes('moviles')) &&
+            !nextMods.includes('reparaciones-dependencia')
+          ) {
+            nextMods.push('reparaciones-dependencia');
+            changed = true;
+          }
+          if (
+            (nextMods.includes('inventario') || nextMods.includes('reparaciones-dependencia')) &&
+            !nextMods.includes('entregas-elementos')
+          ) {
+            nextMods.push('entregas-elementos');
+            changed = true;
+          }
+          return changed ? { ...u, modulosPermitidos: nextMods } : u;
+        });
+      }
       parsed.modulosFoldersStandardizedV4 = true;
+      parsed.modulosCharlasAcademiasV5 = true;
+      parsed.modulosReparacionesDepV6 = true;
+      parsed.modulosEntregasElementosV7 = true;
       modified = true;
     }
 
@@ -442,11 +516,14 @@ export function wipeOperationalData(): SispolDatabase {
   db.folios = [];
   db.novedadesDelegaciones = [];
   db.charlasPrevencion = [];
+  db.charlasAcademia = [];
   db.licenciasPoliciales = [];
   db.saldosLicencias = [];
   db.memosNotas = [];
   db.inventarioBienes = [];
   db.actasCambioJefe = [];
+  db.reparacionesDependencia = [];
+  db.entregasElementos = [];
 
   saveDatabase(db);
   return db;

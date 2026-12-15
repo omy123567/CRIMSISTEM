@@ -172,10 +172,14 @@ export function getDefaultTonalidadForModule(moduleId: string): TonalidadModulo 
     case 'forense':
     case 'licenciados':
     case 'charlas-prevencion':
+    case 'charlas-academia':
+    case 'folder-charlas-academias':
       return 'esmeralda';
     case 'guardias':
     case 'moviles':
     case 'recargos':
+    case 'reparaciones-dependencia':
+    case 'entregas-elementos':
       return 'ambar';
     case 'inspecciones':
     case 'intervenciones':

@@ -37,7 +37,12 @@ import {
   ArrowRight,
   ArrowUpDown,
   BarChart3,
+  Download,
 } from 'lucide-react';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
+import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from '../../services/pdfExportBus';
 import { AsignarFolioModal } from './AsignarFolioModal';
 import { DetalleFolioModal } from './DetalleFolioModal';
 import { GestionSeriesModal } from './GestionSeriesModal';
@@ -581,6 +586,57 @@ export const NumerarioView: React.FC<NumerarioViewProps> = ({
               <span>Asignar Siguiente (#{primerNumeroLibre})</span>
             </button>
           )}
+
+          <button
+            type="button"
+            disabled={!activeSerie}
+            onClick={() => {
+              if (!activeSerie) return;
+              const foliosSerie = visibleFolios
+                .filter((f) => f.serieId === activeSerie.id)
+                .sort((a, b) => a.numero - b.numero);
+              requestPdfExport({
+                title: `Reporte de Control de Folios · ${activeSerie.nombre}`,
+                fileName: `SisPol_Folios_${activeSerie.nombre.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.pdf`,
+                defaultOrientation: 'landscape',
+                defaultPaperSize: 'a4',
+                buildDoc: (opts) => {
+                  const doc = new jsPDF(resolveJsPdfOrientation(opts.orientation), 'mm', resolveJsPdfFormat(opts.paperSize));
+                  const y = drawPoliceHeader(
+                    doc,
+                    config,
+                    `CONTROL DE FOLIOS Y NUMERARIO — SERIE: ${activeSerie.nombre.toUpperCase()} (${activeSerie.anio})`
+                  );
+                  autoTable(doc, {
+                    startY: y + 3,
+                    head: [['N°', 'Carátula / Código', 'Categoría', 'Fecha', 'Asunto / Extracto', 'Destinatario', 'Usuario']],
+                    body:
+                      foliosSerie.length > 0
+                        ? foliosSerie.map((f) => [
+                            String(f.numero),
+                            f.codigoCaratula || '-',
+                            f.categoriaDocumento || '-',
+                            f.fechaAsignacion || '-',
+                            f.asunto || '-',
+                            f.destinatario || '-',
+                            f.usuarioRegistro || '-',
+                          ])
+                        : [['-', 'Sin folios asignados en esta serie', '-', '-', '-', '-', '-']],
+                    theme: 'grid',
+                    headStyles: { fillColor: [17, 38, 77], fontSize: 8 },
+                    styles: { fontSize: 7.5, cellPadding: 2 },
+                  });
+                  drawPoliceFooter(doc, config);
+                  return doc;
+                },
+              });
+            }}
+            className="bg-slate-800 hover:bg-slate-900 disabled:opacity-45 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer border border-slate-700"
+            title="Generar Reporte PDF directo de la serie activa"
+          >
+            <Download className="w-4 h-4 text-slate-200" />
+            <span>Reporte PDF</span>
+          </button>
 
           <button
             type="button"
