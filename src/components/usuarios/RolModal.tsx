@@ -27,6 +27,9 @@ import {
   Smartphone,
   Folder,
   PackagePlus,
+  Bell,
+  RefreshCw,
+  UserCheck,
 } from 'lucide-react';
 import { MODULOS_DISPONIBLES } from './UsuariosView';
 import { buildModulosAgrupadosParaSelector } from '../../utils/modulosCatalogo';
@@ -37,7 +40,8 @@ interface RolModalProps {
   onClose: () => void;
   rolToEdit?: RolSistema | null;
   config?: ConfiguracionSistema;
-  onSaveRol: (rol: RolSistema) => Promise<void> | void;
+  assignedUsersCount?: number;
+  onSaveRol: (rol: RolSistema, syncAssignedUsers?: boolean) => Promise<void> | void;
 }
 
 const COLOR_OPTIONS: { id: ColorRol; label: string; bgClass: string; borderClass: string; textClass: string; badgeClass: string }[] = [
@@ -68,6 +72,11 @@ const DEFAULT_ACCIONES: AccionesRol = {
   puedeCambiarPasswordOtros: false,
   puedeGestionar2faOtros: false,
   puedeEntregarElementos: false,
+  puedeEmitirNovedades: false,
+  puedeVerDetallePersonal: false,
+  puedeEditarPersonal: false,
+  puedeVerDetalleGrupos: false,
+  puedeEditarGrupos: false,
 };
 
 export const RolModal: React.FC<RolModalProps> = ({
@@ -75,12 +84,14 @@ export const RolModal: React.FC<RolModalProps> = ({
   onClose,
   rolToEdit,
   config,
+  assignedUsersCount = 0,
   onSaveRol,
 }) => {
   const [nombre, setNombre] = useState('');
   const [descripcion, setDescripcion] = useState('');
   const [color, setColor] = useState<ColorRol>('blue');
   const [activo, setActivo] = useState(true);
+  const [syncAssignedUsers, setSyncAssignedUsers] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [acciones, setAcciones] = useState<AccionesRol>(DEFAULT_ACCIONES);
   const [modulosPermitidos, setModulosPermitidos] = useState<string[]>([
@@ -105,12 +116,14 @@ export const RolModal: React.FC<RolModalProps> = ({
         ...rolToEdit.acciones,
       });
       setModulosPermitidos(rolToEdit.modulosPermitidos || []);
+      setSyncAssignedUsers(assignedUsersCount > 0 && rolToEdit.id !== 'rol-superusuario');
     } else {
       setNombre('');
       setDescripcion('');
       setColor('blue');
       setActivo(true);
       setAcciones(DEFAULT_ACCIONES);
+      setSyncAssignedUsers(false);
       setModulosPermitidos([
         'dashboard',
         'guardias',
@@ -123,15 +136,28 @@ export const RolModal: React.FC<RolModalProps> = ({
       ]);
     }
     setFormError(null);
-  }, [rolToEdit, isOpen]);
+  }, [rolToEdit, isOpen, assignedUsersCount]);
 
   if (!isOpen) return null;
 
   const toggleAccion = (key: keyof AccionesRol) => {
-    setAcciones((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
+    setAcciones((prev) => {
+      const nextVal = !prev[key];
+      const next: AccionesRol = {
+        ...prev,
+        [key]: nextVal,
+      };
+      if (key === 'puedeEditarPersonal' && nextVal) {
+        next.puedeVerDetallePersonal = true;
+      } else if (key === 'puedeVerDetallePersonal' && !nextVal) {
+        next.puedeEditarPersonal = false;
+      } else if (key === 'puedeEditarGrupos' && nextVal) {
+        next.puedeVerDetalleGrupos = true;
+      } else if (key === 'puedeVerDetalleGrupos' && !nextVal) {
+        next.puedeEditarGrupos = false;
+      }
+      return next;
+    });
   };
 
   const handleSetAllAcciones = (val: boolean) => {
@@ -152,10 +178,17 @@ export const RolModal: React.FC<RolModalProps> = ({
       puedeCambiarPasswordOtros: val,
       puedeGestionar2faOtros: val,
       puedeEntregarElementos: val,
+      puedeEmitirNovedades: val,
+      puedeVerDetallePersonal: val,
+      puedeEditarPersonal: val,
+      puedeVerDetalleGrupos: val,
+      puedeEditarGrupos: val,
     });
   };
 
-  const applyPreset = (preset: 'operativo' | 'pericial' | 'admin' | 'solo-consulta') => {
+  const applyPreset = (
+    preset: 'operativo' | 'pericial' | 'jefe-delegacion' | 'admin' | 'solo-consulta'
+  ) => {
     if (preset === 'operativo') {
       setAcciones({
         puedeCrear: true,
@@ -174,8 +207,23 @@ export const RolModal: React.FC<RolModalProps> = ({
         puedeCambiarPasswordOtros: false,
         puedeGestionar2faOtros: false,
         puedeEntregarElementos: false,
+        puedeEmitirNovedades: true,
+        puedeVerDetallePersonal: false,
+        puedeEditarPersonal: false,
+        puedeVerDetalleGrupos: false,
+        puedeEditarGrupos: false,
       });
-      setModulosPermitidos(['dashboard', 'guardias', 'inspecciones', 'intervenciones', 'vehiculos', 'personas', 'accidentologia', 'expedientes', 'falta-oficio']);
+      setModulosPermitidos([
+        'dashboard',
+        'guardias',
+        'inspecciones',
+        'intervenciones',
+        'vehiculos',
+        'personas',
+        'accidentologia',
+        'expedientes',
+        'falta-oficio',
+      ]);
       setColor('slate');
     } else if (preset === 'pericial') {
       setAcciones({
@@ -195,9 +243,59 @@ export const RolModal: React.FC<RolModalProps> = ({
         puedeCambiarPasswordOtros: false,
         puedeGestionar2faOtros: false,
         puedeEntregarElementos: false,
+        puedeEmitirNovedades: true,
+        puedeVerDetallePersonal: false,
+        puedeEditarPersonal: false,
+        puedeVerDetalleGrupos: false,
+        puedeEditarGrupos: false,
       });
-      setModulosPermitidos(['dashboard', 'personal', 'licencias', 'guardias', 'inspecciones', 'intervenciones', 'causas-policiales', 'accidentologia', 'expedientes', 'falta-oficio', 'vehiculos', 'personas', 'forense', 'licenciados', 'informes-tecnicos', 'numerario']);
+      setModulosPermitidos([
+        'dashboard',
+        'personal',
+        'licencias',
+        'guardias',
+        'inspecciones',
+        'intervenciones',
+        'causas-policiales',
+        'accidentologia',
+        'expedientes',
+        'falta-oficio',
+        'vehiculos',
+        'personas',
+        'forense',
+        'licenciados',
+        'informes-tecnicos',
+        'numerario',
+      ]);
       setColor('emerald');
+    } else if (preset === 'jefe-delegacion') {
+      setAcciones({
+        puedeCrear: true,
+        puedeVer: true,
+        puedeModificar: true,
+        puedeEliminar: false,
+        puedeExportarPdf: true,
+        puedeExportarCsv: true,
+        puedeVerOtrasDelegaciones: false,
+        puedeModificarActuacionesCargadas: true,
+        puedeAdministrarModulos: false,
+        puedeResetearContadores: false,
+        puedeRecargarOtrasDelegaciones: true,
+        puedeGestionarUsuarios: false,
+        puedeConfirmarFotografias: true,
+        puedeCambiarPasswordOtros: false,
+        puedeGestionar2faOtros: false,
+        puedeEntregarElementos: false,
+        puedeEmitirNovedades: true,
+        puedeVerDetallePersonal: true,
+        puedeEditarPersonal: true,
+        puedeVerDetalleGrupos: true,
+        puedeEditarGrupos: true,
+      });
+      setModulosPermitidos(
+        MODULOS_DISPONIBLES.filter((m) => m.id !== 'auditoria' && m.id !== 'usuarios').map((m) => m.id)
+      );
+      setColor('indigo');
     } else if (preset === 'admin') {
       setAcciones({
         puedeCrear: true,
@@ -216,8 +314,15 @@ export const RolModal: React.FC<RolModalProps> = ({
         puedeCambiarPasswordOtros: true,
         puedeGestionar2faOtros: true,
         puedeEntregarElementos: true,
+        puedeEmitirNovedades: true,
+        puedeVerDetallePersonal: true,
+        puedeEditarPersonal: true,
+        puedeVerDetalleGrupos: true,
+        puedeEditarGrupos: true,
       });
-      setModulosPermitidos(MODULOS_DISPONIBLES.filter(m => m.id !== 'auditoria').map(m => m.id));
+      setModulosPermitidos(
+        MODULOS_DISPONIBLES.filter((m) => m.id !== 'auditoria').map((m) => m.id)
+      );
       setColor('blue');
     } else if (preset === 'solo-consulta') {
       setAcciones({
@@ -237,6 +342,11 @@ export const RolModal: React.FC<RolModalProps> = ({
         puedeCambiarPasswordOtros: false,
         puedeGestionar2faOtros: false,
         puedeEntregarElementos: false,
+        puedeEmitirNovedades: false,
+        puedeVerDetallePersonal: false,
+        puedeEditarPersonal: false,
+        puedeVerDetalleGrupos: false,
+        puedeEditarGrupos: false,
       });
       setColor('amber');
     }
@@ -289,7 +399,7 @@ export const RolModal: React.FC<RolModalProps> = ({
       updatedAt: new Date().toISOString(),
     };
 
-    onSaveRol(rolData);
+    onSaveRol(rolData, Boolean(rolToEdit && syncAssignedUsers));
     onClose();
   };
 
@@ -448,6 +558,13 @@ export const RolModal: React.FC<RolModalProps> = ({
                 className="px-2.5 py-1 bg-white hover:bg-emerald-50 border border-slate-300 hover:border-emerald-300 rounded-md font-semibold text-slate-700 hover:text-emerald-800 cursor-pointer text-[11px]"
               >
                 🔬 Perfil Oficial / Perito
+              </button>
+              <button
+                type="button"
+                onClick={() => applyPreset('jefe-delegacion')}
+                className="px-2.5 py-1 bg-white hover:bg-indigo-50 border border-slate-300 hover:border-indigo-300 rounded-md font-semibold text-slate-700 hover:text-indigo-800 cursor-pointer text-[11px]"
+              >
+                🎖️ Perfil Jefe de Delegación
               </button>
               <button
                 type="button"
@@ -682,10 +799,10 @@ export const RolModal: React.FC<RolModalProps> = ({
                   <div>
                     <span className="font-bold text-rose-950 block flex items-center gap-1">
                       <RotateCcw className="w-3.5 h-3.5 text-rose-700" />
-                      <span>Resetear Contadores Oficiales</span>
+                      <span>Contadores y Numeradores Oficiales (Ver, Ajustar y Resetear)</span>
                     </span>
                     <span className="text-[10px] text-slate-600 block leading-tight">
-                      Reiniciar numeradores anuales de LC, Seguridad Vial e I.O.
+                      Habilita el botón # CONTADOR y el panel de ajuste/reseteo de numeradores anuales (LC, Seguridad Vial e I.O.). Sin este permiso permanecerán ocultos.
                     </span>
                   </div>
                 </label>
@@ -786,7 +903,7 @@ export const RolModal: React.FC<RolModalProps> = ({
                 </label>
 
                 {/* puedeEntregarElementos */}
-                <label className="flex items-start gap-2.5 p-2.5 bg-white rounded-lg border border-amber-200 cursor-pointer hover:border-amber-400 sm:col-span-2">
+                <label className="flex items-start gap-2.5 p-2.5 bg-white rounded-lg border border-amber-200 cursor-pointer hover:border-amber-400">
                   <input
                     type="checkbox"
                     checked={Boolean(acciones.puedeEntregarElementos)}
@@ -796,10 +913,118 @@ export const RolModal: React.FC<RolModalProps> = ({
                   <div>
                     <span className="font-bold text-amber-950 block flex items-center gap-1">
                       <PackagePlus className="w-3.5 h-3.5 text-amber-700" />
-                      <span>Emitir Entrega de Elementos (Habilitación fuera de Dirección General)</span>
+                      <span>Emitir Entrega de Elementos</span>
                     </span>
                     <span className="text-[10px] text-slate-600 block leading-tight">
-                      Por defecto la entrega de elementos es exclusiva de Dirección General. Active esta casilla para autorizar a usuarios con este rol a emitir entregas en cualquier delegación.
+                      Autoriza a emitir entregas de logística en cualquier delegación (por defecto solo Dirección General).
+                    </span>
+                  </div>
+                </label>
+
+                {/* puedeEmitirNovedades */}
+                <label className="flex items-start gap-2.5 p-2.5 bg-white rounded-lg border border-sky-200 cursor-pointer hover:border-sky-400">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(acciones.puedeEmitirNovedades)}
+                    onChange={() => toggleAccion('puedeEmitirNovedades')}
+                    className="w-4 h-4 text-sky-700 rounded mt-0.5"
+                  />
+                  <div>
+                    <span className="font-bold text-sky-950 block flex items-center gap-1">
+                      <Bell className="w-3.5 h-3.5 text-sky-700" />
+                      <span>Emitir Novedades Inter-Delegaciones</span>
+                    </span>
+                    <span className="text-[10px] text-slate-600 block leading-tight">
+                      Permite redactar y enviar comunicados o avisos institucionales hacia otras dependencias.
+                    </span>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            {/* Grupo 4: Nómina de Personal y Grupos de Guardia */}
+            <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 space-y-2.5">
+              <div className="border-b border-emerald-200 pb-1.5">
+                <span className="font-bold text-emerald-950 text-[11px] uppercase tracking-wider block">
+                  4. Nómina de Personal y Grupos de Guardia (Modo Solo Lista vs. Completo)
+                </span>
+                <p className="text-[10px] text-emerald-900 mt-0.5">
+                  Si el módulo está habilitado pero estas opciones permanecen desmarcadas, el usuario únicamente verá una lista básica sin legajos, DNI, armamento ni botones de edición.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {/* puedeVerDetallePersonal */}
+                <label className="flex items-start gap-2.5 p-2.5 bg-white rounded-lg border border-emerald-200 cursor-pointer hover:border-emerald-400">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(acciones.puedeVerDetallePersonal)}
+                    onChange={() => toggleAccion('puedeVerDetallePersonal')}
+                    className="w-4 h-4 text-emerald-700 rounded mt-0.5"
+                  />
+                  <div>
+                    <span className="font-bold text-emerald-950 block flex items-center gap-1">
+                      <Eye className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Personal: Ver Detalles y Legajos</span>
+                    </span>
+                    <span className="text-[10px] text-slate-600 block leading-tight">
+                      Permite ver DNI, armamento, chalecos, licencias, cumpleaños y generar reportes PDF de Personal.
+                    </span>
+                  </div>
+                </label>
+
+                {/* puedeEditarPersonal */}
+                <label className="flex items-start gap-2.5 p-2.5 bg-white rounded-lg border border-emerald-200 cursor-pointer hover:border-emerald-400">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(acciones.puedeEditarPersonal)}
+                    onChange={() => toggleAccion('puedeEditarPersonal')}
+                    className="w-4 h-4 text-emerald-700 rounded mt-0.5"
+                  />
+                  <div>
+                    <span className="font-bold text-emerald-950 block flex items-center gap-1">
+                      <UserCheck className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Personal: Cargar, Editar y Trasladar</span>
+                    </span>
+                    <span className="text-[10px] text-slate-600 block leading-tight">
+                      Autoriza dar de alta, modificar legajos, trasladar de delegación y eliminar efectivos (requiere ver detalles).
+                    </span>
+                  </div>
+                </label>
+
+                {/* puedeVerDetalleGrupos */}
+                <label className="flex items-start gap-2.5 p-2.5 bg-white rounded-lg border border-teal-200 cursor-pointer hover:border-teal-400">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(acciones.puedeVerDetalleGrupos)}
+                    onChange={() => toggleAccion('puedeVerDetalleGrupos')}
+                    className="w-4 h-4 text-teal-700 rounded mt-0.5"
+                  />
+                  <div>
+                    <span className="font-bold text-teal-950 block flex items-center gap-1">
+                      <Eye className="w-3.5 h-3.5 text-teal-700" />
+                      <span>Grupos: Ver Detalles y Nómina PDF</span>
+                    </span>
+                    <span className="text-[10px] text-slate-600 block leading-tight">
+                      Permite consultar fichas detalladas, DNI de integrantes, estadísticas y exportar nómina PDF de Grupos.
+                    </span>
+                  </div>
+                </label>
+
+                {/* puedeEditarGrupos */}
+                <label className="flex items-start gap-2.5 p-2.5 bg-white rounded-lg border border-teal-200 cursor-pointer hover:border-teal-400">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(acciones.puedeEditarGrupos)}
+                    onChange={() => toggleAccion('puedeEditarGrupos')}
+                    className="w-4 h-4 text-teal-700 rounded mt-0.5"
+                  />
+                  <div>
+                    <span className="font-bold text-teal-950 block flex items-center gap-1">
+                      <Users className="w-3.5 h-3.5 text-teal-700" />
+                      <span>Grupos: Crear, Editar y Gestionar</span>
+                    </span>
+                    <span className="text-[10px] text-slate-600 block leading-tight">
+                      Habilita crear nuevos grupos, asignar o quitar efectivos y eliminar grupos de guardia.
                     </span>
                   </div>
                 </label>
@@ -891,6 +1116,29 @@ export const RolModal: React.FC<RolModalProps> = ({
               })}
             </div>
           </div>
+
+          {/* Sincronizar con usuarios asignados al rol */}
+          {rolToEdit && assignedUsersCount > 0 && rolToEdit.id !== 'rol-superusuario' && (
+            <label className="p-3 bg-blue-50 border border-blue-200 rounded-xl flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={syncAssignedUsers}
+                onChange={(e) => setSyncAssignedUsers(e.target.checked)}
+                className="w-4 h-4 text-blue-700 rounded mt-0.5"
+              />
+              <div>
+                <span className="font-bold text-blue-950 text-xs flex items-center gap-1.5">
+                  <RefreshCw className="w-3.5 h-3.5 text-blue-700" />
+                  <span>
+                    Aplicar estos cambios a los {assignedUsersCount} usuario(s) actualmente asignado(s) a este rol
+                  </span>
+                </span>
+                <span className="text-[10px] text-blue-900 block mt-0.5">
+                  Actualiza automáticamente los permisos, acciones granulares y módulos habilitados de las cuentas vinculadas a este rol.
+                </span>
+              </div>
+            </label>
+          )}
 
           {/* Footer Modal */}
           <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2.5">

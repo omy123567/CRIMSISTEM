@@ -42,7 +42,7 @@ import { TipoLesionesCell } from '../guardias/TipoLesionesCell';
 import { generarPdfReporteIntervenciones } from '../../services/pdfService';
 import { getNextCorrelativoIntervencion } from '../../utils/numeracionUtils';
 import { esTipoLesionADeterminar, getResumenLesionADeterminarIntervencion } from '../../utils/lesionesUtils';
-import { getCrudPermissions } from '../../utils/permisosUtils';
+import { getCrudPermissions, canUseContadores } from '../../utils/permisosUtils';
 import { formatEfectivoCorto, getPersonalPolicialEfectivos } from '../../utils/personalPolicialUtils';
 
 interface IntervencionesViewProps {
@@ -69,6 +69,7 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
   onSaveConfig,
 }) => {
   const { canCreate, canEdit, canDelete } = getCrudPermissions(currentUser);
+  const puedeContadores = canUseContadores(currentUser);
   // Tab activa: 'criminalistica' (LC) o 'accidentologia' (Siniestros y Hechos Viales)
   const [activeTab, setActiveTab] = useState<'criminalistica' | 'accidentologia'>('criminalistica');
   const [searchTerm, setSearchTerm] = useState('');
@@ -79,7 +80,7 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
   const [filtroTipoLesion, setFiltroTipoLesion] = useState('todas');
   const [soloFallecidos, setSoloFallecidos] = useState(false);
   const [soloPolicial, setSoloPolicial] = useState(false);
-  const [mostrarControlContadores, setMostrarControlContadores] = useState(true);
+  const [mostrarControlContadores, setMostrarControlContadores] = useState(false);
   const [mostrarStats, setMostrarStats] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [confirmResetTipo, setConfirmResetTipo] = useState<'lc' | 'acc' | null>(null);
@@ -314,7 +315,7 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
 
   // Manejo de Guardado de Contadores en la Configuración
   const handleGuardarContadorLC = () => {
-    if (!canEdit) return;
+    if (!puedeContadores || !canEdit) return;
     const updated = {
       ...config,
       inicioNroIntervencionCriminalistica: inicioLC,
@@ -325,12 +326,12 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
   };
 
   const handleReiniciarContadorLC = () => {
-    if (!canEdit) return;
+    if (!puedeContadores || !canEdit) return;
     setConfirmResetTipo('lc');
   };
 
   const handleGuardarContadorAcc = () => {
-    if (!canEdit) return;
+    if (!puedeContadores || !canEdit) return;
     const updated = {
       ...config,
       inicioNroIntervencionAccidentologica: inicioAcc,
@@ -341,12 +342,12 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
   };
 
   const handleReiniciarContadorAcc = () => {
-    if (!canEdit) return;
+    if (!puedeContadores || !canEdit) return;
     setConfirmResetTipo('acc');
   };
 
   const executeResetContador = () => {
-    if (!canEdit) return;
+    if (!puedeContadores || !canEdit) return;
     if (confirmResetTipo === 'lc') {
       setInicioLC(1);
       setUltimoLC(0);
@@ -488,7 +489,9 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Seguimiento diferenciado de Labores Criminalísticas (LC) y Siniestros Viales, con control de contadores integrado.
+                  {puedeContadores
+                    ? 'Seguimiento diferenciado de Labores Criminalísticas (LC) y Siniestros Viales, con control de contadores integrado.'
+                    : 'Seguimiento diferenciado de Labores Criminalísticas (LC) y Siniestros Viales.'}
                 </p>
               </div>
             </div>
@@ -537,18 +540,20 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
                 <span>Estadísticas</span>
               </button>
 
-              <button
-                onClick={() => setMostrarControlContadores(!mostrarControlContadores)}
-                className={`flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  mostrarControlContadores
-                    ? 'bg-amber-400 text-slate-950 border-amber-500 font-extrabold ring-2 ring-amber-300'
-                    : 'bg-slate-900 text-amber-300 border-slate-700 hover:bg-slate-800'
-                }`}
-                title="Control oficial de contadores y numeradores para Labor Criminalística (LC) y Siniestros Viales"
-              >
-                <Hash className="w-4 h-4" />
-                <span>CONTADOR</span>
-              </button>
+              {puedeContadores && (
+                <button
+                  onClick={() => setMostrarControlContadores(!mostrarControlContadores)}
+                  className={`flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    mostrarControlContadores
+                      ? 'bg-amber-400 text-slate-950 border-amber-500 font-extrabold ring-2 ring-amber-300'
+                      : 'bg-slate-900 text-amber-300 border-slate-700 hover:bg-slate-800'
+                  }`}
+                  title="Control oficial de contadores y numeradores para Labor Criminalística (LC) y Siniestros Viales"
+                >
+                  <Hash className="w-4 h-4" />
+                  <span>CONTADOR</span>
+                </button>
+              )}
 
               {currentList.length > 0 && (
                 <button
@@ -611,8 +616,8 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
         />
       )}
 
-      {/* PANEL DE CONTROL DE CONTADORES (REQUERIMIENTO: "en este modulo permite controlar el contador de cada uno. NO en otra seccion.") */}
-      {mostrarControlContadores && (
+      {/* PANEL DE CONTROL DE CONTADORES (SOLO CON PERMISO EXPLÍCITO) */}
+      {puedeContadores && mostrarControlContadores && (
         <div className="bg-gradient-to-r from-slate-900 via-slate-850 to-indigo-950 text-white p-4 sm:p-5 rounded-xl border border-slate-800 shadow-md">
           <div className="flex items-center justify-between border-b border-slate-700/80 pb-3 mb-4">
             <div className="flex items-center gap-2">

@@ -1312,11 +1312,19 @@ async function startServer() {
             const permChanged =
               existingItem.activo !== itemToSave.activo ||
               existingItem.rol !== itemToSave.rol ||
+              existingItem.rolId !== itemToSave.rolId ||
               existingItem.delegacionId !== itemToSave.delegacionId ||
               existingItem.esSoloLectura !== itemToSave.esSoloLectura ||
               existingItem.puedeCrear !== itemToSave.puedeCrear ||
               existingItem.puedeModificar !== itemToSave.puedeModificar ||
               existingItem.puedeEliminar !== itemToSave.puedeEliminar ||
+              existingItem.puedeResetearContadores !== itemToSave.puedeResetearContadores ||
+              existingItem.puedeVerDetallePersonal !== itemToSave.puedeVerDetallePersonal ||
+              existingItem.puedeEditarPersonal !== itemToSave.puedeEditarPersonal ||
+              existingItem.puedeVerDetalleGrupos !== itemToSave.puedeVerDetalleGrupos ||
+              existingItem.puedeEditarGrupos !== itemToSave.puedeEditarGrupos ||
+              existingItem.puedeEmitirNovedades !== itemToSave.puedeEmitirNovedades ||
+              JSON.stringify(existingItem.accionesPersonalizadas || {}) !== JSON.stringify(itemToSave.accionesPersonalizadas || {}) ||
               JSON.stringify(existingItem.modulosPermitidos || []) !== JSON.stringify(itemToSave.modulosPermitidos || []) ||
               JSON.stringify(existingItem.delegacionesPermitidas || []) !== JSON.stringify(itemToSave.delegacionesPermitidas || []);
             if (permChanged) {

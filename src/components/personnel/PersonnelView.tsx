@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Personal, ConfiguracionSistema, DelegacionPolicial, UsuarioSistema, PrioridadNovedad } from '../../types/police';
-import { getCrudPermissions } from '../../utils/permisosUtils';
+import { getPersonalPermissions } from '../../utils/permisosUtils';
 import {
   Search,
   Plus,
@@ -20,6 +20,7 @@ import {
   CheckCircle2,
   X,
   BarChart3,
+  Lock,
 } from 'lucide-react';
 import { PersonnelModal } from './PersonnelModal';
 import { UpcomingBirthdaysModal } from './UpcomingBirthdaysModal';
@@ -69,7 +70,12 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
   onDeletePersonal,
   onTransferirPersonal,
 }) => {
-  const { canCreate, canEdit, canDelete } = getCrudPermissions(currentUser);
+  const {
+    canViewDetails,
+    canCreatePersonal,
+    canEditPersonal,
+    canDeletePersonal,
+  } = getPersonalPermissions(currentUser);
   const [viewMode, setViewMode] = useState<ViewMode>('cards');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [filtroJerarquia, setFiltroJerarquia] = useState<string>('todas');
@@ -109,10 +115,12 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
       const matchSearch =
         !term ||
         (p.apellidoYNombre || '').toLowerCase().includes(term) ||
-        (p.dni || '').includes(searchTerm) ||
-        Boolean(p.cedulaProvincial && p.cedulaProvincial.toLowerCase().includes(term)) ||
         (p.jerarquia || '').toLowerCase().includes(term) ||
-        (p.plaza || '').toLowerCase().includes(term);
+        (p.seccionGrupo || '').toLowerCase().includes(term) ||
+        (canViewDetails &&
+          ((p.dni || '').includes(searchTerm) ||
+            Boolean(p.cedulaProvincial && p.cedulaProvincial.toLowerCase().includes(term)) ||
+            (p.plaza || '').toLowerCase().includes(term)));
 
       const matchJerarquia =
         filtroJerarquia === 'todas' || p.jerarquia === filtroJerarquia;
@@ -125,16 +133,18 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
         p.armamento?.secuestradoORetenido || p.chaleco?.secuestradoORetenido
       );
       const matchArmamento =
+        !canViewDetails ||
         filtroArmamento === 'todos' ||
         (filtroArmamento === 'retenido' ? tieneRetencion : !tieneRetencion);
 
       const matchLicenciado =
+        !canViewDetails ||
         filtroEsLicenciado === 'todos' ||
         (filtroEsLicenciado === 'si' ? Boolean(p.esLicenciado) : !p.esLicenciado);
 
       return matchSearch && matchJerarquia && matchGrupo && matchEstado && matchArmamento && matchLicenciado;
     });
-  }, [personalList, searchTerm, filtroJerarquia, filtroGrupo, filtroEstado, filtroArmamento, filtroEsLicenciado]);
+  }, [personalList, searchTerm, filtroJerarquia, filtroGrupo, filtroEstado, filtroArmamento, filtroEsLicenciado, canViewDetails]);
 
   const personalStats = useMemo(() => {
     const total = personalList.length;
@@ -354,100 +364,106 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Gestión de efectivos, asignación de guardia, armamento provisto, chalecos y situación de revista.
+            {canViewDetails
+              ? 'Gestión de efectivos, asignación de guardia, armamento provisto, chalecos y situación de revista.'
+              : 'Listado básico de nómina de efectivos (Modo Solo Lista).'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Alternancia de vistas */}
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1 text-slate-600">
-            <button
-              onClick={() => setViewMode('cards')}
-              title="Vista de Tarjetas"
-              className={`p-1.5 rounded-md ${
-                viewMode === 'cards' ? 'bg-white text-blue-900 shadow-xs' : 'hover:text-slate-900'
-              }`}
-            >
-              <LayoutGrid className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setViewMode('compact')}
-              title="Vista Compacta"
-              className={`p-1.5 rounded-md ${
-                viewMode === 'compact' ? 'bg-white text-blue-900 shadow-xs' : 'hover:text-slate-900'
-              }`}
-            >
-              <List className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setViewMode('table')}
-              title="Tabla Detallada"
-              className={`p-1.5 rounded-md ${
-                viewMode === 'table' ? 'bg-white text-blue-900 shadow-xs' : 'hover:text-slate-900'
-              }`}
-            >
-              <TableIcon className="w-4 h-4" />
-            </button>
-          </div>
+          {canViewDetails && (
+            <>
+              {/* Alternancia de vistas */}
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1 text-slate-600">
+                <button
+                  onClick={() => setViewMode('cards')}
+                  title="Vista de Tarjetas"
+                  className={`p-1.5 rounded-md ${
+                    viewMode === 'cards' ? 'bg-white text-blue-900 shadow-xs' : 'hover:text-slate-900'
+                  }`}
+                >
+                  <LayoutGrid className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setViewMode('compact')}
+                  title="Vista Compacta"
+                  className={`p-1.5 rounded-md ${
+                    viewMode === 'compact' ? 'bg-white text-blue-900 shadow-xs' : 'hover:text-slate-900'
+                  }`}
+                >
+                  <List className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setViewMode('table')}
+                  title="Tabla Detallada"
+                  className={`p-1.5 rounded-md ${
+                    viewMode === 'table' ? 'bg-white text-blue-900 shadow-xs' : 'hover:text-slate-900'
+                  }`}
+                >
+                  <TableIcon className="w-4 h-4" />
+                </button>
+              </div>
 
-          <button
-            onClick={() => setIsBirthdayModalOpen(true)}
-            className="flex items-center gap-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-xs font-bold px-3 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
-            title="Aviso de Próximos Cumpleaños"
-          >
-            <Cake className="w-3.5 h-3.5" />
-            <span>Próximos Cumpleaños</span>
-            {todayBirthdays.length > 0 ? (
-              <span className="bg-rose-600 text-white font-extrabold text-[10px] px-1.5 py-0.2 rounded-full">
-                {todayBirthdays.length} Hoy
-              </span>
-            ) : (
-              <span className="bg-amber-700/60 text-amber-100 text-[10px] px-1.5 py-0.2 rounded-full">
-                {upcomingBirthdays.length}
-              </span>
-            )}
-          </button>
+              <button
+                onClick={() => setIsBirthdayModalOpen(true)}
+                className="flex items-center gap-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-xs font-bold px-3 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
+                title="Aviso de Próximos Cumpleaños"
+              >
+                <Cake className="w-3.5 h-3.5" />
+                <span>Próximos Cumpleaños</span>
+                {todayBirthdays.length > 0 ? (
+                  <span className="bg-rose-600 text-white font-extrabold text-[10px] px-1.5 py-0.2 rounded-full">
+                    {todayBirthdays.length} Hoy
+                  </span>
+                ) : (
+                  <span className="bg-amber-700/60 text-amber-100 text-[10px] px-1.5 py-0.2 rounded-full">
+                    {upcomingBirthdays.length}
+                  </span>
+                )}
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setMostrarStats((prev) => !prev)}
-            className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              mostrarStats
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>Estadísticas</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setMostrarStats((prev) => !prev)}
+                className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  mostrarStats
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>Estadísticas</span>
+              </button>
 
-          <button
-            onClick={() => generarPdfFormularioRegistroMano(config)}
-            className="flex items-center gap-1.5 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors cursor-pointer shadow-xs whitespace-nowrap shrink-0"
-            title="Descargar Formulario Oficial en blanco con firma a la izquierda para ser completado a mano"
-          >
-            <FilePenLine className="w-3.5 h-3.5 text-emerald-200" />
-            <span>Formulario a Mano</span>
-          </button>
+              <button
+                onClick={() => generarPdfFormularioRegistroMano(config)}
+                className="flex items-center gap-1.5 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors cursor-pointer shadow-xs whitespace-nowrap shrink-0"
+                title="Descargar Formulario Oficial en blanco con firma a la izquierda para ser completado a mano"
+              >
+                <FilePenLine className="w-3.5 h-3.5 text-emerald-200" />
+                <span>Formulario a Mano</span>
+              </button>
 
-          <button
-            onClick={() => setIsReportModalOpen(true)}
-            className="flex items-center gap-1.5 bg-blue-800 hover:bg-blue-900 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors cursor-pointer shadow-xs whitespace-nowrap shrink-0"
-            title="Generar reportes oficiales filtrados por categoría (sexo, arma, jerarquía, sección, delegación) y rango de fechas"
-          >
-            <FileText className="w-3.5 h-3.5 text-blue-200" />
-            <span>Generar Reporte</span>
-          </button>
+              <button
+                onClick={() => setIsReportModalOpen(true)}
+                className="flex items-center gap-1.5 bg-blue-800 hover:bg-blue-900 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors cursor-pointer shadow-xs whitespace-nowrap shrink-0"
+                title="Generar reportes oficiales filtrados por categoría (sexo, arma, jerarquía, sección, delegación) y rango de fechas"
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-200" />
+                <span>Generar Reporte</span>
+              </button>
 
-          <button
-            onClick={handleExportNominaPdf}
-            className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Nómina PDF</span>
-          </button>
+              <button
+                onClick={handleExportNominaPdf}
+                className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Nómina PDF</span>
+              </button>
+            </>
+          )}
 
-          {onTransferirPersonal && canEdit && personalList.length > 0 && delegacionesList.length > 1 && (
+          {onTransferirPersonal && canEditPersonal && personalList.length > 0 && delegacionesList.length > 1 && (
             <button
               type="button"
               onClick={() => setTrasladarModal({ isOpen: true, personal: null })}
@@ -459,7 +475,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
             </button>
           )}
 
-          {canCreate && (
+          {canCreatePersonal && (
             <button
               onClick={() => {
                 setSelectedPersonal(null);
@@ -474,7 +490,16 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
         </div>
       </div>
 
-      {mostrarStats && (
+      {!canViewDetails && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-950 px-4 py-3 rounded-xl text-xs flex items-center gap-2.5 shadow-2xs">
+          <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+          <span>
+            <strong>Modo Solo Lista:</strong> Su usuario tiene habilitada únicamente la visualización básica de la nómina. No cuenta con permiso para consultar detalles de legajos ni editar datos del personal.
+          </span>
+        </div>
+      )}
+
+      {canViewDetails && mostrarStats && (
         <ModuleStatsPanel
           title="Estadísticas de Personal y Legajos Policiales"
           subtitle="Composición jerárquica, situación de revista y estado de dotación"
@@ -504,7 +529,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
       )}
 
       {/* Banner de Aviso de Cumpleaños */}
-      {(todayBirthdays.length > 0 || (upcomingBirthdays.length > 0 && upcomingBirthdays[0].daysRemaining <= 3)) && (
+      {canViewDetails && (todayBirthdays.length > 0 || (upcomingBirthdays.length > 0 && upcomingBirthdays[0].daysRemaining <= 3)) && (
         <div className="bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-600 text-white p-3.5 rounded-xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-white/20 rounded-lg">
@@ -550,7 +575,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
           </span>
         }
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
+        <div className={`grid grid-cols-1 sm:grid-cols-2 ${canViewDetails ? 'lg:grid-cols-6' : 'lg:grid-cols-5'} gap-3 text-xs`}>
           {/* Buscador */}
           <div className="relative lg:col-span-2">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -558,7 +583,11 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Buscar por Nombre, DNI, Cédula Prov., Jerarquía o Plaza..."
+              placeholder={
+                canViewDetails
+                  ? 'Buscar por Nombre, DNI, Cédula Prov., Jerarquía o Plaza...'
+                  : 'Buscar por Nombre, Jerarquía o Grupo...'
+              }
               className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>
@@ -613,29 +642,31 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
           </div>
 
           {/* Filtro Arma / Chaleco y Licenciatura */}
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={filtroArmamento}
-              onChange={(e) => setFiltroArmamento(e.target.value)}
-              className="w-full px-2 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-              title="Estado de Armamento / Chaleco"
-            >
-              <option value="todos">Arma/Chaleco: Todos</option>
-              <option value="retenido">Con Retención</option>
-              <option value="normal">Sin Retención</option>
-            </select>
+          {canViewDetails && (
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={filtroArmamento}
+                onChange={(e) => setFiltroArmamento(e.target.value)}
+                className="w-full px-2 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                title="Estado de Armamento / Chaleco"
+              >
+                <option value="todos">Arma/Chaleco: Todos</option>
+                <option value="retenido">Con Retención</option>
+                <option value="normal">Sin Retención</option>
+              </select>
 
-            <select
-              value={filtroEsLicenciado}
-              onChange={(e) => setFiltroEsLicenciado(e.target.value)}
-              className="w-full px-2 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-              title="Título de Licenciatura"
-            >
-              <option value="todos">Grado: Todos</option>
-              <option value="si">Licenciados</option>
-              <option value="no">No Lic.</option>
-            </select>
-          </div>
+              <select
+                value={filtroEsLicenciado}
+                onChange={(e) => setFiltroEsLicenciado(e.target.value)}
+                className="w-full px-2 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                title="Título de Licenciatura"
+              >
+                <option value="todos">Grado: Todos</option>
+                <option value="si">Licenciados</option>
+                <option value="no">No Lic.</option>
+              </select>
+            </div>
+          )}
         </div>
       </CollapsibleFilterBar>
 
@@ -647,6 +678,42 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
           <p className="text-xs text-slate-500 mt-1">
             Modifique los términos de búsqueda o filtros seleccionados.
           </p>
+        </div>
+      ) : !canViewDetails ? (
+        /* MODO SOLO LISTA (SIN DETALLES NI EDICIÓN) */
+        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-xs">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-900 text-white font-semibold">
+              <tr>
+                <th className="py-3 px-4 w-12">#</th>
+                <th className="py-3 px-4">Jerarquía</th>
+                <th className="py-3 px-4">Apellido y Nombre</th>
+                <th className="py-3 px-4">Grupo / Sección</th>
+                <th className="py-3 px-4 text-right">Estado</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-slate-700">
+              {filteredList.map((p, idx) => (
+                <tr key={p.id} className="hover:bg-slate-50 transition-colors">
+                  <td className="py-2.5 px-4 font-mono text-slate-400">{idx + 1}</td>
+                  <td className="py-2.5 px-4 font-semibold text-blue-950">{p.jerarquia}</td>
+                  <td className="py-2.5 px-4 font-bold text-slate-900">{p.apellidoYNombre}</td>
+                  <td className="py-2.5 px-4 text-slate-700">{p.seccionGrupo || '---'}</td>
+                  <td className="py-2.5 px-4 text-right">
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        p.estado === 'Activo'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {p.estado}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ) : viewMode === 'cards' ? (
         /* VISTA 1: Cuadrícula de Tarjetas */
@@ -761,7 +828,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                   </button>
 
                   <div className="flex items-center gap-1">
-                    {onTransferirPersonal && canEdit && (
+                    {onTransferirPersonal && canEditPersonal && (
                       <button
                         type="button"
                         onClick={() => setTrasladarModal({ isOpen: true, personal: p })}
@@ -772,7 +839,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                         <span>Trasladar</span>
                       </button>
                     )}
-                    {canEdit && (
+                    {canEditPersonal && (
                       <button
                         onClick={() => {
                           setSelectedPersonal(p);
@@ -784,7 +851,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
                     )}
-                    {canDelete && (
+                    {canDeletePersonal && (
                       <button
                         onClick={() => setDeleteConfirm({ isOpen: true, personal: p })}
                         className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors cursor-pointer"
@@ -848,7 +915,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                   >
                     <Download className="w-3.5 h-3.5" />
                   </button>
-                  {onTransferirPersonal && canEdit && (
+                  {onTransferirPersonal && canEditPersonal && (
                     <button
                       onClick={() => setTrasladarModal({ isOpen: true, personal: p })}
                       className="p-1.5 text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 rounded cursor-pointer"
@@ -857,7 +924,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                       <ArrowRightLeft className="w-3.5 h-3.5" />
                     </button>
                   )}
-                  {canEdit && (
+                  {canEditPersonal && (
                     <button
                       onClick={() => {
                         setSelectedPersonal(p);
@@ -869,7 +936,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
                   )}
-                  {canDelete && (
+                  {canDeletePersonal && (
                     <button
                       onClick={() => setDeleteConfirm({ isOpen: true, personal: p })}
                       className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded cursor-pointer"
@@ -955,7 +1022,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                       >
                         <Download className="w-3.5 h-3.5" />
                       </button>
-                      {onTransferirPersonal && canEdit && (
+                      {onTransferirPersonal && canEditPersonal && (
                         <button
                           onClick={() => setTrasladarModal({ isOpen: true, personal: p })}
                           className="p-1 text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 rounded cursor-pointer"
@@ -964,7 +1031,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                           <ArrowRightLeft className="w-3.5 h-3.5" />
                         </button>
                       )}
-                      {canEdit && (
+                      {canEditPersonal && (
                         <button
                           onClick={() => {
                             setSelectedPersonal(p);
@@ -976,7 +1043,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
                       )}
-                      {canDelete && (
+                      {canDeletePersonal && (
                         <button
                           onClick={() => setDeleteConfirm({ isOpen: true, personal: p })}
                           className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded cursor-pointer"
@@ -995,7 +1062,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
       )}
 
       {/* Modal de Personal */}
-      {isModalOpen && (
+      {isModalOpen && (canCreatePersonal || canEditPersonal) && (
         <PersonnelModal
           personal={selectedPersonal}
           config={config}
@@ -1004,7 +1071,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
             setIsModalOpen(false);
           }}
           onRequestTransfer={
-            onTransferirPersonal && canEdit && delegacionesList.length > 1
+            onTransferirPersonal && canEditPersonal && delegacionesList.length > 1
               ? (pers) => {
                   setIsModalOpen(false);
                   setTrasladarModal({ isOpen: true, personal: pers });
@@ -1016,7 +1083,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
       )}
 
       {/* Modal de Traslado a otra Delegación */}
-      {trasladarModal.isOpen && (
+      {trasladarModal.isOpen && canEditPersonal && (
         <TrasladarPersonalModal
           personal={trasladarModal.personal}
           personalList={personalList}
@@ -1036,37 +1103,43 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
       )}
 
       {/* Modal de Confirmación de Eliminación */}
-      <ConfirmModal
-        isOpen={deleteConfirm.isOpen}
-        title="Eliminar Efectivo Policial"
-        message={`¿Confirma eliminar definitivamente a ${deleteConfirm.personal?.jerarquia || ''} ${deleteConfirm.personal?.apellidoYNombre || ''} (DNI ${deleteConfirm.personal?.dni || ''}) del sistema? Esta acción no se puede deshacer.`}
-        confirmLabel="Eliminar Efectivo"
-        isDestructive={true}
-        onConfirm={() => {
-          if (deleteConfirm.personal) {
-            onDeletePersonal(deleteConfirm.personal.id);
-          }
-        }}
-        onClose={() => setDeleteConfirm({ isOpen: false, personal: null })}
-      />
+      {canDeletePersonal && (
+        <ConfirmModal
+          isOpen={deleteConfirm.isOpen}
+          title="Eliminar Efectivo Policial"
+          message={`¿Confirma eliminar definitivamente a ${deleteConfirm.personal?.jerarquia || ''} ${deleteConfirm.personal?.apellidoYNombre || ''} (DNI ${deleteConfirm.personal?.dni || ''}) del sistema? Esta acción no se puede deshacer.`}
+          confirmLabel="Eliminar Efectivo"
+          isDestructive={true}
+          onConfirm={() => {
+            if (deleteConfirm.personal) {
+              onDeletePersonal(deleteConfirm.personal.id);
+            }
+          }}
+          onClose={() => setDeleteConfirm({ isOpen: false, personal: null })}
+        />
+      )}
 
       {/* Ventana de Aviso de Próximos Cumpleaños */}
-      <UpcomingBirthdaysModal
-        isOpen={isBirthdayModalOpen}
-        onClose={() => setIsBirthdayModalOpen(false)}
-        personalList={personalList}
-        config={config}
-      />
+      {canViewDetails && (
+        <UpcomingBirthdaysModal
+          isOpen={isBirthdayModalOpen}
+          onClose={() => setIsBirthdayModalOpen(false)}
+          personalList={personalList}
+          config={config}
+        />
+      )}
 
       {/* Modal Generador de Reportes de Personal */}
-      <ReportePersonalModal
-        isOpen={isReportModalOpen}
-        onClose={() => setIsReportModalOpen(false)}
-        personalList={personalList}
-        config={config}
-        delegacionesList={delegacionesList}
-        currentUser={currentUser}
-      />
+      {canViewDetails && (
+        <ReportePersonalModal
+          isOpen={isReportModalOpen}
+          onClose={() => setIsReportModalOpen(false)}
+          personalList={personalList}
+          config={config}
+          delegacionesList={delegacionesList}
+          currentUser={currentUser}
+        />
+      )}
     </div>
   );
 };

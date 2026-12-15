@@ -449,6 +449,72 @@ export function initDatabase(): SispolDatabase {
       modified = true;
     }
 
+    if (!parsed.rolesGranularPermisosV8) {
+      if (Array.isArray(parsed.roles)) {
+        parsed.roles = parsed.roles.map((r: any) => {
+          if (!r || typeof r !== 'object') return r;
+          const nextAcc = { ...(r.acciones || {}) };
+          if (r.id === 'rol-superusuario') {
+            nextAcc.puedeResetearContadores = true;
+            nextAcc.puedeEmitirNovedades = true;
+            nextAcc.puedeVerDetallePersonal = true;
+            nextAcc.puedeEditarPersonal = true;
+            nextAcc.puedeVerDetalleGrupos = true;
+            nextAcc.puedeEditarGrupos = true;
+          } else if (r.id === 'rol-admin') {
+            if (typeof nextAcc.puedeResetearContadores !== 'boolean') nextAcc.puedeResetearContadores = false;
+            if (typeof nextAcc.puedeEmitirNovedades !== 'boolean') nextAcc.puedeEmitirNovedades = true;
+            if (typeof nextAcc.puedeVerDetallePersonal !== 'boolean') nextAcc.puedeVerDetallePersonal = true;
+            if (typeof nextAcc.puedeEditarPersonal !== 'boolean') nextAcc.puedeEditarPersonal = true;
+            if (typeof nextAcc.puedeVerDetalleGrupos !== 'boolean') nextAcc.puedeVerDetalleGrupos = true;
+            if (typeof nextAcc.puedeEditarGrupos !== 'boolean') nextAcc.puedeEditarGrupos = true;
+          } else {
+            if (typeof nextAcc.puedeResetearContadores !== 'boolean') nextAcc.puedeResetearContadores = false;
+            if (typeof nextAcc.puedeEmitirNovedades !== 'boolean') {
+              nextAcc.puedeEmitirNovedades = r.id !== 'rol-solo-lectura';
+            }
+            if (typeof nextAcc.puedeVerDetallePersonal !== 'boolean') nextAcc.puedeVerDetallePersonal = false;
+            if (typeof nextAcc.puedeEditarPersonal !== 'boolean') nextAcc.puedeEditarPersonal = false;
+            if (typeof nextAcc.puedeVerDetalleGrupos !== 'boolean') nextAcc.puedeVerDetalleGrupos = false;
+            if (typeof nextAcc.puedeEditarGrupos !== 'boolean') nextAcc.puedeEditarGrupos = false;
+          }
+          return { ...r, acciones: nextAcc };
+        });
+      }
+      if (Array.isArray(parsed.usuarios)) {
+        parsed.usuarios = parsed.usuarios.map((u: any) => {
+          if (!u || typeof u !== 'object') return u;
+          if (String(u.rol || '').toLowerCase() === 'superusuario') {
+            return {
+              ...u,
+              puedeResetearContadores: true,
+              puedeEmitirNovedades: true,
+              puedeVerDetallePersonal: true,
+              puedeEditarPersonal: true,
+              puedeVerDetalleGrupos: true,
+              puedeEditarGrupos: true,
+            };
+          }
+          if (u.rol === 'Administrador') {
+            return {
+              ...u,
+              puedeVerDetallePersonal:
+                typeof u.puedeVerDetallePersonal === 'boolean' ? u.puedeVerDetallePersonal : true,
+              puedeEditarPersonal:
+                typeof u.puedeEditarPersonal === 'boolean' ? u.puedeEditarPersonal : true,
+              puedeVerDetalleGrupos:
+                typeof u.puedeVerDetalleGrupos === 'boolean' ? u.puedeVerDetalleGrupos : true,
+              puedeEditarGrupos:
+                typeof u.puedeEditarGrupos === 'boolean' ? u.puedeEditarGrupos : true,
+            };
+          }
+          return u;
+        });
+      }
+      parsed.rolesGranularPermisosV8 = true;
+      modified = true;
+    }
+
     if (modified) {
       saveDatabase(parsed);
     }

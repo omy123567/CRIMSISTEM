@@ -778,7 +778,11 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
 
   const handleResetCounter = async (tipo: 'Criminalística' | 'Accidentológica') => {
     const puedeResetear =
-      currentUser?.rol === 'superusuario' || Boolean(currentUser?.puedeResetearContadores);
+      currentUser?.rol === 'superusuario' ||
+      Boolean(
+        currentUser?.puedeResetearContadores ||
+          currentUser?.accionesPersonalizadas?.puedeResetearContadores
+      );
     if (!puedeResetear) {
       setBackupStatusMsg({
         text: 'Acceso restringido: Solo el Superusuario o usuarios con permiso explícito pueden resetear o alterar contadores.',
@@ -1189,7 +1193,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
                 <span>Restauración Integral Reservada al Superusuario</span>
               </div>
               <p className="text-slate-600">
-                Su perfil puede consultar los contadores y exportar copias de respaldo en JSON, ZIP o planillas Excel CSV. La restauración global requiere privilegios de Superusuario.
+                Su perfil puede exportar copias de respaldo en JSON, ZIP o planillas Excel CSV. La restauración global requiere privilegios de Superusuario.
               </p>
             </div>
           )}
@@ -1978,7 +1982,13 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
       )}
 
       {/* SECCIÓN 6: CONTROL DE NUMERADORES DE INTERVENCIONES (INICIO ANUAL, HORARIO Y RESETEO) */}
-      {activeSection === 'numeradores' && allowedSections.includes('numeradores') && (
+      {activeSection === 'numeradores' &&
+        allowedSections.includes('numeradores') &&
+        (currentUser?.rol === 'superusuario' ||
+          Boolean(
+            currentUser?.puedeResetearContadores ||
+              currentUser?.accionesPersonalizadas?.puedeResetearContadores
+          )) && (
       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3">
           <div className="flex items-center gap-2">
@@ -2345,17 +2355,22 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
       />
 
       {/* Modal Oficial para Control de Numerador e Historial */}
-      {isControlNumeradorOpen && (
-        <ControlNumeradorModal
-          config={formData}
-          currentUser={currentUser}
-          onClose={() => setIsControlNumeradorOpen(false)}
-          onSaveConfig={(upd) => {
-            setFormData(upd);
-            onSaveConfig(upd);
-          }}
-        />
-      )}
+      {isControlNumeradorOpen &&
+        (currentUser?.rol === 'superusuario' ||
+          Boolean(
+            currentUser?.puedeResetearContadores ||
+              currentUser?.accionesPersonalizadas?.puedeResetearContadores
+          )) && (
+          <ControlNumeradorModal
+            config={formData}
+            currentUser={currentUser}
+            onClose={() => setIsControlNumeradorOpen(false)}
+            onSaveConfig={(upd) => {
+              setFormData(upd);
+              onSaveConfig(upd);
+            }}
+          />
+        )}
 
       {/* Modal de Confirmación y Descarga Previa para Vaciar Base de Datos */}
       {isVaciarModalOpen && (

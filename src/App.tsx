@@ -110,7 +110,13 @@ import {
 } from './utils/numeracionUtils';
 import { PanelLeftOpen, ShieldAlert, CheckCircle2, Clock, X } from 'lucide-react';
 import { standardizeModulosFolders, MODULOS_BASE_CATALOGO } from './utils/modulosCatalogo';
-import { getCrudPermissions, isUserModuleAllowed } from './utils/permisosUtils';
+import {
+  canUseContadores,
+  getCrudPermissions,
+  getGruposPermissions,
+  getPersonalPermissions,
+  isUserModuleAllowed,
+} from './utils/permisosUtils';
 import { getPrincipalDelegacionId } from './utils/delegacionesUtils';
 
 const ensureConfigLicencias = (conf: ConfiguracionSistema): ConfiguracionSistema => {
@@ -531,10 +537,65 @@ export default function App() {
     };
   }, [activeDelegacionId, delegacionesList, currentUser?.id]);
 
+  const effectiveCurrentUser = useMemo<UsuarioSistema | null>(() => {
+    if (!currentUser) return null;
+    if (currentUser.rol === 'superusuario') return currentUser;
+    const matchedRol = rolesList.find(
+      (r) =>
+        (currentUser.rolId && r.id === currentUser.rolId) ||
+        r.nombre.toLowerCase() === String(currentUser.rol || '').toLowerCase()
+    );
+    if (!matchedRol?.acciones) return currentUser;
+
+    const resolveFlag = (
+      topVal: boolean | undefined,
+      customVal: boolean | undefined,
+      rolVal: boolean | undefined
+    ): boolean | undefined => {
+      if (typeof topVal === 'boolean') return topVal;
+      if (typeof customVal === 'boolean') return customVal;
+      return rolVal;
+    };
+
+    return {
+      ...currentUser,
+      puedeVerDetallePersonal: resolveFlag(
+        currentUser.puedeVerDetallePersonal,
+        currentUser.accionesPersonalizadas?.puedeVerDetallePersonal,
+        matchedRol.acciones.puedeVerDetallePersonal
+      ),
+      puedeEditarPersonal: resolveFlag(
+        currentUser.puedeEditarPersonal,
+        currentUser.accionesPersonalizadas?.puedeEditarPersonal,
+        matchedRol.acciones.puedeEditarPersonal
+      ),
+      puedeVerDetalleGrupos: resolveFlag(
+        currentUser.puedeVerDetalleGrupos,
+        currentUser.accionesPersonalizadas?.puedeVerDetalleGrupos,
+        matchedRol.acciones.puedeVerDetalleGrupos
+      ),
+      puedeEditarGrupos: resolveFlag(
+        currentUser.puedeEditarGrupos,
+        currentUser.accionesPersonalizadas?.puedeEditarGrupos,
+        matchedRol.acciones.puedeEditarGrupos
+      ),
+      puedeEmitirNovedades: resolveFlag(
+        currentUser.puedeEmitirNovedades,
+        currentUser.accionesPersonalizadas?.puedeEmitirNovedades,
+        matchedRol.acciones.puedeEmitirNovedades
+      ),
+      puedeResetearContadores: resolveFlag(
+        currentUser.puedeResetearContadores,
+        currentUser.accionesPersonalizadas?.puedeResetearContadores,
+        matchedRol.acciones.puedeResetearContadores
+      ),
+    };
+  }, [currentUser, rolesList]);
+
   // Verificación de permisos CRUD según perfil de usuario ("solo cargar" vs "editar/eliminar")
   const verificarPermisoCrear = (): boolean => {
-    if (!currentUser) return false;
-    const { canCreate } = getCrudPermissions(currentUser);
+    if (!effectiveCurrentUser) return false;
+    const { canCreate } = getCrudPermissions(effectiveCurrentUser);
     if (!canCreate) {
       showNotice(
         'Acceso denegado: Su usuario no cuenta con autorización para crear o cargar nuevos registros.',
@@ -546,8 +607,8 @@ export default function App() {
   };
 
   const verificarPermisoModificar = (): boolean => {
-    if (!currentUser) return false;
-    const { canEdit } = getCrudPermissions(currentUser);
+    if (!effectiveCurrentUser) return false;
+    const { canEdit } = getCrudPermissions(effectiveCurrentUser);
     if (!canEdit) {
       showNotice(
         'Acceso denegado: Su usuario tiene permiso únicamente para cargar registros (sin edición/modificación).',
@@ -559,8 +620,8 @@ export default function App() {
   };
 
   const verificarPermisoEliminar = (): boolean => {
-    if (!currentUser) return false;
-    const { canDelete } = getCrudPermissions(currentUser);
+    if (!effectiveCurrentUser) return false;
+    const { canDelete } = getCrudPermissions(effectiveCurrentUser);
     if (!canDelete) {
       showNotice(
         'Acceso denegado: Su usuario no cuenta con autorización para eliminar registros del sistema. Contacte a un Administrador.',
@@ -852,7 +913,14 @@ export default function App() {
     fecha: string,
     prioridadNotificacion: PrioridadNovedad = 'Urgente'
   ) => {
-    if (!verificarPermisoModificar()) return;
+    const persPerms = getPersonalPermissions(effectiveCurrentUser, rolesList);
+    if (!persPerms.canEditPersonal) {
+      showNotice(
+        'Acceso denegado: Su usuario solo posee vista de lista en Nómina de Personal (sin permiso para trasladar o editar efectivos).',
+        true
+      );
+      return;
+    }
     const origenId = personal.delegacionId || activeDelegacionId || 'del-laguna-blanca';
     const destinoDel = delegacionesList.find((d) => d.id === nuevaDelegacionId);
     const destinoNombre = destinoDel?.nombre || nuevaDelegacionId;
@@ -930,7 +998,14 @@ export default function App() {
   // --- CRUD PERSONAL ---
   const handleSavePersonal = async (p: Personal) => {
     const exists = personalList.some((item) => item.id === p.id);
-    if (exists ? !verificarPermisoModificar() : !verificarPermisoCrear()) return;
+    const persPerms = getPersonalPermissions(effectiveCurrentUser, rolesList);
+    if (exists ? !persPerms.canEditPersonal : !persPerms.canCreatePersonal) {
+      showNotice(
+        'Acceso denegado: Su usuario solo posee permiso de visualización en lista para Nómina de Personal.',
+        true
+      );
+      return;
+    }
     const entity: Personal = {
       ...p,
       delegacionId: p.delegacionId || activeDelegacionId,
@@ -949,7 +1024,14 @@ export default function App() {
   };
 
   const handleDeletePersonal = async (id: string) => {
-    if (!verificarPermisoEliminar()) return;
+    const persPerms = getPersonalPermissions(effectiveCurrentUser, rolesList);
+    if (!persPerms.canDeletePersonal) {
+      showNotice(
+        'Acceso denegado: No cuenta con permiso para eliminar efectivos de la Nómina de Personal.',
+        true
+      );
+      return;
+    }
     await db.personal.delete(id);
     deleteItemFromServer('personal', id);
     setPersonalList((prev) => prev.filter((p) => p.id !== id));
@@ -958,7 +1040,14 @@ export default function App() {
   // --- CRUD GRUPOS ---
   const handleSaveGrupo = async (g: GrupoPersonal) => {
     const exists = gruposList.some((item) => item.id === g.id);
-    if (exists ? !verificarPermisoModificar() : !verificarPermisoCrear()) return;
+    const grpPerms = getGruposPermissions(effectiveCurrentUser, rolesList);
+    if (exists ? !grpPerms.canEditGrupos : !grpPerms.canCreateGrupos) {
+      showNotice(
+        'Acceso denegado: Su usuario solo posee permiso de visualización en lista para Grupos de Guardia.',
+        true
+      );
+      return;
+    }
     const entity: GrupoPersonal = {
       ...g,
       delegacionId: g.delegacionId || activeDelegacionId,
@@ -977,7 +1066,14 @@ export default function App() {
   };
 
   const handleDeleteGrupo = async (id: string) => {
-    if (!verificarPermisoEliminar()) return;
+    const grpPerms = getGruposPermissions(effectiveCurrentUser, rolesList);
+    if (!grpPerms.canDeleteGrupos) {
+      showNotice(
+        'Acceso denegado: No cuenta con permiso para eliminar Grupos de Guardia.',
+        true
+      );
+      return;
+    }
     await db.grupos.delete(id);
     deleteItemFromServer('grupos', id);
     setGruposList((prev) => prev.filter((g) => g.id !== id));
@@ -1782,7 +1878,7 @@ export default function App() {
   };
 
   // --- CRUD ROLES Y PERMISOS ---
-  const handleSaveRol = async (rol: RolSistema) => {
+  const handleSaveRol = async (rol: RolSistema, syncAssignedUsers: boolean = false) => {
     const isNew = !rolesList.some((r) => r.id === rol.id);
     await db.roles.put(rol);
     saveItemToServer('roles', rol);
@@ -1796,13 +1892,81 @@ export default function App() {
       return [...prev, rol];
     });
 
+    if (syncAssignedUsers && rol.acciones) {
+      const a = rol.acciones;
+      const esLecturaRol = !a.puedeCrear && !a.puedeModificar && !a.puedeEliminar;
+      const matchingUsers = usuariosList.filter(
+        (u) =>
+          (u.rolId === rol.id || u.rol.toLowerCase() === rol.nombre.toLowerCase()) &&
+          u.rol !== 'superusuario' &&
+          (currentUser?.rol === 'superusuario' || u.id !== currentUser?.id)
+      );
+
+      if (matchingUsers.length > 0) {
+        const updatedMap = new Map<string, UsuarioSistema>();
+        const safeMods =
+          currentUser?.rol === 'superusuario'
+            ? [...(rol.modulosPermitidos || [])]
+            : (rol.modulosPermitidos || []).filter((m) => m !== 'auditoria');
+
+        for (const u of matchingUsers) {
+          const updatedUser: UsuarioSistema = {
+            ...u,
+            rol: rol.nombre,
+            rolId: rol.id,
+            modulosPermitidos: safeMods,
+            esSoloLectura: esLecturaRol,
+            puedeCrear: esLecturaRol ? false : Boolean(a.puedeCrear),
+            puedeModificar: esLecturaRol ? false : Boolean(a.puedeModificar),
+            puedeEliminar: esLecturaRol ? false : Boolean(a.puedeEliminar),
+            puedeVerOtrasDelegaciones: Boolean(a.puedeVerOtrasDelegaciones),
+            puedeModificarActuacionesCargadas: Boolean(a.puedeModificarActuacionesCargadas),
+            puedeAdministrarModulos: Boolean(a.puedeAdministrarModulos),
+            puedeResetearContadores: Boolean(a.puedeResetearContadores),
+            puedeRecargarOtrasDelegaciones: Boolean(a.puedeRecargarOtrasDelegaciones),
+            puedeGestionarUsuarios: Boolean(a.puedeGestionarUsuarios),
+            puedeConfirmarFotografias: Boolean(a.puedeConfirmarFotografias),
+            puedeCambiarPasswordOtros: Boolean(a.puedeCambiarPasswordOtros),
+            puedeGestionar2faOtros: Boolean(a.puedeGestionar2faOtros),
+            puedeEntregarElementos: Boolean(a.puedeEntregarElementos),
+            puedeEmitirNovedades: Boolean(a.puedeEmitirNovedades),
+            puedeVerDetallePersonal: Boolean(a.puedeVerDetallePersonal),
+            puedeEditarPersonal: Boolean(a.puedeEditarPersonal),
+            puedeVerDetalleGrupos: Boolean(a.puedeVerDetalleGrupos),
+            puedeEditarGrupos: Boolean(a.puedeEditarGrupos),
+            accionesPersonalizadas: {
+              ...(u.accionesPersonalizadas || {}),
+              ...a,
+            },
+            updatedAt: new Date().toISOString(),
+          };
+          try {
+            await saveItemToServer('usuarios', updatedUser, { strictServer: true });
+            await db.usuarios.put(updatedUser);
+            updatedMap.set(updatedUser.id, updatedUser);
+          } catch {
+            // Si algún usuario no pudo sincronizarse por jerarquía/delegación, continuar con el resto
+          }
+        }
+
+        if (updatedMap.size > 0) {
+          setUsuariosList((prev) => prev.map((u) => updatedMap.get(u.id) || u));
+          if (currentUser && updatedMap.has(currentUser.id)) {
+            const refreshed = { ...updatedMap.get(currentUser.id)!, password: '' };
+            setCurrentUser(refreshed);
+            sessionStorage.setItem('sispol_current_user', JSON.stringify(refreshed));
+          }
+        }
+      }
+    }
+
     await registrarAuditoria({
       currentUser: currentUser || undefined,
       delegacionId: activeDelegacionId,
       modulo: 'Usuarios',
       accion: isNew ? 'CREAR' : 'MODIFICAR',
-      descripcion: `${isNew ? 'Definió nuevo' : 'Actualizó'} rol institucional: "${rol.nombre}"`,
-      detalles: `Acciones asignadas: ${Object.keys(rol.acciones || {}).filter(k => (rol.acciones as any)[k]).join(', ')}`,
+      descripcion: `${isNew ? 'Definió nuevo' : 'Actualizó'} rol institucional: "${rol.nombre}"${syncAssignedUsers ? ' (sincronizado a usuarios asignados)' : ''}`,
+      detalles: `Acciones asignadas: ${Object.keys(rol.acciones || {}).filter((k) => (rol.acciones as any)[k]).join(', ')}`,
     });
   };
 
@@ -2158,6 +2322,14 @@ export default function App() {
   // --- NOVEDADES INTER-DELEGACIONES ---
   const handleCrearNovedad = async (avisoData: Omit<AvisoNovedad, 'id' | 'createdAt'> | AvisoNovedad) => {
     if (!verificarPermisoCrear()) return;
+    if (
+      effectiveCurrentUser?.rol !== 'superusuario' &&
+      (effectiveCurrentUser?.puedeEmitirNovedades === false ||
+        effectiveCurrentUser?.accionesPersonalizadas?.puedeEmitirNovedades === false)
+    ) {
+      showNotice('Acceso denegado: No posee permiso para emitir novedades o avisos inter-delegaciones.', true);
+      return;
+    }
     const aviso: AvisoNovedad = {
       ...avisoData,
       id: 'id' in avisoData && avisoData.id ? avisoData.id : `nov-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -2893,6 +3065,22 @@ export default function App() {
     ) {
       return;
     }
+    if (!options?.internalBypass && !canUseContadores(effectiveCurrentUser, rolesList)) {
+      const touchedCounterSettings =
+        newConfig.inicioNroIntervencionCriminalistica !== config.inicioNroIntervencionCriminalistica ||
+        newConfig.inicioNroIntervencionAccidentologica !== config.inicioNroIntervencionAccidentologica ||
+        newConfig.inicioNroIO !== config.inicioNroIO ||
+        (typeof newConfig.ultimoNroIntervencionCriminalistica === 'number' &&
+          newConfig.ultimoNroIntervencionCriminalistica < (config.ultimoNroIntervencionCriminalistica || 0)) ||
+        (typeof newConfig.ultimoNroIntervencionAccidentologica === 'number' &&
+          newConfig.ultimoNroIntervencionAccidentologica < (config.ultimoNroIntervencionAccidentologica || 0)) ||
+        (typeof newConfig.ultimoNroIO === 'number' &&
+          newConfig.ultimoNroIO < (config.ultimoNroIO || 0));
+      if (touchedCounterSettings) {
+        showNotice('Acceso denegado: No cuenta con permiso para configurar o resetear contadores oficiales.', true);
+        return;
+      }
+    }
     const structTimestamp =
       newConfig.estructuraModulosUpdatedAt ||
       (newConfig.estructuraModulos ? new Date().toISOString() : undefined);
@@ -3118,7 +3306,7 @@ export default function App() {
               personalList={filteredPersonal}
               config={config}
               delegacionesList={delegacionesList}
-              currentUser={currentUser || undefined}
+              currentUser={effectiveCurrentUser || undefined}
               onSavePersonal={handleSavePersonal}
               onDeletePersonal={handleDeletePersonal}
               onTransferirPersonal={handleTransferirPersonal}
@@ -3130,7 +3318,7 @@ export default function App() {
               gruposList={filteredGrupos}
               personalList={filteredPersonal}
               config={config}
-              currentUser={currentUser || undefined}
+              currentUser={effectiveCurrentUser || undefined}
               onSaveGrupo={handleSaveGrupo}
               onDeleteGrupo={handleDeleteGrupo}
               onNavigateToGuardias={() => setActiveTab('guardias')}
@@ -3227,7 +3415,7 @@ export default function App() {
               gruposList={filteredGrupos}
               activeDelegacionId={activeDelegacionId}
               config={config}
-              currentUser={currentUser || undefined}
+              currentUser={effectiveCurrentUser || undefined}
               onSaveInspeccion={handleSaveInspeccion}
               onDeleteInspeccion={handleDeleteInspeccion}
               onSaveConfig={handleSaveConfig}
@@ -3242,7 +3430,7 @@ export default function App() {
               config={config}
               personalList={filteredPersonal}
               gruposList={filteredGrupos}
-              currentUser={currentUser || undefined}
+              currentUser={effectiveCurrentUser || undefined}
               onSaveIntervencion={handleSaveIntervencion}
               onDeleteIntervencion={handleDeleteIntervencion}
               onSaveConfig={handleSaveConfig}
@@ -3506,7 +3694,7 @@ export default function App() {
           {activeTab === 'config' && (
             <ConfigView
               config={config}
-              currentUser={currentUser || undefined}
+              currentUser={effectiveCurrentUser || undefined}
               onSaveConfig={handleSaveConfig}
               onReloadAllData={reloadAllData}
               delegacionesList={delegacionesList}

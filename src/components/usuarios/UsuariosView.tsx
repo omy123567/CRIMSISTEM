@@ -54,6 +54,8 @@ import {
   Sparkles,
   RefreshCw,
   PackagePlus,
+  Bell,
+  UserCheck,
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -66,7 +68,12 @@ import { AdminChangePasswordModal, AdminUser2faModal } from './AdminUserSecurity
 import { evaluarFortalezaPassword } from '../../services/securityClient';
 import { buildModulosAgrupadosParaSelector } from '../../utils/modulosCatalogo';
 import { getTonalidadStyle } from '../../utils/moduleColors';
-import { getCrudPermissions } from '../../utils/permisosUtils';
+import {
+  canUseContadores,
+  getCrudPermissions,
+  getGruposPermissions,
+  getPersonalPermissions,
+} from '../../utils/permisosUtils';
 import { DelegacionesManager } from '../config/DelegacionesManager';
 import {
   CONFIG_SECCIONES_CATALOGO,
@@ -89,7 +96,7 @@ interface UsuariosViewProps {
   activeDelegacionId?: string;
   onSaveUsuario: (user: UsuarioSistema) => Promise<void> | void;
   onDeleteUsuario: (id: string) => Promise<void> | void;
-  onSaveRol?: (rol: RolSistema) => Promise<void> | void;
+  onSaveRol?: (rol: RolSistema, syncAssignedUsers?: boolean) => Promise<void> | void;
   onDeleteRol?: (id: string) => Promise<void> | void;
   onSaveDelegacion?: (d: DelegacionPolicial) => Promise<void> | void;
   onDeleteDelegacion?: (id: string) => Promise<void> | void;
@@ -250,10 +257,18 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
   const [formPuedeAdministrarModulos, setFormPuedeAdministrarModulos] = useState(false);
   const [formPuedeResetearContadores, setFormPuedeResetearContadores] = useState(false);
   const [formPuedeRecargarOtrasDelegaciones, setFormPuedeRecargarOtrasDelegaciones] = useState(false);
+  const [formPuedeGestionarUsuarios, setFormPuedeGestionarUsuarios] = useState(false);
   const [formPuedeConfirmarFotografias, setFormPuedeConfirmarFotografias] = useState(false);
   const [formPuedeCambiarPasswordOtros, setFormPuedeCambiarPasswordOtros] = useState(false);
   const [formPuedeGestionar2faOtros, setFormPuedeGestionar2faOtros] = useState(false);
   const [formPuedeEntregarElementos, setFormPuedeEntregarElementos] = useState(false);
+  const [formPuedeEmitirNovedades, setFormPuedeEmitirNovedades] = useState(true);
+  const [formPuedeVerDetallePersonal, setFormPuedeVerDetallePersonal] = useState(false);
+  const [formPuedeEditarPersonal, setFormPuedeEditarPersonal] = useState(false);
+  const [formPuedeVerDetalleGrupos, setFormPuedeVerDetalleGrupos] = useState(false);
+  const [formPuedeEditarGrupos, setFormPuedeEditarGrupos] = useState(false);
+  const [formPuedeExportarPdf, setFormPuedeExportarPdf] = useState(true);
+  const [formPuedeExportarCsv, setFormPuedeExportarCsv] = useState(true);
   const [formAutoGenerarCredenciales, setFormAutoGenerarCredenciales] = useState(true);
   const [credencialesCopiadas, setCredencialesCopiadas] = useState(false);
   const [formTiposMemosOcultos, setFormTiposMemosOcultos] = useState<string[]>([]);
@@ -366,10 +381,18 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
       setFormPuedeAdministrarModulos(false);
       setFormPuedeResetearContadores(false);
       setFormPuedeRecargarOtrasDelegaciones(false);
+      setFormPuedeGestionarUsuarios(false);
       setFormPuedeConfirmarFotografias(false);
       setFormPuedeCambiarPasswordOtros(false);
       setFormPuedeGestionar2faOtros(false);
       setFormPuedeEntregarElementos(false);
+      setFormPuedeEmitirNovedades(true);
+      setFormPuedeVerDetallePersonal(false);
+      setFormPuedeEditarPersonal(false);
+      setFormPuedeVerDetalleGrupos(false);
+      setFormPuedeEditarGrupos(false);
+      setFormPuedeExportarPdf(true);
+      setFormPuedeExportarCsv(false);
     }
 
     setFormTiposMemosOcultos([]);
@@ -389,6 +412,26 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
       });
       return;
     }
+    const matchedRol = rolesList.find(
+      (r) =>
+        (user.rolId && r.id === user.rolId) ||
+        r.nombre.toLowerCase() === String(user.rol || '').toLowerCase()
+    );
+    const resolveBoolFlag = (
+      flag: keyof AccionesRol,
+      defaultVal: boolean = false
+    ): boolean => {
+      if (user.rol === 'superusuario') return true;
+      const top = (user as unknown as Record<string, unknown>)[flag];
+      if (typeof top === 'boolean') return top;
+      const custom = user.accionesPersonalizadas?.[flag];
+      if (typeof custom === 'boolean') return custom;
+      if (matchedRol && typeof matchedRol.acciones?.[flag] === 'boolean') {
+        return Boolean(matchedRol.acciones[flag]);
+      }
+      return defaultVal;
+    };
+
     setEditingUser(user);
     setFormApellidoYNombre(user.apellidoYNombre);
     setFormEmail(user.email);
@@ -408,14 +451,22 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
     setFormPuedeCrear(user.puedeCrear !== undefined ? Boolean(user.puedeCrear) : !user.esSoloLectura);
     setFormPuedeModificar(user.puedeModificar !== undefined ? Boolean(user.puedeModificar) : !user.esSoloLectura);
     setFormEsSoloLectura(Boolean(user.esSoloLectura));
-    setFormPuedeModificarActuaciones(Boolean(user.puedeModificarActuacionesCargadas));
-    setFormPuedeAdministrarModulos(Boolean(user.puedeAdministrarModulos));
-    setFormPuedeResetearContadores(Boolean(user.puedeResetearContadores));
-    setFormPuedeRecargarOtrasDelegaciones(Boolean(user.puedeRecargarOtrasDelegaciones));
-    setFormPuedeConfirmarFotografias(Boolean(user.puedeConfirmarFotografias || user.accionesPersonalizadas?.puedeConfirmarFotografias));
-    setFormPuedeCambiarPasswordOtros(Boolean(user.puedeCambiarPasswordOtros || user.accionesPersonalizadas?.puedeCambiarPasswordOtros));
-    setFormPuedeGestionar2faOtros(Boolean(user.puedeGestionar2faOtros || user.accionesPersonalizadas?.puedeGestionar2faOtros));
-    setFormPuedeEntregarElementos(Boolean(user.puedeEntregarElementos || user.accionesPersonalizadas?.puedeEntregarElementos));
+    setFormPuedeModificarActuaciones(resolveBoolFlag('puedeModificarActuacionesCargadas', false));
+    setFormPuedeAdministrarModulos(resolveBoolFlag('puedeAdministrarModulos', false));
+    setFormPuedeResetearContadores(resolveBoolFlag('puedeResetearContadores', false));
+    setFormPuedeRecargarOtrasDelegaciones(resolveBoolFlag('puedeRecargarOtrasDelegaciones', false));
+    setFormPuedeGestionarUsuarios(resolveBoolFlag('puedeGestionarUsuarios', user.rol === 'Administrador'));
+    setFormPuedeConfirmarFotografias(resolveBoolFlag('puedeConfirmarFotografias', false));
+    setFormPuedeCambiarPasswordOtros(resolveBoolFlag('puedeCambiarPasswordOtros', false));
+    setFormPuedeGestionar2faOtros(resolveBoolFlag('puedeGestionar2faOtros', false));
+    setFormPuedeEntregarElementos(resolveBoolFlag('puedeEntregarElementos', false));
+    setFormPuedeEmitirNovedades(resolveBoolFlag('puedeEmitirNovedades', !user.esSoloLectura));
+    setFormPuedeVerDetallePersonal(resolveBoolFlag('puedeVerDetallePersonal', user.rol === 'Administrador'));
+    setFormPuedeEditarPersonal(resolveBoolFlag('puedeEditarPersonal', user.rol === 'Administrador'));
+    setFormPuedeVerDetalleGrupos(resolveBoolFlag('puedeVerDetalleGrupos', user.rol === 'Administrador'));
+    setFormPuedeEditarGrupos(resolveBoolFlag('puedeEditarGrupos', user.rol === 'Administrador'));
+    setFormPuedeExportarPdf(resolveBoolFlag('puedeExportarPdf', true));
+    setFormPuedeExportarCsv(resolveBoolFlag('puedeExportarCsv', !user.esSoloLectura));
     setFormTiposMemosOcultos(Array.isArray(user.tiposMemosOcultos) ? [...user.tiposMemosOcultos] : []);
     setFormConfigSeccionesPermitidas(
       Array.isArray(user.configSeccionesPermitidas)
@@ -445,10 +496,22 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
       setFormPuedeResetearContadores(Boolean(rol.acciones.puedeResetearContadores));
       setFormPuedeRecargarOtrasDelegaciones(Boolean(rol.acciones.puedeRecargarOtrasDelegaciones));
       setFormPuedeVerOtras(Boolean(rol.acciones.puedeVerOtrasDelegaciones));
+      setFormPuedeGestionarUsuarios(Boolean(rol.acciones.puedeGestionarUsuarios));
       setFormPuedeConfirmarFotografias(Boolean(rol.acciones.puedeConfirmarFotografias));
       setFormPuedeCambiarPasswordOtros(Boolean(rol.acciones.puedeCambiarPasswordOtros));
       setFormPuedeGestionar2faOtros(Boolean(rol.acciones.puedeGestionar2faOtros));
       setFormPuedeEntregarElementos(Boolean(rol.acciones.puedeEntregarElementos));
+      setFormPuedeEmitirNovedades(rol.acciones.puedeEmitirNovedades !== false && !esLec);
+      setFormPuedeVerDetallePersonal(
+        Boolean(rol.acciones.puedeVerDetallePersonal || rol.acciones.puedeEditarPersonal)
+      );
+      setFormPuedeEditarPersonal(Boolean(rol.acciones.puedeEditarPersonal));
+      setFormPuedeVerDetalleGrupos(
+        Boolean(rol.acciones.puedeVerDetalleGrupos || rol.acciones.puedeEditarGrupos)
+      );
+      setFormPuedeEditarGrupos(Boolean(rol.acciones.puedeEditarGrupos));
+      setFormPuedeExportarPdf(rol.acciones.puedeExportarPdf !== false);
+      setFormPuedeExportarCsv(Boolean(rol.acciones.puedeExportarCsv));
     }
   };
 
@@ -548,6 +611,42 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
       return;
     }
 
+    const isSuperForm = formRol === 'superusuario';
+    const effectiveCrear = isSuperForm ? true : formEsSoloLectura ? false : formPuedeCrear;
+    const effectiveModificar = isSuperForm ? true : formEsSoloLectura ? false : formPuedeModificar;
+    const effectiveEliminar = isSuperForm ? true : formEsSoloLectura ? false : formPuedeEliminar;
+    const effectiveEditarPersonal = isSuperForm
+      ? true
+      : formEsSoloLectura
+      ? false
+      : formPuedeEditarPersonal;
+    const effectiveVerDetallePersonal = isSuperForm
+      ? true
+      : formPuedeVerDetallePersonal || effectiveEditarPersonal;
+    const effectiveEditarGrupos = isSuperForm
+      ? true
+      : formEsSoloLectura
+      ? false
+      : formPuedeEditarGrupos;
+    const effectiveVerDetalleGrupos = isSuperForm
+      ? true
+      : formPuedeVerDetalleGrupos || effectiveEditarGrupos;
+    const effectiveGestionarUsuarios = isSuperForm
+      ? true
+      : formEsSoloLectura
+      ? false
+      : formPuedeGestionarUsuarios;
+    const effectiveEmitirNovedades = isSuperForm
+      ? true
+      : formEsSoloLectura
+      ? false
+      : formPuedeEmitirNovedades;
+    const effectiveContadores = isSuperForm
+      ? true
+      : formEsSoloLectura
+      ? false
+      : formPuedeResetearContadores;
+
     const updatedUser: UsuarioSistema = {
       id: editingUser?.id || 'usr-' + Date.now(),
       apellidoYNombre: formApellidoYNombre.trim(),
@@ -557,32 +656,54 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
       delegacionId: formDelegacionId,
       rol: formRol,
       rolId: formRolId || undefined,
-      puedeVerOtrasDelegaciones: formPuedeVerOtras,
+      puedeVerOtrasDelegaciones: isSuperForm ? true : formPuedeVerOtras,
       delegacionesPermitidas: formPuedeVerOtras ? formDelegacionesPermitidas : [formDelegacionId],
       modulosPermitidos: formModulosPermitidos,
-      puedeEliminar: formEsSoloLectura ? false : formPuedeEliminar,
-      puedeCrear: formEsSoloLectura ? false : formPuedeCrear,
-      puedeModificar: formEsSoloLectura ? false : formPuedeModificar,
-      esSoloLectura: formEsSoloLectura,
-      puedeModificarActuacionesCargadas: formPuedeModificarActuaciones,
-      puedeAdministrarModulos: formPuedeAdministrarModulos,
-      puedeResetearContadores: formPuedeResetearContadores,
-      puedeRecargarOtrasDelegaciones: formPuedeRecargarOtrasDelegaciones,
-      puedeConfirmarFotografias: formPuedeConfirmarFotografias,
-      puedeCambiarPasswordOtros: formRol === 'superusuario' ? true : formPuedeCambiarPasswordOtros,
-      puedeGestionar2faOtros: formRol === 'superusuario' ? true : formPuedeGestionar2faOtros,
-      puedeEntregarElementos: formPuedeEntregarElementos,
+      puedeEliminar: effectiveEliminar,
+      puedeCrear: effectiveCrear,
+      puedeModificar: effectiveModificar,
+      esSoloLectura: isSuperForm ? false : formEsSoloLectura,
+      puedeModificarActuacionesCargadas: isSuperForm ? true : formPuedeModificarActuaciones,
+      puedeAdministrarModulos: isSuperForm ? true : formPuedeAdministrarModulos,
+      puedeResetearContadores: effectiveContadores,
+      puedeRecargarOtrasDelegaciones: isSuperForm ? true : formPuedeRecargarOtrasDelegaciones,
+      puedeGestionarUsuarios: effectiveGestionarUsuarios,
+      puedeConfirmarFotografias: isSuperForm ? true : formPuedeConfirmarFotografias,
+      puedeCambiarPasswordOtros: isSuperForm ? true : formPuedeCambiarPasswordOtros,
+      puedeGestionar2faOtros: isSuperForm ? true : formPuedeGestionar2faOtros,
+      puedeEntregarElementos: isSuperForm ? true : formPuedeEntregarElementos,
+      puedeEmitirNovedades: effectiveEmitirNovedades,
+      puedeVerDetallePersonal: effectiveVerDetallePersonal,
+      puedeEditarPersonal: effectiveEditarPersonal,
+      puedeVerDetalleGrupos: effectiveVerDetalleGrupos,
+      puedeEditarGrupos: effectiveEditarGrupos,
       accionesPersonalizadas: {
         ...(editingUser?.accionesPersonalizadas || {}),
-        puedeConfirmarFotografias: formPuedeConfirmarFotografias,
-        puedeCambiarPasswordOtros: formRol === 'superusuario' ? true : formPuedeCambiarPasswordOtros,
-        puedeGestionar2faOtros: formRol === 'superusuario' ? true : formPuedeGestionar2faOtros,
-        puedeEntregarElementos: formPuedeEntregarElementos,
+        puedeCrear: effectiveCrear,
+        puedeVer: true,
+        puedeModificar: effectiveModificar,
+        puedeEliminar: effectiveEliminar,
+        puedeExportarPdf: isSuperForm ? true : formPuedeExportarPdf,
+        puedeExportarCsv: isSuperForm ? true : formPuedeExportarCsv,
+        puedeVerOtrasDelegaciones: isSuperForm ? true : formPuedeVerOtras,
+        puedeModificarActuacionesCargadas: isSuperForm ? true : formPuedeModificarActuaciones,
+        puedeAdministrarModulos: isSuperForm ? true : formPuedeAdministrarModulos,
+        puedeResetearContadores: effectiveContadores,
+        puedeRecargarOtrasDelegaciones: isSuperForm ? true : formPuedeRecargarOtrasDelegaciones,
+        puedeGestionarUsuarios: effectiveGestionarUsuarios,
+        puedeConfirmarFotografias: isSuperForm ? true : formPuedeConfirmarFotografias,
+        puedeCambiarPasswordOtros: isSuperForm ? true : formPuedeCambiarPasswordOtros,
+        puedeGestionar2faOtros: isSuperForm ? true : formPuedeGestionar2faOtros,
+        puedeEntregarElementos: isSuperForm ? true : formPuedeEntregarElementos,
+        puedeEmitirNovedades: effectiveEmitirNovedades,
+        puedeVerDetallePersonal: effectiveVerDetallePersonal,
+        puedeEditarPersonal: effectiveEditarPersonal,
+        puedeVerDetalleGrupos: effectiveVerDetalleGrupos,
+        puedeEditarGrupos: effectiveEditarGrupos,
       },
-      tiposMemosOcultos: formRol === 'superusuario' ? [] : formTiposMemosOcultos,
-      configSeccionesPermitidas:
-        formRol === 'superusuario' ? undefined : formConfigSeccionesPermitidas,
-      perfilFolio: formRol === 'superusuario' ? undefined : formPerfilFolio || undefined,
+      tiposMemosOcultos: isSuperForm ? [] : formTiposMemosOcultos,
+      configSeccionesPermitidas: isSuperForm ? undefined : formConfigSeccionesPermitidas,
+      perfilFolio: isSuperForm ? undefined : formPerfilFolio || undefined,
       activo: formActivo,
       createdAt: editingUser?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -1127,12 +1248,57 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                             )}
                           </td>
 
-                          {/* Módulos */}
+                          {/* Módulos y Alcance Específico */}
                           <td className="px-4 py-3 text-center">
-                            <span className="font-bold text-slate-700">
-                              {user.modulosPermitidos ? user.modulosPermitidos.length : 0}
-                            </span>
-                            <span className="text-[10px] text-slate-400">/{MODULOS_DISPONIBLES.length}</span>
+                            <div className="flex flex-col items-center gap-1">
+                              <div>
+                                <span className="font-bold text-slate-700">
+                                  {user.modulosPermitidos ? user.modulosPermitidos.length : 0}
+                                </span>
+                                <span className="text-[10px] text-slate-400">/{MODULOS_DISPONIBLES.length}</span>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-center gap-1">
+                                {canUseContadores(user, rolesList) && (
+                                  <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-50 text-rose-800 border border-rose-200">
+                                    Contadores
+                                  </span>
+                                )}
+                                {(user.rol === 'superusuario' ||
+                                  (Array.isArray(user.modulosPermitidos) && user.modulosPermitidos.includes('personal'))) && (() => {
+                                  const pp = getPersonalPermissions(user, rolesList);
+                                  return (
+                                    <span
+                                      className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
+                                        pp.canEditPersonal
+                                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                          : pp.canViewDetails
+                                          ? 'bg-teal-50 text-teal-800 border-teal-200'
+                                          : 'bg-slate-100 text-slate-600 border-slate-300'
+                                      }`}
+                                    >
+                                      Personal: {pp.canEditPersonal ? 'Edición' : pp.canViewDetails ? 'Detalle' : 'Solo Lista'}
+                                    </span>
+                                  );
+                                })()}
+                                {(user.rol === 'superusuario' ||
+                                  (Array.isArray(user.modulosPermitidos) && user.modulosPermitidos.includes('grupos'))) && (() => {
+                                  const gp = getGruposPermissions(user, rolesList);
+                                  return (
+                                    <span
+                                      className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
+                                        gp.canEditGrupos
+                                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                          : gp.canViewDetails
+                                          ? 'bg-teal-50 text-teal-800 border-teal-200'
+                                          : 'bg-slate-100 text-slate-600 border-slate-300'
+                                      }`}
+                                    >
+                                      Grupos: {gp.canEditGrupos ? 'Edición' : gp.canViewDetails ? 'Detalle' : 'Solo Lista'}
+                                    </span>
+                                  );
+                                })()}
+                              </div>
+                            </div>
                           </td>
 
                           {/* Estado */}
@@ -1266,8 +1432,35 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
               const badgeClass = getRolBadgeClass(rol.color);
               const totalModulos = (rol.modulosPermitidos || []).length;
 
-              // Contar acciones activas
-              const totalAccionesActivas = Object.values(rol.acciones || {}).filter(Boolean).length;
+              // Contar acciones activas sobre catálogo completo
+              const ACCION_KEYS_CATALOG: (keyof AccionesRol)[] = [
+                'puedeCrear',
+                'puedeVer',
+                'puedeModificar',
+                'puedeEliminar',
+                'puedeExportarPdf',
+                'puedeExportarCsv',
+                'puedeVerOtrasDelegaciones',
+                'puedeModificarActuacionesCargadas',
+                'puedeAdministrarModulos',
+                'puedeResetearContadores',
+                'puedeRecargarOtrasDelegaciones',
+                'puedeGestionarUsuarios',
+                'puedeConfirmarFotografias',
+                'puedeCambiarPasswordOtros',
+                'puedeGestionar2faOtros',
+                'puedeEntregarElementos',
+                'puedeEmitirNovedades',
+                'puedeVerDetallePersonal',
+                'puedeEditarPersonal',
+                'puedeVerDetalleGrupos',
+                'puedeEditarGrupos',
+              ];
+              const totalAccionesActivas = ACCION_KEYS_CATALOG.filter((k) =>
+                Boolean(rol.acciones?.[k])
+              ).length;
+              const tienePersonalMod = (rol.modulosPermitidos || []).includes('personal');
+              const tieneGruposMod = (rol.modulosPermitidos || []).includes('grupos');
 
               return (
                 <div
@@ -1310,7 +1503,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                       <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 mb-1.5">
                         <span className="flex items-center gap-1">
                           <ShieldCheck className="w-3.5 h-3.5 text-blue-700" />
-                          <span>Acciones Granulares ({totalAccionesActivas}/15):</span>
+                          <span>Acciones Granulares ({totalAccionesActivas}/{ACCION_KEYS_CATALOG.length}):</span>
                         </span>
                       </div>
 
@@ -1362,7 +1555,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
 
                         <span className={`px-1.5 py-0.5 rounded border flex items-center gap-1 ${rol.acciones.puedeResetearContadores ? 'bg-rose-50 text-rose-800 border-rose-200 font-semibold' : 'bg-slate-50 text-slate-400 border-slate-200 line-through'}`}>
                           {rol.acciones.puedeResetearContadores ? <Check className="w-3 h-3 text-rose-600" /> : <X className="w-3 h-3" />}
-                          <span>Reset Contadores</span>
+                          <span>Contadores Oficiales</span>
                         </span>
 
                         <span className={`px-1.5 py-0.5 rounded border flex items-center gap-1 ${rol.acciones.puedeAdministrarModulos ? 'bg-indigo-50 text-indigo-800 border-indigo-200 font-semibold' : 'bg-slate-50 text-slate-400 border-slate-200 line-through'}`}>
@@ -1375,9 +1568,46 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                           <span>Gestión Usuarios</span>
                         </span>
 
-                        <span className={`px-1.5 py-0.5 rounded border flex items-center gap-1 col-span-2 ${rol.acciones.puedeConfirmarFotografias ? 'bg-amber-50 text-amber-800 border-amber-200 font-semibold' : 'bg-slate-50 text-slate-400 border-slate-200 line-through'}`}>
+                        <span className={`px-1.5 py-0.5 rounded border flex items-center gap-1 ${rol.acciones.puedeConfirmarFotografias ? 'bg-amber-50 text-amber-800 border-amber-200 font-semibold' : 'bg-slate-50 text-slate-400 border-slate-200 line-through'}`}>
                           {rol.acciones.puedeConfirmarFotografias ? <Check className="w-3 h-3 text-amber-600" /> : <X className="w-3 h-3" />}
                           <span>Confirmar Fotos I.O.</span>
+                        </span>
+
+                        <span className={`px-1.5 py-0.5 rounded border flex items-center gap-1 ${rol.acciones.puedeEmitirNovedades ? 'bg-sky-50 text-sky-800 border-sky-200 font-semibold' : 'bg-slate-50 text-slate-400 border-slate-200 line-through'}`}>
+                          {rol.acciones.puedeEmitirNovedades ? <Check className="w-3 h-3 text-sky-600" /> : <X className="w-3 h-3" />}
+                          <span>Emitir Novedades</span>
+                        </span>
+
+                        <span className={`px-1.5 py-0.5 rounded border flex items-center gap-1 ${rol.acciones.puedeVerDetallePersonal ? 'bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold' : 'bg-slate-100 text-slate-600 border-slate-300'}`}>
+                          {rol.acciones.puedeVerDetallePersonal ? <Check className="w-3 h-3 text-emerald-600" /> : <Eye className="w-3 h-3 text-slate-500" />}
+                          <span>
+                            {rol.acciones.puedeVerDetallePersonal
+                              ? 'Personal: Detalles'
+                              : tienePersonalMod
+                              ? 'Personal: Solo Lista'
+                              : 'Personal: Sin Detalle'}
+                          </span>
+                        </span>
+
+                        <span className={`px-1.5 py-0.5 rounded border flex items-center gap-1 ${rol.acciones.puedeEditarPersonal ? 'bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold' : 'bg-slate-50 text-slate-400 border-slate-200 line-through'}`}>
+                          {rol.acciones.puedeEditarPersonal ? <Check className="w-3 h-3 text-emerald-600" /> : <X className="w-3 h-3" />}
+                          <span>Personal: Editar</span>
+                        </span>
+
+                        <span className={`px-1.5 py-0.5 rounded border flex items-center gap-1 ${rol.acciones.puedeVerDetalleGrupos ? 'bg-teal-50 text-teal-800 border-teal-200 font-semibold' : 'bg-slate-100 text-slate-600 border-slate-300'}`}>
+                          {rol.acciones.puedeVerDetalleGrupos ? <Check className="w-3 h-3 text-teal-600" /> : <Eye className="w-3 h-3 text-slate-500" />}
+                          <span>
+                            {rol.acciones.puedeVerDetalleGrupos
+                              ? 'Grupos: Detalles'
+                              : tieneGruposMod
+                              ? 'Grupos: Solo Lista'
+                              : 'Grupos: Sin Detalle'}
+                          </span>
+                        </span>
+
+                        <span className={`px-1.5 py-0.5 rounded border flex items-center gap-1 ${rol.acciones.puedeEditarGrupos ? 'bg-teal-50 text-teal-800 border-teal-200 font-semibold' : 'bg-slate-50 text-slate-400 border-slate-200 line-through'}`}>
+                          {rol.acciones.puedeEditarGrupos ? <Check className="w-3 h-3 text-teal-600" /> : <X className="w-3 h-3" />}
+                          <span>Grupos: Editar</span>
                         </span>
 
                         <span className={`px-1.5 py-0.5 rounded border flex items-center gap-1 ${rol.acciones.puedeCambiarPasswordOtros ? 'bg-amber-50 text-amber-800 border-amber-200 font-semibold' : 'bg-slate-50 text-slate-400 border-slate-200 line-through'}`}>
@@ -1388,6 +1618,11 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                         <span className={`px-1.5 py-0.5 rounded border flex items-center gap-1 ${rol.acciones.puedeGestionar2faOtros ? 'bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold' : 'bg-slate-50 text-slate-400 border-slate-200 line-through'}`}>
                           {rol.acciones.puedeGestionar2faOtros ? <Check className="w-3 h-3 text-emerald-600" /> : <X className="w-3 h-3" />}
                           <span>Gestionar 2FA Otros</span>
+                        </span>
+
+                        <span className={`px-1.5 py-0.5 rounded border flex items-center gap-1 col-span-2 ${rol.acciones.puedeEntregarElementos ? 'bg-amber-50 text-amber-800 border-amber-200 font-semibold' : 'bg-slate-50 text-slate-400 border-slate-200 line-through'}`}>
+                          {rol.acciones.puedeEntregarElementos ? <Check className="w-3 h-3 text-amber-600" /> : <X className="w-3 h-3" />}
+                          <span>Emitir Entrega de Elementos (Logística)</span>
                         </span>
                       </div>
                     </div>
@@ -2084,20 +2319,20 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                 </label>
               </div>
 
-              {/* Permiso Especial: Resetear Contadores Oficiales */}
+              {/* Permiso Especial: Contadores y Numeradores Oficiales */}
               <div className="p-3.5 bg-rose-50/80 border border-rose-200 rounded-xl space-y-1.5 shadow-2xs">
                 <label className="flex items-start gap-2.5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={formRol === 'superusuario' ? true : formPuedeResetearContadores}
-                    disabled={formRol === 'superusuario'}
+                    disabled={formRol === 'superusuario' || formEsSoloLectura}
                     onChange={(e) => setFormPuedeResetearContadores(e.target.checked)}
                     className="w-4 h-4 text-rose-700 rounded border-slate-300 focus:ring-rose-500 mt-0.5"
                   />
                   <div>
                     <span className="font-bold text-rose-950 block text-xs flex items-center gap-1.5">
                       <RotateCcw className="w-3.5 h-3.5 text-rose-700" />
-                      <span>¿Permitir resetear o modificar contadores oficiales?</span>
+                      <span>¿Permitir ver, ajustar y resetear contadores oficiales?</span>
                       {formRol === 'superusuario' && (
                         <span className="text-[10px] text-purple-700 font-bold bg-purple-100 px-1.5 py-0.2 rounded border border-purple-200">
                           Automático (Superusuario)
@@ -2105,7 +2340,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                       )}
                     </span>
                     <span className="text-[11px] text-rose-900 block mt-0.5 leading-relaxed">
-                      Autoriza a resetear a 0001 o alterar los numeradores correlativos anuales de <strong>Criminalística (LC)</strong>, <strong>Seguridad Vial</strong> e <strong>Inspecciones Oculares (I.O.)</strong>.
+                      Habilita el botón <strong># CONTADOR</strong> y el panel de contadores anuales de <strong>Criminalística (LC)</strong>, <strong>Seguridad Vial</strong> e <strong>Inspecciones Oculares (I.O.)</strong>. Si permanece desmarcado, los contadores no serán visibles ni utilizables para este usuario.
                     </span>
                   </div>
                 </label>
@@ -2256,6 +2491,154 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                   </div>
                 );
               })()}
+
+              {/* Permiso Especial: Emitir Novedades y Gestionar Usuarios */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3.5 bg-sky-50/70 border border-sky-200 rounded-xl space-y-1 shadow-2xs">
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formRol === 'superusuario' ? true : formEsSoloLectura ? false : formPuedeEmitirNovedades}
+                      disabled={formRol === 'superusuario' || formEsSoloLectura}
+                      onChange={(e) => setFormPuedeEmitirNovedades(e.target.checked)}
+                      className="w-4 h-4 text-sky-700 rounded border-slate-300 focus:ring-sky-500 mt-0.5"
+                    />
+                    <div>
+                      <span className="font-bold text-sky-950 block text-xs flex items-center gap-1">
+                        <Bell className="w-3.5 h-3.5 text-sky-700" />
+                        <span>¿Permitir emitir Novedades?</span>
+                      </span>
+                      <span className="text-[10px] text-sky-900 block mt-0.5 leading-relaxed">
+                        Habilita redactar y enviar avisos o novedades hacia otras dependencias.
+                      </span>
+                    </div>
+                  </label>
+                </div>
+
+                <div className="p-3.5 bg-purple-50/70 border border-purple-200 rounded-xl space-y-1 shadow-2xs">
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formRol === 'superusuario' ? true : formEsSoloLectura ? false : formPuedeGestionarUsuarios}
+                      disabled={formRol === 'superusuario' || formEsSoloLectura}
+                      onChange={(e) => setFormPuedeGestionarUsuarios(e.target.checked)}
+                      className="w-4 h-4 text-purple-700 rounded border-slate-300 focus:ring-purple-500 mt-0.5"
+                    />
+                    <div>
+                      <span className="font-bold text-purple-950 block text-xs flex items-center gap-1">
+                        <Users className="w-3.5 h-3.5 text-purple-700" />
+                        <span>¿Permitir gestionar Usuarios y Roles?</span>
+                      </span>
+                      <span className="text-[10px] text-purple-900 block mt-0.5 leading-relaxed">
+                        Autoriza administrar cuentas de usuario y perfiles institucionales.
+                      </span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              {/* Permisos Granulares para Nómina de Personal y Grupos de Guardia */}
+              <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-2.5 shadow-2xs">
+                <div>
+                  <span className="font-bold text-emerald-950 text-xs flex items-center gap-1.5">
+                    <UserCheck className="w-4 h-4 text-emerald-700" />
+                    <span>Nómina de Personal y Grupos de Guardia (Modo Solo Lista vs. Detalle/Edición)</span>
+                  </span>
+                  <span className="text-[11px] text-emerald-900 block mt-0.5 leading-relaxed">
+                    Si el usuario tiene habilitado el módulo <strong>Personal Policial</strong> o <strong>Grupos de Guardia</strong> pero estas opciones permanecen desmarcadas, únicamente verá una lista básica sin legajos, DNI, armamento ni opciones de edición.
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <label className="flex items-start gap-2 p-2.5 bg-white rounded-lg border border-emerald-200 cursor-pointer hover:border-emerald-400">
+                    <input
+                      type="checkbox"
+                      checked={formRol === 'superusuario' ? true : formPuedeVerDetallePersonal}
+                      disabled={formRol === 'superusuario'}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setFormPuedeVerDetallePersonal(checked);
+                        if (!checked) setFormPuedeEditarPersonal(false);
+                      }}
+                      className="w-4 h-4 text-emerald-700 rounded mt-0.5"
+                    />
+                    <div>
+                      <span className="font-bold text-emerald-950 block text-xs">
+                        Personal: Ver Detalles y Legajos
+                      </span>
+                      <span className="text-[10px] text-slate-600 block leading-tight">
+                        Ver DNI, armamento, chalecos, licencias, cumpleaños y reportes PDF.
+                      </span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-2 p-2.5 bg-white rounded-lg border border-emerald-200 cursor-pointer hover:border-emerald-400">
+                    <input
+                      type="checkbox"
+                      checked={formRol === 'superusuario' ? true : formEsSoloLectura ? false : formPuedeEditarPersonal}
+                      disabled={formRol === 'superusuario' || formEsSoloLectura}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setFormPuedeEditarPersonal(checked);
+                        if (checked) setFormPuedeVerDetallePersonal(true);
+                      }}
+                      className="w-4 h-4 text-emerald-700 rounded mt-0.5"
+                    />
+                    <div>
+                      <span className="font-bold text-emerald-950 block text-xs">
+                        Personal: Cargar, Editar y Trasladar
+                      </span>
+                      <span className="text-[10px] text-slate-600 block leading-tight">
+                        Crear, modificar, trasladar de delegación y eliminar efectivos.
+                      </span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-2 p-2.5 bg-white rounded-lg border border-teal-200 cursor-pointer hover:border-teal-400">
+                    <input
+                      type="checkbox"
+                      checked={formRol === 'superusuario' ? true : formPuedeVerDetalleGrupos}
+                      disabled={formRol === 'superusuario'}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setFormPuedeVerDetalleGrupos(checked);
+                        if (!checked) setFormPuedeEditarGrupos(false);
+                      }}
+                      className="w-4 h-4 text-teal-700 rounded mt-0.5"
+                    />
+                    <div>
+                      <span className="font-bold text-teal-950 block text-xs">
+                        Grupos: Ver Detalles y Nómina PDF
+                      </span>
+                      <span className="text-[10px] text-slate-600 block leading-tight">
+                        Ver tarjetas detalladas, DNI de integrantes, estadísticas y PDF.
+                      </span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-2 p-2.5 bg-white rounded-lg border border-teal-200 cursor-pointer hover:border-teal-400">
+                    <input
+                      type="checkbox"
+                      checked={formRol === 'superusuario' ? true : formEsSoloLectura ? false : formPuedeEditarGrupos}
+                      disabled={formRol === 'superusuario' || formEsSoloLectura}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setFormPuedeEditarGrupos(checked);
+                        if (checked) setFormPuedeVerDetalleGrupos(true);
+                      }}
+                      className="w-4 h-4 text-teal-700 rounded mt-0.5"
+                    />
+                    <div>
+                      <span className="font-bold text-teal-950 block text-xs">
+                        Grupos: Crear, Editar y Gestionar
+                      </span>
+                      <span className="text-[10px] text-slate-600 block leading-tight">
+                        Crear grupos, asignar o quitar efectivos y eliminar grupos.
+                      </span>
+                    </div>
+                  </label>
+                </div>
+              </div>
 
               {/* Módulos Permitidos agrupados por Carpeta */}
               <div className="space-y-2 pt-1">
@@ -2555,9 +2938,10 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
         onClose={() => setIsRolModalOpen(false)}
         rolToEdit={editingRol}
         config={config}
-        onSaveRol={(rol) => {
+        assignedUsersCount={editingRol ? getUsuariosCountByRol(editingRol) : 0}
+        onSaveRol={(rol, syncAssignedUsers) => {
           if (onSaveRol) {
-            onSaveRol(rol);
+            onSaveRol(rol, syncAssignedUsers);
           }
         }}
       />

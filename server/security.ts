@@ -786,6 +786,7 @@ export function isConfigOperativeCounterUpdate(existingItem: any, incomingItem: 
     'ultimoNroIntervencionCriminalistica',
     'ultimoNroIntervencionAccidentologica',
     'ultimoNroIO',
+    'ultimaHoraIntervencion',
     'updatedAt',
   ]);
   const keys = new Set([...Object.keys(existingItem), ...Object.keys(incomingItem)]);
@@ -942,6 +943,39 @@ export function filterDatabaseForUser(db: SispolDatabase, user: any): Partial<Si
         (s: any) => !isSerieHiddenForUserServer(s, user)
       );
     }
+
+    const canSeePersonalDetails =
+      userHoldsFlag(user, 'puedeVerDetallePersonal', db) ||
+      userHoldsFlag(user, 'puedeEditarPersonal', db);
+    if (!canSeePersonalDetails && Array.isArray(result.personal)) {
+      const needsDniLookup = userHasAnyModule(user, [
+        'licencias',
+        'recargos',
+        'causas-policiales',
+        'guardias',
+        'licenciados',
+      ]);
+      const needsFechaIngreso = userHasAnyModule(user, ['licencias']);
+      const needsArmasChaleco = userHasAnyModule(user, ['inventario']);
+
+      result.personal = result.personal.map((p: any) => {
+        if (!p || typeof p !== 'object') return p;
+        return {
+          id: p.id,
+          delegacionId: p.delegacionId,
+          jerarquia: p.jerarquia,
+          apellidoYNombre: p.apellidoYNombre,
+          seccionGrupo: p.seccionGrupo,
+          activo: p.activo,
+          destinoActual: p.destinoActual,
+          ...(needsDniLookup ? { dni: p.dni } : { dni: '' }),
+          ...(needsFechaIngreso ? { fechaIngreso: p.fechaIngreso } : {}),
+          ...(needsArmasChaleco
+            ? { armamento: p.armamento, chaleco: p.chaleco }
+            : {}),
+        };
+      });
+    }
   }
 
   return result;
@@ -1035,11 +1069,24 @@ export function canManageOtherUsers2fa(
   return { allowed: true };
 }
 
-function userHoldsFlag(user: any, flag: string): boolean {
+function userHoldsFlag(user: any, flag: string, db?: SispolDatabase): boolean {
   if (!user) return false;
   if (isSuperusuario(user)) return true;
-  if (user[flag] === true) return true;
-  if (user.accionesPersonalizadas && user.accionesPersonalizadas[flag] === true) return true;
+  if (typeof user[flag] === 'boolean') return user[flag];
+  if (user.accionesPersonalizadas && typeof user.accionesPersonalizadas[flag] === 'boolean') {
+    return user.accionesPersonalizadas[flag];
+  }
+  if (db && Array.isArray(db.roles)) {
+    const matchedRol = db.roles.find(
+      (r: any) =>
+        r &&
+        ((user.rolId && r.id === user.rolId) ||
+          String(r.nombre || '').toLowerCase() === String(user.rol || '').toLowerCase())
+    );
+    if (matchedRol && typeof matchedRol.acciones?.[flag] === 'boolean') {
+      return Boolean(matchedRol.acciones[flag]);
+    }
+  }
   return false;
 }
 
@@ -1055,6 +1102,11 @@ const PRIVILEGED_USER_FLAGS = [
   'puedeCambiarPasswordOtros',
   'puedeGestionar2faOtros',
   'puedeEntregarElementos',
+  'puedeEmitirNovedades',
+  'puedeVerDetallePersonal',
+  'puedeEditarPersonal',
+  'puedeVerDetalleGrupos',
+  'puedeEditarGrupos',
 ] as const;
 
 function isDireccionGeneralDelegationServer(delegacionId?: string, db?: SispolDatabase): boolean {
@@ -1165,6 +1217,12 @@ export function canWriteCollection(
     if (user.esSoloLectura && !existingItem) {
       return { allowed: false, reason: 'El perfil Solo Lectura no puede emitir novedades.' };
     }
+    if (
+      !existingItem &&
+      (user.puedeEmitirNovedades === false || user.accionesPersonalizadas?.puedeEmitirNovedades === false)
+    ) {
+      return { allowed: false, reason: 'No posee autorización para emitir novedades o avisos inter-delegaciones.' };
+    }
     const targetDel = incomingItem.origenDelegacionId || user.delegacionId;
     if (!canAccessDelegation(user, targetDel)) {
       return { allowed: false, reason: 'No autorizado para emitir novedades desde otra delegación.' };
@@ -1196,6 +1254,20 @@ export function canWriteCollection(
     };
   }
 
+  if (collection === 'personal' && !userHoldsFlag(user, 'puedeEditarPersonal', db)) {
+    return {
+      allowed: false,
+      reason: 'Su usuario solo tiene acceso de visualización en lista para Nómina de Personal (sin permiso para cargar, editar o trasladar).',
+    };
+  }
+
+  if (collection === 'grupos' && !userHoldsFlag(user, 'puedeEditarGrupos', db)) {
+    return {
+      allowed: false,
+      reason: 'Su usuario solo tiene acceso de visualización en lista para Grupos de Guardia (sin permiso para crear o editar).',
+    };
+  }
+
   // Validar permisos sobre Usuarios y Roles (anti-escalada de privilegios)
   if (collection === 'usuarios') {
     if (!canManageUsers(user)) {
@@ -1220,10 +1292,14 @@ export function canWriteCollection(
         'puedeRecargarOtrasDelegaciones',
         'puedeGestionarUsuarios',
         'puedeConfirmarFotografias',
-        'puedeEmitirNovedades',
         'puedeCambiarPasswordOtros',
         'puedeGestionar2faOtros',
         'puedeEntregarElementos',
+        'puedeEmitirNovedades',
+        'puedeVerDetallePersonal',
+        'puedeEditarPersonal',
+        'puedeVerDetalleGrupos',
+        'puedeEditarGrupos',
         'accionesPersonalizadas',
         'tiposMemosOcultos',
         'perfilFolio',
@@ -1298,7 +1374,7 @@ export function canWriteCollection(
     for (const flag of PRIVILEGED_USER_FLAGS) {
       const wantsFlag =
         incomingItem[flag] === true || incomingItem.accionesPersonalizadas?.[flag] === true;
-      if (wantsFlag && !userHoldsFlag(user, flag)) {
+      if (wantsFlag && !userHoldsFlag(user, flag, db)) {
         return { allowed: false, reason: `No puede otorgar el privilegio "${flag}" sin poseerlo.` };
       }
     }
@@ -1329,7 +1405,7 @@ export function canWriteCollection(
     }
     if (incomingItem.acciones && typeof incomingItem.acciones === 'object') {
       for (const flag of PRIVILEGED_USER_FLAGS) {
-        if (incomingItem.acciones[flag] === true && !userHoldsFlag(user, flag)) {
+        if (incomingItem.acciones[flag] === true && !userHoldsFlag(user, flag, db)) {
           return { allowed: false, reason: `No puede delegar "${flag}" en un rol sin poseer dicho privilegio.` };
         }
       }
@@ -1362,8 +1438,8 @@ export function canWriteCollection(
     if (!userHoldsFlag(user, 'puedeAdministrarModulos') && !userHasAnyModule(user, ['config']) && !isOperativeCounterOnly) {
       return { allowed: false, reason: 'No posee autorización para modificar la configuración institucional.' };
     }
-    // Verificar si intentó resetear contadores sin permiso
-    if (existingItem && !userHoldsFlag(user, 'puedeResetearContadores')) {
+    // Verificar privilegios de contadores/numeradores oficiales
+    if (existingItem && !userHoldsFlag(user, 'puedeResetearContadores', db)) {
       const decCrim =
         typeof incomingItem.ultimoNroIntervencionCriminalistica === 'number' &&
         incomingItem.ultimoNroIntervencionCriminalistica < (existingItem.ultimoNroIntervencionCriminalistica || 0);
@@ -1373,8 +1449,22 @@ export function canWriteCollection(
       const decIO =
         typeof incomingItem.ultimoNroIO === 'number' &&
         incomingItem.ultimoNroIO < (existingItem.ultimoNroIO || 0);
-      if (decCrim || decAcc || decIO) {
-        return { allowed: false, reason: 'No posee autorización para resetear o disminuir contadores oficiales.' };
+      const changedStartNumbers =
+        (incomingItem.inicioNroIntervencionCriminalistica !== undefined &&
+          incomingItem.inicioNroIntervencionCriminalistica !== existingItem.inicioNroIntervencionCriminalistica) ||
+        (incomingItem.inicioNroIntervencionAccidentologica !== undefined &&
+          incomingItem.inicioNroIntervencionAccidentologica !== existingItem.inicioNroIntervencionAccidentologica) ||
+        (incomingItem.inicioNroIO !== undefined &&
+          incomingItem.inicioNroIO !== existingItem.inicioNroIO);
+      const changedLastCounters =
+        (incomingItem.ultimoNroIntervencionCriminalistica !== undefined &&
+          incomingItem.ultimoNroIntervencionCriminalistica !== existingItem.ultimoNroIntervencionCriminalistica) ||
+        (incomingItem.ultimoNroIntervencionAccidentologica !== undefined &&
+          incomingItem.ultimoNroIntervencionAccidentologica !== existingItem.ultimoNroIntervencionAccidentologica) ||
+        (incomingItem.ultimoNroIO !== undefined &&
+          incomingItem.ultimoNroIO !== existingItem.ultimoNroIO);
+      if (decCrim || decAcc || decIO || changedStartNumbers || (changedLastCounters && !isOperativeCounterOnly)) {
+        return { allowed: false, reason: 'No posee autorización para visualizar, configurar o resetear contadores oficiales.' };
       }
     }
     // Verificar administración de estructura de módulos
@@ -1578,6 +1668,14 @@ export function canDeleteCollection(
 
   if (!hasModuleAccessForCollection(user, collection, 'write')) {
     return { allowed: false, reason: `No posee acceso habilitado al módulo requerido para eliminar en "${collection}".` };
+  }
+
+  if (collection === 'personal' && !userHoldsFlag(user, 'puedeEditarPersonal', db)) {
+    return { allowed: false, reason: 'No posee autorización para eliminar registros de Nómina de Personal.' };
+  }
+
+  if (collection === 'grupos' && !userHoldsFlag(user, 'puedeEditarGrupos', db)) {
+    return { allowed: false, reason: 'No posee autorización para eliminar Grupos de Guardia.' };
   }
 
   if (collection === 'usuarios') {

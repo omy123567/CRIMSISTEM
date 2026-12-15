@@ -761,13 +761,20 @@ export interface AccionesRol {
   puedeVerOtrasDelegaciones: boolean;        // Conmutar y visualizar datos de otras delegaciones
   puedeModificarActuacionesCargadas: boolean;// Modificar actuaciones/partes/intervenciones ya guardadas/cerradas
   puedeAdministrarModulos: boolean;          // Ordenar y jerarquizar estructura de menú / submódulos
-  puedeResetearContadores: boolean;          // Resetear numeradores oficiales (LC, SV, IO, Folios)
+  puedeResetearContadores: boolean;          // Visualizar, ajustar y resetear contadores y numeradores oficiales (LC, SV, IO)
   puedeRecargarOtrasDelegaciones: boolean;   // Asignar recargos operativos a delegaciones ajenas
   puedeGestionarUsuarios: boolean;           // Crear, editar y administrar usuarios y roles
   puedeConfirmarFotografias?: boolean;       // Validar y confirmar cantidad de fotografías en Inspecciones Oculares
   puedeCambiarPasswordOtros?: boolean;       // Cambiar contraseñas de otros usuarios
   puedeGestionar2faOtros?: boolean;          // Activar o desactivar Google Authenticator (2FA) de otros usuarios
   puedeEntregarElementos?: boolean;          // Emitir entregas de elementos (por defecto exclusivo de Dirección General)
+  puedeEmitirNovedades?: boolean;            // Emitir avisos o novedades inter-delegaciones
+
+  // Permisos granulares de Nómina de Personal y Grupos de Guardia
+  puedeVerDetallePersonal?: boolean;         // Ver legajos completos, DNI, armamento, chalecos y reportes de Personal
+  puedeEditarPersonal?: boolean;             // Crear, editar, trasladar y eliminar efectivos en Nómina de Personal
+  puedeVerDetalleGrupos?: boolean;           // Ver integrantes detallados, DNI, funciones sugeridas y estadísticas de Grupos
+  puedeEditarGrupos?: boolean;               // Crear, editar, asignar efectivos y eliminar Grupos de Guardia
 }
 
 export type ColorRol = 'blue' | 'purple' | 'emerald' | 'amber' | 'rose' | 'indigo' | 'cyan' | 'slate';
@@ -913,6 +920,9 @@ export interface UsuarioSistema {
   // Permiso específico: Cargar o asignar recargos a otras delegaciones
   puedeRecargarOtrasDelegaciones?: boolean;
 
+  // Permiso específico: Administrar cuentas de usuarios y roles
+  puedeGestionarUsuarios?: boolean;
+
   // Permiso específico: Validar y confirmar cantidad de fotografías en Inspecciones Oculares
   puedeConfirmarFotografias?: boolean;
 
@@ -927,6 +937,12 @@ export interface UsuarioSistema {
 
   // Permiso específico: Emitir entregas de elementos a Delegaciones u Oficinas (por defecto solo Dirección General)
   puedeEntregarElementos?: boolean;
+
+  // Permisos granulares de Nómina de Personal y Grupos de Guardia
+  puedeVerDetallePersonal?: boolean;
+  puedeEditarPersonal?: boolean;
+  puedeVerDetalleGrupos?: boolean;
+  puedeEditarGrupos?: boolean;
 
   // Tipos o series de folios ocultos/quitados en Memos y Notas para este usuario
   tiposMemosOcultos?: string[];

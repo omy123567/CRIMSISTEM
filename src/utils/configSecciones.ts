@@ -125,11 +125,17 @@ export function getAllowedConfigSections(
     user.esSoloLectura || user.rol === 'Solo Lectura (Auditor / Consulta)'
   );
 
+  const canResetear = Boolean(
+    !isSoloLectura &&
+      (user.puedeResetearContadores || user.accionesPersonalizadas?.puedeResetearContadores)
+  );
+
   if (Array.isArray(user.configSeccionesPermitidas)) {
     const allowedSet = new Set(
       user.configSeccionesPermitidas.filter((id): id is ConfigSectionId => {
         if (!VALID_CONFIG_SECTION_IDS.has(id as ConfigSectionId)) return false;
         if (id === 'delegaciones') return false; // Solo Superusuario
+        if (id === 'numeradores' && !canResetear) return false;
         if (isSoloLectura && (id === 'backup' || id === 'periodo' || id === 'numeradores' || id === 'estructura')) {
           return false;
         }

@@ -57,7 +57,7 @@ import {
   getNextIoNumber,
   sanitizeUltimoNroIO,
 } from '../../utils/numeracionUtils';
-import { getCrudPermissions } from '../../utils/permisosUtils';
+import { getCrudPermissions, canUseContadores } from '../../utils/permisosUtils';
 import { formatEfectivoCorto, getPersonalPolicialEfectivos } from '../../utils/personalPolicialUtils';
 
 interface InspeccionesViewProps {
@@ -92,6 +92,7 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
   onNavigateToGuardias,
 }) => {
   const { canCreate, canEdit, canDelete } = getCrudPermissions(currentUser);
+  const puedeContadores = canUseContadores(currentUser);
   const añoActual = useMemo(() => new Date().getFullYear(), []);
 
   const puedeVerTodasDelegaciones = useMemo(() => {
@@ -558,7 +559,7 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
 
   // RESETEAR CONTADOR A 1
   const handleConfirmResetContador = () => {
-    if (!canEdit) return;
+    if (!puedeContadores || !canEdit) return;
     if (onSaveConfig) {
       onSaveConfig({
         ...config,
@@ -676,74 +677,76 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* PANEL SUPERIOR: CONTROL DEL NUMERADOR CON RESET DIRECTO A 1 */}
-      <div className="bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white p-3.5 sm:px-5 rounded-xl shadow-md border border-blue-900 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-blue-500/20 rounded-lg border border-blue-400/30">
-            <Hash className="w-4 h-4 text-blue-300" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-white text-xs sm:text-sm">
-                Control de Numerador de Inspecciones Oculares (I.O.)
-              </span>
-              <span className="bg-blue-600/50 text-blue-200 border border-blue-400/30 text-[10px] font-mono px-2 py-0.2 rounded font-bold">
-                {config.siglasDependencia || 'DPC'} / {añoActual}
-              </span>
+      {/* PANEL SUPERIOR: CONTROL DEL NUMERADOR (SOLO CON PERMISO DE CONTADORES) */}
+      {puedeContadores && (
+        <div className="bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white p-3.5 sm:px-5 rounded-xl shadow-md border border-blue-900 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-blue-500/20 rounded-lg border border-blue-400/30">
+              <Hash className="w-4 h-4 text-blue-300" />
             </div>
-            <p className="text-[11px] text-blue-200 flex flex-wrap items-center gap-2 mt-0.5">
-              <span>
-                Próxima I.O. a emitir:{' '}
-                <strong className="text-amber-300 font-mono font-bold">
-                  {formatNroIO(proximoNroIO, añoActual)}
-                </strong>
-              </span>
-              <span>•</span>
-              <span>
-                Último cargado: <strong className="text-white font-mono">#{ultimoLoadedIO}</strong>
-              </span>
-              <span>•</span>
-              <span className="text-emerald-300 font-semibold">
-                ✓ Correlativo sin repetidos (LC + Seg. Vial + Manuales)
-              </span>
-            </p>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-white text-xs sm:text-sm">
+                  Control de Numerador de Inspecciones Oculares (I.O.)
+                </span>
+                <span className="bg-blue-600/50 text-blue-200 border border-blue-400/30 text-[10px] font-mono px-2 py-0.2 rounded font-bold">
+                  {config.siglasDependencia || 'DPC'} / {añoActual}
+                </span>
+              </div>
+              <p className="text-[11px] text-blue-200 flex flex-wrap items-center gap-2 mt-0.5">
+                <span>
+                  Próxima I.O. a emitir:{' '}
+                  <strong className="text-amber-300 font-mono font-bold">
+                    {formatNroIO(proximoNroIO, añoActual)}
+                  </strong>
+                </span>
+                <span>•</span>
+                <span>
+                  Último cargado: <strong className="text-white font-mono">#{ultimoLoadedIO}</strong>
+                </span>
+                <span>•</span>
+                <span className="text-emerald-300 font-semibold">
+                  ✓ Correlativo sin repetidos (LC + Seg. Vial + Manuales)
+                </span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 self-end md:self-center">
+            {/* BOTÓN RESETEAR CONTADOR A 1 */}
+            {onSaveConfig && canEdit && (
+              <button
+                onClick={() => setIsResetModalOpen(true)}
+                className="px-3 py-1.5 bg-red-800/90 hover:bg-red-700 text-white border border-red-600/50 rounded-lg font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                title="Resetear el numerador para que comience en 001"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-red-200" />
+                <span>Resetear Contador a 1</span>
+              </button>
+            )}
+
+            {onSaveConfig && canEdit && (
+              <button
+                onClick={() => setIsControlNumeradorOpen(true)}
+                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                title="Configurar y ajustar números de numeradores oficiales"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-blue-200" />
+                <span>Ajustar Numerador</span>
+              </button>
+            )}
+
+            <button
+              onClick={() => generarPdfReporteInspeccionesOcularesPorTipo(listaConsolidada, config)}
+              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+              title="Exportar Reporte Estadístico de I.O. en PDF"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Reporte PDF</span>
+            </button>
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2 self-end md:self-center">
-          {/* BOTÓN RESETEAR CONTADOR A 1 */}
-          {onSaveConfig && canEdit && (
-            <button
-              onClick={() => setIsResetModalOpen(true)}
-              className="px-3 py-1.5 bg-red-800/90 hover:bg-red-700 text-white border border-red-600/50 rounded-lg font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
-              title="Resetear el numerador para que comience en 001"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-red-200" />
-              <span>Resetear Contador a 1</span>
-            </button>
-          )}
-
-          {onSaveConfig && canEdit && (
-            <button
-              onClick={() => setIsControlNumeradorOpen(true)}
-              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-              title="Configurar y ajustar números de numeradores oficiales"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-blue-200" />
-              <span>Ajustar Numerador</span>
-            </button>
-          )}
-
-          <button
-            onClick={() => generarPdfReporteInspeccionesOcularesPorTipo(listaConsolidada, config)}
-            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
-            title="Exportar Reporte Estadístico de I.O. en PDF"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Reporte PDF</span>
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Notificación de éxito o error en operaciones rápidas */}
       {quickErrorMsg && (
@@ -798,6 +801,17 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {!puedeContadores && (
+            <button
+              type="button"
+              onClick={() => generarPdfReporteInspeccionesOcularesPorTipo(listaConsolidada, config)}
+              className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              title="Exportar Reporte Estadístico de I.O. en PDF"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Reporte PDF</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setMostrarStats((v) => !v)}
@@ -1690,9 +1704,10 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
       )}
 
       {/* Modal Control de Numerador Oficial */}
-      {isControlNumeradorOpen && onSaveConfig && (
+      {isControlNumeradorOpen && onSaveConfig && puedeContadores && (
         <ControlNumeradorModal
           config={config}
+          currentUser={currentUser}
           onSaveConfig={(updatedCfg) => {
             onSaveConfig(updatedCfg);
             setIsControlNumeradorOpen(false);
@@ -1702,15 +1717,17 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
       )}
 
       {/* Modal Confirmación Resetear Contador a 1 */}
-      <ConfirmModal
-        isOpen={isResetModalOpen}
-        title="Resetear Contador de Inspecciones Oculares"
-        message={`¿Confirma reiniciar el contador de Inspecciones Oculares (I.O.) para que la próxima acta comience desde el N° 001/${añoActual}?`}
-        confirmLabel="Sí, Reiniciar a N° 001"
-        isDestructive={false}
-        onConfirm={handleConfirmResetContador}
-        onClose={() => setIsResetModalOpen(false)}
-      />
+      {puedeContadores && (
+        <ConfirmModal
+          isOpen={isResetModalOpen}
+          title="Resetear Contador de Inspecciones Oculares"
+          message={`¿Confirma reiniciar el contador de Inspecciones Oculares (I.O.) para que la próxima acta comience desde el N° 001/${añoActual}?`}
+          confirmLabel="Sí, Reiniciar a N° 001"
+          isDestructive={false}
+          onConfirm={handleConfirmResetContador}
+          onClose={() => setIsResetModalOpen(false)}
+        />
+      )}
 
       {/* Visor Preliminar con Zoom */}
       <FilePreviewModal

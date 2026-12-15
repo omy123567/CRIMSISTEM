@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { registrarAuditoria } from '../../services/auditService';
+import { canUseContadores } from '../../utils/permisosUtils';
 
 interface ControlNumeradorModalProps {
   config: ConfiguracionSistema;
@@ -29,9 +30,8 @@ export const ControlNumeradorModal: React.FC<ControlNumeradorModalProps> = ({
   onSaveConfig,
   onClose,
 }) => {
-  // Permiso de reseteo: solo Superusuario o usuarios con permiso explícito
-  const puedeResetear =
-    currentUser?.rol === 'superusuario' || Boolean(currentUser?.puedeResetearContadores);
+  // Permiso estricto: solo Superusuario o usuarios con permiso explícito de Contadores
+  const puedeResetear = canUseContadores(currentUser);
 
   // Contadores Criminalística (LC)
   const [inicioCrim, setInicioCrim] = useState<number>(
@@ -136,6 +136,7 @@ export const ControlNumeradorModal: React.FC<ControlNumeradorModalProps> = ({
   };
 
   const handleSave = () => {
+    if (!puedeResetear) return;
     onSaveConfig({
       ...config,
       inicioNroIntervencionCriminalistica: inicioCrim,
@@ -157,6 +158,37 @@ export const ControlNumeradorModal: React.FC<ControlNumeradorModalProps> = ({
   const codigoEjemploCrim = `INTERVENCIÓN CRIMINALÍSTICA Nº    ${proximoCrim}    /${añoActual}-${siglas}.`;
   const codigoEjemploAcc = `INTERVENCIÓN ACCIDENTOLÓGICA Nº    ${proximoAcc}    /${añoActual}-${siglas}.`;
   const codigoEjemploIO = `I.O. Nº ${String(proximoIO).padStart(3, '0')}/${añoActual}`;
+
+  if (!puedeResetear) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75 backdrop-blur-xs">
+        <div className="bg-white rounded-2xl shadow-2xl border border-rose-200 w-full max-w-md p-6 space-y-4">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 bg-rose-100 text-rose-700 rounded-xl shrink-0">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Acceso Restringido a Contadores Oficiales
+              </h3>
+              <p className="text-xs text-slate-600 mt-1">
+                Su usuario o rol no posee el permiso habilitado para visualizar o modificar los contadores y numeradores oficiales.
+              </p>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 bg-slate-900 hover:bg-black text-white rounded-lg text-xs font-bold cursor-pointer"
+            >
+              Cerrar
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">

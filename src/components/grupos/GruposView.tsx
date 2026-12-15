@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { GrupoPersonal, Personal, ConfiguracionSistema, UsuarioSistema } from '../../types/police';
-import { getCrudPermissions } from '../../utils/permisosUtils';
+import { getGruposPermissions } from '../../utils/permisosUtils';
 import {
   Users,
   Search,
@@ -12,6 +12,7 @@ import {
   Sparkles,
   Download,
   BarChart3,
+  Lock,
 } from 'lucide-react';
 import { GrupoModal } from './GrupoModal';
 import jsPDF from 'jspdf';
@@ -47,7 +48,12 @@ export const GruposView: React.FC<GruposViewProps> = ({
   onDeleteGrupo,
   onNavigateToGuardias,
 }) => {
-  const { canCreate, canEdit, canDelete } = getCrudPermissions(currentUser);
+  const {
+    canViewDetails,
+    canCreateGrupos,
+    canEditGrupos,
+    canDeleteGrupos,
+  } = getGruposPermissions(currentUser);
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroEstado, setFiltroEstado] = useState<'todos' | 'activos' | 'inactivos'>('todos');
   const [filtroJefe, setFiltroJefe] = useState('todos');
@@ -72,17 +78,17 @@ export const GruposView: React.FC<GruposViewProps> = ({
     return gruposList.filter((g) => {
       const term = searchTerm.toLowerCase();
       const matchName = g.nombre.toLowerCase().includes(term);
-      const matchDesc = (g.descripcion || '').toLowerCase().includes(term);
+      const matchDesc = canViewDetails && (g.descripcion || '').toLowerCase().includes(term);
       const matchJefe = (g.jefeGrupo || '').toLowerCase().includes(term);
 
-      // Buscar también si contiene a un personal específico por nombre o dni
+      // Buscar también si contiene a un personal específico (solo permitir buscar por DNI si posee detalle)
       const matchPersonal = g.personalIds.some((pId) => {
         const p = personalList.find((item) => item.id === pId);
         if (!p) return false;
         return (
           p.apellidoYNombre.toLowerCase().includes(term) ||
-          p.dni.includes(term) ||
-          p.jerarquia.toLowerCase().includes(term)
+          p.jerarquia.toLowerCase().includes(term) ||
+          (canViewDetails && p.dni.includes(term))
         );
       });
 
@@ -95,7 +101,7 @@ export const GruposView: React.FC<GruposViewProps> = ({
 
       return (matchName || matchDesc || matchJefe || matchPersonal) && matchEstado && matchJefeSelect;
     });
-  }, [gruposList, searchTerm, filtroEstado, filtroJefe, personalList]);
+  }, [gruposList, searchTerm, filtroEstado, filtroJefe, personalList, canViewDetails]);
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
@@ -279,34 +285,40 @@ export const GruposView: React.FC<GruposViewProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Organización de secciones de guardias, designación de efectivos y funciones automáticas para el Parte de Novedades.
+            {canViewDetails
+              ? 'Organización de secciones de guardias, designación de efectivos y funciones automáticas para el Parte de Novedades.'
+              : 'Listado básico de grupos y secciones de guardia (Modo Solo Lista).'}
           </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setShowStats((prev) => !prev)}
-            className={`px-3 py-2 border rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-              showStats
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <BarChart3 className="w-4 h-4" />
-            <span>Estadísticas</span>
-          </button>
+          {canViewDetails && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowStats((prev) => !prev)}
+                className={`px-3 py-2 border rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  showStats
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <BarChart3 className="w-4 h-4" />
+                <span>Estadísticas</span>
+              </button>
 
-          <button
-            onClick={handleExportPdf}
-            className="px-3.5 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-            title="Descargar PDF de nómina de grupos"
-          >
-            <Download className="w-4 h-4 text-slate-500" />
-            <span className="hidden sm:inline">Exportar Nómina</span>
-          </button>
+              <button
+                onClick={handleExportPdf}
+                className="px-3.5 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                title="Descargar PDF de nómina de grupos"
+              >
+                <Download className="w-4 h-4 text-slate-500" />
+                <span className="hidden sm:inline">Exportar Nómina</span>
+              </button>
+            </>
+          )}
 
-          {canCreate && (
+          {canCreateGrupos && (
             <button
               onClick={() => {
                 setSelectedGrupo(null);
@@ -321,7 +333,16 @@ export const GruposView: React.FC<GruposViewProps> = ({
         </div>
       </div>
 
-      {showStats && (
+      {!canViewDetails && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-950 px-4 py-3 rounded-xl text-xs flex items-center gap-2.5 shadow-2xs">
+          <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+          <span>
+            <strong>Modo Solo Lista:</strong> Su usuario visualiza únicamente el listado básico de grupos y sus integrantes sin detalles ni permisos de edición.
+          </span>
+        </div>
+      )}
+
+      {canViewDetails && showStats && (
         <ModuleStatsPanel
           title="Estadísticas de Grupos y Secciones de Guardia"
           subtitle="Distribución de efectivos asignados y estado operativo de secciones"
@@ -406,12 +427,12 @@ export const GruposView: React.FC<GruposViewProps> = ({
         </div>
       </CollapsibleFilterBar>
 
-      {/* Grilla de Grupos */}
+      {/* Grilla o Lista de Grupos */}
       {filteredGrupos.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400">
           <Users className="w-12 h-12 mx-auto mb-3 opacity-30 text-blue-900" />
           <p className="text-sm font-medium">No se encontraron grupos con los criterios de búsqueda.</p>
-          {canCreate && (
+          {canCreateGrupos && (
             <button
               onClick={() => {
                 setSelectedGrupo(null);
@@ -422,6 +443,62 @@ export const GruposView: React.FC<GruposViewProps> = ({
               Crear el primer grupo de guardia
             </button>
           )}
+        </div>
+      ) : !canViewDetails ? (
+        /* MODO SOLO LISTA (SIN DETALLES NI EDICIÓN) */
+        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-xs">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-900 text-white font-semibold">
+              <tr>
+                <th className="py-3 px-4">Grupo / Sección</th>
+                <th className="py-3 px-4">Jefe / A Cargo</th>
+                <th className="py-3 px-4">Integrantes (Lista Básica)</th>
+                <th className="py-3 px-4 text-right">Estado</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-slate-700">
+              {filteredGrupos.map((grupo) => {
+                const members = grupo.personalIds
+                  .map((id) => personalList.find((p) => p.id === id))
+                  .filter(Boolean) as Personal[];
+                return (
+                  <tr key={grupo.id} className="hover:bg-slate-50 transition-colors align-top">
+                    <td className="py-3 px-4 font-bold text-slate-900">{grupo.nombre}</td>
+                    <td className="py-3 px-4 text-slate-700">
+                      {grupo.jefeGrupo || 'Sin designar'}
+                    </td>
+                    <td className="py-3 px-4">
+                      {members.length === 0 ? (
+                        <span className="text-slate-400 italic">Sin personal asignado</span>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {members.map((m) => (
+                            <span
+                              key={m.id}
+                              className="inline-block px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-800"
+                            >
+                              {m.jerarquia} {m.apellidoYNombre}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          grupo.activo
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-red-100 text-red-700'
+                        }`}
+                      >
+                        {grupo.activo ? 'Activo' : 'Inactivo'}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -458,7 +535,7 @@ export const GruposView: React.FC<GruposViewProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1">
-                      {canEdit && (
+                      {canEditGrupos && (
                         <button
                           onClick={() => {
                             setSelectedGrupo(grupo);
@@ -470,7 +547,7 @@ export const GruposView: React.FC<GruposViewProps> = ({
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
                       )}
-                      {canDelete && (
+                      {canDeleteGrupos && (
                         <button
                           onClick={() => setDeleteGrupoConfirm({ isOpen: true, grupo })}
                           className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
@@ -496,7 +573,7 @@ export const GruposView: React.FC<GruposViewProps> = ({
                       <Shield className="w-3.5 h-3.5 text-blue-700" />
                       Personal Integrante ({members.length})
                     </span>
-                    {canEdit && (
+                    {canEditGrupos && (
                       <button
                         onClick={() => {
                           setSelectedGrupo(grupo);
@@ -586,7 +663,7 @@ export const GruposView: React.FC<GruposViewProps> = ({
       )}
 
       {/* Modal de Grupo */}
-      {isModalOpen && (
+      {isModalOpen && (canCreateGrupos || canEditGrupos) && (
         <GrupoModal
           grupo={selectedGrupo}
           personalList={personalList}
@@ -600,19 +677,21 @@ export const GruposView: React.FC<GruposViewProps> = ({
       )}
 
       {/* Modal Confirmar Eliminación de Grupo */}
-      <ConfirmModal
-        isOpen={deleteGrupoConfirm.isOpen}
-        title="Eliminar Grupo de Guardia"
-        message={`¿Confirma eliminar definitivamente la sección o grupo "${deleteGrupoConfirm.grupo?.nombre || ''}"? Esta acción no afectará al personal individual.`}
-        confirmLabel="Eliminar Grupo"
-        isDestructive={true}
-        onConfirm={() => {
-          if (deleteGrupoConfirm.grupo) {
-            onDeleteGrupo(deleteGrupoConfirm.grupo.id);
-          }
-        }}
-        onClose={() => setDeleteGrupoConfirm({ isOpen: false, grupo: null })}
-      />
+      {canDeleteGrupos && (
+        <ConfirmModal
+          isOpen={deleteGrupoConfirm.isOpen}
+          title="Eliminar Grupo de Guardia"
+          message={`¿Confirma eliminar definitivamente la sección o grupo "${deleteGrupoConfirm.grupo?.nombre || ''}"? Esta acción no afectará al personal individual.`}
+          confirmLabel="Eliminar Grupo"
+          isDestructive={true}
+          onConfirm={() => {
+            if (deleteGrupoConfirm.grupo) {
+              onDeleteGrupo(deleteGrupoConfirm.grupo.id);
+            }
+          }}
+          onClose={() => setDeleteGrupoConfirm({ isOpen: false, grupo: null })}
+        />
+      )}
     </div>
   );
 };
