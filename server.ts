@@ -57,7 +57,12 @@ import {
   registerTrustedDeviceOnUser,
   canChangeOtherUsersPassword,
   canManageOtherUsers2fa,
+  DELEGATION_SCOPED_COLLECTIONS,
 } from './server/security';
+import {
+  normalizeBackupDataPayload,
+  prepareImportedCollectionItems,
+} from './src/utils/importBackupUtils';
 
 dotenv.config();
 
@@ -1327,6 +1332,36 @@ async function startServer() {
           itemToSave = applyIntegrityHashes(collection, itemToSave);
         }
 
+        if (collection === 'delegaciones') {
+          if (existingItem?.esPrincipal === true && itemToSave.activo === false) {
+            res.status(400).json({
+              error: 'No puede desactivar la Delegación Principal del sistema. Designe primero otra delegación como Principal.',
+            });
+            return;
+          }
+          if (existingItem?.esPrincipal === true && itemToSave.esPrincipal === false) {
+            if ((db.delegaciones || []).length > 1) {
+              res.status(400).json({
+                error: 'Para cambiar la Delegación Principal, edite o marque directamente la nueva delegación que desea fijar como Principal.',
+              });
+              return;
+            }
+            itemToSave.esPrincipal = true;
+          }
+          if (!existingItem && (!db.delegaciones || db.delegaciones.length === 0)) {
+            itemToSave.esPrincipal = true;
+          }
+          if (itemToSave.esPrincipal === true) {
+            itemToSave.activo = true;
+            if (Array.isArray(db.delegaciones)) {
+              db.delegaciones = db.delegaciones.map((d: any) =>
+                d.id === itemToSave.id ? d : { ...d, esPrincipal: false }
+              );
+              saveDatabase(db);
+            }
+          }
+        }
+
         saveItem(collection as keyof SispolDatabase, itemToSave);
 
         if (collection === 'usuarios' || collection === 'roles' || collection === 'delegaciones') {
@@ -1334,7 +1369,7 @@ async function startServer() {
           appendServerAudit(updatedDb, req, req.authUser, {
             modulo: collection === 'usuarios' ? 'Usuarios' : collection === 'roles' ? 'Roles' : 'Delegaciones',
             accion: existingItem ? 'MODIFICAR' : 'CREAR',
-            descripcion: `${existingItem ? 'Actualizó' : 'Creó'} registro en ${collection}: ${itemToSave.username || itemToSave.nombre || itemToSave.id}`,
+            descripcion: `${existingItem ? 'Actualizó' : 'Creó'} registro en ${collection}: ${itemToSave.username || itemToSave.nombre || itemToSave.id}${collection === 'delegaciones' && itemToSave.esPrincipal ? ' (Delegación Principal)' : ''}`,
             delegacionId: itemToSave.delegacionId || req.authUser.delegacionId,
           });
           saveDatabase(updatedDb);
@@ -1523,31 +1558,123 @@ async function startServer() {
 
   app.post('/api/data/restore', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
-      if (!isSuperusuario(req.authUser)) {
-        res.status(403).json({ error: 'Solo el Superusuario está autorizado a restaurar copias de seguridad integrales.' });
+      const superUsr = isSuperusuario(req.authUser);
+      const isAuthorizedAdmin =
+        req.authUser.rol === 'Administrador' &&
+        !req.authUser.esSoloLectura &&
+        hasModuleAccessForCollection(req.authUser, 'configuracion', 'write');
+
+      if (!superUsr && !isAuthorizedAdmin) {
+        res.status(403).json({
+          error: 'No posee autorización para restaurar o importar copias de seguridad en el servidor.',
+        });
         return;
       }
 
-      const { data } = req.body || {};
-      if (!data || typeof data !== 'object') {
+      if (!checkApiRateLimit(`restore:${req.authUser.id}`, 25, 60 * 60 * 1000)) {
+        res.status(429).json({ error: 'Límite temporal de restauraciones alcanzado. Reintente más tarde.' });
+        return;
+      }
+
+      const {
+        data: rawData,
+        mode: rawMode,
+        modulosARestaurar,
+        targetDelegacionId: rawTargetDelegacionId,
+      } = req.body || {};
+
+      const data = normalizeBackupDataPayload(rawData);
+      if (!data) {
         res.status(400).json({ error: 'Datos de restauración inválidos.' });
         return;
       }
 
+      const mode: 'merge' | 'replace' = rawMode === 'replace' ? 'replace' : 'merge';
+      if (mode === 'replace' && !superUsr && req.authUser.puedeEliminar !== true) {
+        res.status(403).json({
+          error: 'Requiere permiso de eliminación para ejecutar una restauración en modo Reemplazo.',
+        });
+        return;
+      }
+
+      const targetDelegacionId =
+        typeof rawTargetDelegacionId === 'string' && rawTargetDelegacionId.trim()
+          ? rawTargetDelegacionId.trim()
+          : undefined;
+
+      if (targetDelegacionId && targetDelegacionId !== 'PRESERVE' && !superUsr) {
+        if (!canAccessDelegation(req.authUser, targetDelegacionId)) {
+          res.status(403).json({
+            error: 'No posee autorización para importar datos en la delegación seleccionada.',
+          });
+          return;
+        }
+      }
+
+      const requestedCols =
+        Array.isArray(modulosARestaurar) && modulosARestaurar.length > 0
+          ? new Set(modulosARestaurar.filter((m: any) => typeof m === 'string'))
+          : null;
+
       await withDbWriteLock(() => {
         const currentDb = getDatabase();
-        const existingUsersMap = new Map((currentDb.usuarios || []).map((u: any) => [u.id, u]));
 
+        if (
+          targetDelegacionId &&
+          targetDelegacionId !== 'PRESERVE' &&
+          !(currentDb.delegaciones || []).some((d: any) => d.id === targetDelegacionId)
+        ) {
+          res.status(400).json({ error: 'La delegación destino especificada no existe.' });
+          return;
+        }
+
+        const existingUsersMap = new Map((currentDb.usuarios || []).map((u: any) => [u.id, u]));
         const restored: SispolDatabase = {
           ...currentDb,
           version: data.version || currentDb.version || 1,
         };
 
+        const forbiddenNonSuperCols = new Set([
+          'auditoria',
+          'usuarios',
+          'roles',
+          'delegaciones',
+          'configuracion',
+          'feriados',
+        ]);
+
+        const restauradosPorModulo: Record<string, number> = {};
+        let totalRestaurados = 0;
+
         for (const col of ALLOWED_COLLECTIONS) {
-          if (col === 'auditoria') continue; // mantener auditoría intacta + agregar lo importado si aplica
-          if (Array.isArray(data[col])) {
-            if (col === 'usuarios') {
-              restored.usuarios = data.usuarios.map((u: any) => {
+          if (requestedCols && !requestedCols.has(col)) continue;
+          const rawList = data[col];
+          if (!Array.isArray(rawList)) continue;
+
+          if (!superUsr) {
+            if (forbiddenNonSuperCols.has(col)) continue;
+            if (!hasModuleAccessForCollection(req.authUser, col, 'write')) continue;
+          }
+
+          if (col === 'auditoria') {
+            const currentAudit = Array.isArray(currentDb.auditoria) ? currentDb.auditoria : [];
+            const auditMap = new Map<string, any>();
+            for (const entry of currentAudit) {
+              if (entry?.id) auditMap.set(entry.id, entry);
+            }
+            for (const entry of rawList) {
+              if (entry && typeof entry === 'object' && entry.id && !auditMap.has(entry.id)) {
+                auditMap.set(entry.id, applyIntegrityHashes('auditoria', entry));
+              }
+            }
+            restored.auditoria = Array.from(auditMap.values());
+            continue;
+          }
+
+          if (col === 'usuarios') {
+            const sanitizedUsers = rawList
+              .filter((u: any) => u && typeof u === 'object' && u.id)
+              .map((u: any) => {
                 const prev = existingUsersMap.get(u.id);
                 const rawPass = typeof u.password === 'string' ? u.password.trim() : '';
                 const passwordHash =
@@ -1563,24 +1690,201 @@ async function startServer() {
                 delete clean.offlineVerifier;
                 return clean;
               });
+
+            if (mode === 'merge') {
+              const userMap = new Map<string, any>(
+                (currentDb.usuarios || []).map((u: any) => [u.id, u])
+              );
+              for (const u of sanitizedUsers) {
+                userMap.set(u.id, u);
+              }
+              restored.usuarios = Array.from(userMap.values());
             } else {
-              (restored[col] as any) = data[col].map((item: any) => applyIntegrityHashes(col, item));
+              const hasActiveSuper = sanitizedUsers.some(
+                (u: any) => u.activo && isSuperusuario(u)
+              );
+              if (!hasActiveSuper && req.authUser) {
+                sanitizedUsers.unshift(req.authUser);
+              }
+              restored.usuarios = sanitizedUsers;
+            }
+            restauradosPorModulo[col] = sanitizedUsers.length;
+            totalRestaurados += sanitizedUsers.length;
+            continue;
+          }
+
+          let scopedRaw = rawList;
+          if (!superUsr && (!targetDelegacionId || targetDelegacionId === 'PRESERVE')) {
+            scopedRaw = rawList.filter(
+              (item: any) =>
+                item &&
+                typeof item === 'object' &&
+                canAccessDelegation(req.authUser, item.delegacionId || req.authUser.delegacionId)
+            );
+          }
+
+          const prepared = prepareImportedCollectionItems({
+            collection: col,
+            items: scopedRaw,
+            targetDelegacionId,
+            delegacionesList: currentDb.delegaciones || [],
+            fallbackDelegacionId: superUsr ? undefined : req.authUser.delegacionId,
+          }).map((item: any) => applyIntegrityHashes(col, item));
+
+          const currentList = Array.isArray((currentDb as any)[col]) ? (currentDb as any)[col] : [];
+
+          if (mode === 'merge') {
+            const mergedMap = new Map<string, any>();
+            for (const existing of currentList) {
+              if (existing && typeof existing === 'object' && existing.id) {
+                mergedMap.set(existing.id, existing);
+              }
+            }
+            for (const incoming of prepared) {
+              if (incoming?.id) {
+                mergedMap.set(incoming.id, incoming);
+              }
+            }
+            (restored[col] as any) = Array.from(mergedMap.values());
+          } else {
+            if (
+              targetDelegacionId &&
+              targetDelegacionId !== 'PRESERVE' &&
+              DELEGATION_SCOPED_COLLECTIONS.has(col)
+            ) {
+              const preservedOthers = currentList.filter((item: any) => {
+                if (!item || typeof item !== 'object') return false;
+                if (col === 'novedadesDelegaciones') {
+                  return item.origenDelegacionId !== targetDelegacionId;
+                }
+                return (item.delegacionId || 'del-laguna-blanca') !== targetDelegacionId;
+              });
+              (restored[col] as any) = [...prepared, ...preservedOthers];
+            } else if (!superUsr && DELEGATION_SCOPED_COLLECTIONS.has(col)) {
+              const preservedOthers = currentList.filter(
+                (item: any) => !canAccessDelegation(req.authUser, item?.delegacionId)
+              );
+              (restored[col] as any) = [...prepared, ...preservedOthers];
+            } else {
+              (restored[col] as any) = prepared;
             }
           }
+
+          restauradosPorModulo[col] = prepared.length;
+          totalRestaurados += prepared.length;
         }
+
+        // Garantizar que delegaciones conserve una Delegación Principal única si se restauraron delegaciones
+        if (Array.isArray(restored.delegaciones) && restored.delegaciones.length > 0) {
+          const principals = restored.delegaciones.filter((d: any) => d && d.esPrincipal === true);
+          if (principals.length === 0) {
+            const fallback =
+              restored.delegaciones.find((d: any) => d.id === 'del-laguna-blanca' && d.activo !== false) ||
+              restored.delegaciones.find((d: any) => d.activo !== false) ||
+              restored.delegaciones[0];
+            if (fallback) fallback.esPrincipal = true;
+          } else if (principals.length > 1) {
+            const chosen = principals.find((d: any) => d.activo !== false) || principals[0];
+            restored.delegaciones = restored.delegaciones.map((d: any) => ({
+              ...d,
+              esPrincipal: d.id === chosen.id,
+            }));
+          }
+        }
+
+        const targetDelObj =
+          targetDelegacionId && targetDelegacionId !== 'PRESERVE'
+            ? (restored.delegaciones || []).find((d: any) => d.id === targetDelegacionId)
+            : undefined;
 
         appendServerAudit(restored, req, req.authUser, {
           modulo: 'Configuración / Restauración',
           accion: 'CREAR',
-          descripcion: `Superusuario @${req.authUser.username} restauró copia de seguridad integral en el servidor.`,
+          descripcion: `${req.authUser.rol} @${req.authUser.username} importó/restauró ${totalRestaurados} registros (${mode === 'replace' ? 'Reemplazo' : 'Combinación'}) ${targetDelObj ? `en ${targetDelObj.nombre}` : 'conservando delegaciones originales'}.`,
+          delegacionId: targetDelObj?.id || req.authUser.delegacionId,
+          delegacionNombre: targetDelObj?.nombre,
         });
         saveDatabase(restored);
 
-        res.json({ success: true, message: 'Base de datos central restaurada con éxito.' });
+        res.json({
+          success: true,
+          totalRestaurados,
+          restauradosPorModulo,
+          message: `Restauración (${mode === 'replace' ? 'Reemplazo' : 'Combinación'}) aplicada y guardada en servidor: ${totalRestaurados} registros.`,
+        });
       });
     } catch (err: any) {
       console.error('[API POST /api/data/restore] Error:', err);
       res.status(500).json({ error: 'Error al restaurar base de datos central.' });
+    }
+  });
+
+  app.post('/api/data/delete-period', requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const superUsr = isSuperusuario(req.authUser);
+      const canDelete =
+        superUsr ||
+        (!req.authUser.esSoloLectura &&
+          (req.authUser.rol === 'Administrador' || req.authUser.puedeEliminar === true));
+      if (!canDelete) {
+        res.status(403).json({ error: 'No posee permisos para eliminar registros por período.' });
+        return;
+      }
+
+      const { idsByModule, rango } = req.body || {};
+      if (!idsByModule || typeof idsByModule !== 'object') {
+        res.status(400).json({ error: 'Detalle de registros a eliminar no proporcionado.' });
+        return;
+      }
+
+      const forbiddenCols = new Set([
+        'auditoria',
+        'usuarios',
+        'roles',
+        'delegaciones',
+        'configuracion',
+        'feriados',
+      ]);
+
+      await withDbWriteLock(() => {
+        const currentDb = getDatabase();
+        const updatedDb: SispolDatabase = { ...currentDb };
+        let totalEliminados = 0;
+
+        for (const [col, ids] of Object.entries(idsByModule)) {
+          if (!ALLOWED_COLLECTIONS.includes(col as keyof SispolDatabase)) continue;
+          if (forbiddenCols.has(col)) continue;
+          if (!Array.isArray(ids) || ids.length === 0) continue;
+          if (!superUsr && !hasModuleAccessForCollection(req.authUser, col, 'write')) continue;
+
+          const idSet = new Set(ids.filter((x) => typeof x === 'string'));
+          const existingList = Array.isArray((updatedDb as any)[col]) ? (updatedDb as any)[col] : [];
+          const nextList = existingList.filter((item: any) => {
+            if (!item || !idSet.has(item.id)) return true;
+            if (!superUsr && DELEGATION_SCOPED_COLLECTIONS.has(col)) {
+              if (!canAccessDelegation(req.authUser, item.delegacionId)) {
+                return true;
+              }
+            }
+            totalEliminados += 1;
+            return false;
+          });
+          (updatedDb as any)[col] = nextList;
+        }
+
+        appendServerAudit(updatedDb, req, req.authUser, {
+          modulo: 'Configuración / Depuración',
+          accion: 'ELIMINAR',
+          descripcion: `${req.authUser.rol} @${req.authUser.username} eliminó ${totalEliminados} registros del período (${rango?.desde || '-'} a ${rango?.hasta || '-'}) en servidor.`,
+          delegacionId: req.authUser.delegacionId,
+        });
+        saveDatabase(updatedDb);
+
+        res.json({ success: true, totalEliminados });
+      });
+    } catch (err: any) {
+      console.error('[API POST /api/data/delete-period] Error:', err);
+      res.status(500).json({ error: 'Error al eliminar datos del período en el servidor.' });
     }
   });
 

@@ -195,11 +195,31 @@ export function initDatabase(): SispolDatabase {
       }
     }
 
-    // Asegurar existencia de delegaciones
+    // Asegurar existencia de delegaciones y exactamente una Delegación Principal
     if (parsed.delegaciones && Array.isArray(parsed.delegaciones)) {
       for (const defDel of DEFAULT_DELEGACIONES) {
         if (!parsed.delegaciones.some((d: any) => d.id === defDel.id)) {
-          parsed.delegaciones.push({ ...defDel });
+          parsed.delegaciones.push({ ...defDel, esPrincipal: false });
+          modified = true;
+        }
+      }
+      if (parsed.delegaciones.length > 0) {
+        const principals = parsed.delegaciones.filter((d: any) => d && d.esPrincipal === true);
+        if (principals.length === 0) {
+          const fallback =
+            parsed.delegaciones.find((d: any) => d.id === 'del-laguna-blanca' && d.activo !== false) ||
+            parsed.delegaciones.find((d: any) => d.activo !== false) ||
+            parsed.delegaciones[0];
+          if (fallback) {
+            fallback.esPrincipal = true;
+            modified = true;
+          }
+        } else if (principals.length > 1) {
+          const chosen = principals.find((d: any) => d.activo !== false) || principals[0];
+          parsed.delegaciones = parsed.delegaciones.map((d: any) => ({
+            ...d,
+            esPrincipal: d.id === chosen.id,
+          }));
           modified = true;
         }
       }

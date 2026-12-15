@@ -38,6 +38,10 @@ import { PWAInstallButton } from '../common/PWAInstallButton';
 import { OfflineIndicator } from '../common/OfflineIndicator';
 import { formatFechaDDMMAAAA } from '../charlas/CharlaModal';
 import { getDiasHastaCharla } from '../charlas/CharlasPrevencionView';
+import {
+  resolvePrincipalDelegacion,
+  sortDelegacionesConPrincipal,
+} from '../../utils/delegacionesUtils';
 
 interface NavbarProps {
   config: ConfiguracionSistema;
@@ -122,6 +126,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const activeDelegacion =
     delegacionesList.find((d) => d.id === activeDelegacionId) || delegacionesList[0];
+  const principalDelegacion = resolvePrincipalDelegacion(delegacionesList);
 
   // Determinar si el usuario tiene permiso para cambiar de delegación
   const puedeCambiarDelegacion = Boolean(
@@ -129,22 +134,24 @@ export const Navbar: React.FC<NavbarProps> = ({
       (currentUser.rol === 'superusuario' || currentUser.puedeVerOtrasDelegaciones)
   );
 
-  // Lista de delegaciones permitidas para este usuario
-  const delegacionesDisponibles = delegacionesList.filter((d) => {
-    if (!currentUser) return false;
-    const isAllowed =
-      currentUser.rol === 'superusuario' ||
-      (!currentUser.puedeVerOtrasDelegaciones && d.id === currentUser.delegacionId) ||
-      (currentUser.puedeVerOtrasDelegaciones &&
-        (!currentUser.delegacionesPermitidas?.length ||
-          d.id === currentUser.delegacionId ||
-          currentUser.delegacionesPermitidas.includes(d.id)));
-    if (!isAllowed) return false;
-    if (d.activo === false && d.id !== activeDelegacionId && d.id !== currentUser.delegacionId) {
-      return false;
-    }
-    return true;
-  });
+  // Lista de delegaciones permitidas para este usuario (Principal primero)
+  const delegacionesDisponibles = sortDelegacionesConPrincipal(
+    delegacionesList.filter((d) => {
+      if (!currentUser) return false;
+      const isAllowed =
+        currentUser.rol === 'superusuario' ||
+        (!currentUser.puedeVerOtrasDelegaciones && d.id === currentUser.delegacionId) ||
+        (currentUser.puedeVerOtrasDelegaciones &&
+          (!currentUser.delegacionesPermitidas?.length ||
+            d.id === currentUser.delegacionId ||
+            currentUser.delegacionesPermitidas.includes(d.id)));
+      if (!isAllowed) return false;
+      if (d.activo === false && d.id !== activeDelegacionId && d.id !== currentUser.delegacionId) {
+        return false;
+      }
+      return true;
+    })
+  );
 
   const getRoleBadgeStyle = (rol?: string) => {
     switch (rol) {
@@ -325,6 +332,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {delegacionesDisponibles.map((del) => (
                     <option key={del.id} value={del.id} className="bg-slate-900 text-white">
                       {del.nombre}
+                      {delegacionesDisponibles.length > 1 && principalDelegacion?.id === del.id
+                        ? ' ★ (Principal)'
+                        : ''}
                     </option>
                   ))}
                 </select>
@@ -360,6 +370,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {delegacionesDisponibles.map((del) => (
                     <option key={del.id} value={del.id} className="bg-slate-900 text-white">
                       {del.nombre}
+                      {delegacionesDisponibles.length > 1 && principalDelegacion?.id === del.id
+                        ? ' ★ (Principal)'
+                        : ''}
                     </option>
                   ))}
                 </select>

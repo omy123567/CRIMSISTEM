@@ -391,6 +391,7 @@ export const DEFAULT_DELEGACIONES: DelegacionPolicial[] = [
     textoDebajoLogoDerecho: 'D.G.P.C.',
     pieDePagina: 'Documento Reservado de Uso Oficial Interno - Delegación Policía Científica Laguna Blanca.',
     activo: true,
+    esPrincipal: true,
     createdAt: new Date().toISOString(),
     lineasMembrete: [
       { id: 'l-1', texto: 'POLICÍA DE LA PROVINCIA DE FORMOSA', negrita: true, subrayado: false, tamano: 'xl', color: 'azul' },
@@ -1097,10 +1098,25 @@ export const DEFAULT_FOLIOS: FolioAsignado[] = [];
 
 // Semilla inicial de datos para demostración inmediata
 export async function seedInitialDataIfEmpty() {
-  // 1. Asegurar siempre existencia de Delegaciones oficiales
-  const countDel = await db.delegaciones.count();
-  if (countDel < DEFAULT_DELEGACIONES.length) {
+  // 1. Asegurar siempre existencia de Delegaciones oficiales sin sobrescribir cambios previos
+  const existingDels = await db.delegaciones.toArray();
+  if (existingDels.length === 0) {
     await db.delegaciones.bulkPut(DEFAULT_DELEGACIONES);
+  } else {
+    const existingIds = new Set(existingDels.map((d) => d.id));
+    const missing = DEFAULT_DELEGACIONES.filter((d) => !existingIds.has(d.id));
+    if (missing.length > 0) {
+      await db.delegaciones.bulkPut(missing);
+    }
+    const afterDels = missing.length > 0 ? await db.delegaciones.toArray() : existingDels;
+    const hasPrincipal = afterDels.some((d) => d.esPrincipal === true);
+    if (!hasPrincipal && afterDels.length > 0) {
+      const target =
+        afterDels.find((d) => d.id === 'del-laguna-blanca' && d.activo !== false) ||
+        afterDels.find((d) => d.activo !== false) ||
+        afterDels[0];
+      await db.delegaciones.put({ ...target, esPrincipal: true });
+    }
   }
 
   // Sanear usuario legacy si existía sin username

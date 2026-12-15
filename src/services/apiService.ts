@@ -10,6 +10,7 @@ import {
   saveTrustedDeviceTokenForUser,
   removeTrustedDeviceTokenForUser,
 } from './securityClient';
+export { hasActiveAuthContext };
 import { DispositivoConfiableInfo, RegistroAuditoria, UsuarioSistema } from '../types/police';
 
 export interface ServerSyncStatus {
@@ -811,16 +812,66 @@ export async function pushAllLocalDataToServer(): Promise<boolean> {
   }
 }
 
-export async function restoreDatabaseOnServer(data: any): Promise<boolean> {
+export async function restoreDatabaseOnServer(params: {
+  data: any;
+  mode?: 'merge' | 'replace';
+  modulosARestaurar?: string[];
+  targetDelegacionId?: string;
+}): Promise<{
+  success: boolean;
+  message?: string;
+  error?: string;
+  totalRestaurados?: number;
+  restauradosPorModulo?: Record<string, number>;
+}> {
   try {
     const res = await authFetch('/api/data/restore', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data }),
+      body: JSON.stringify(params),
     });
-    return res.ok;
-  } catch {
-    return false;
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        success: false,
+        error: body?.error || `Error del servidor (HTTP ${res.status})`,
+      };
+    }
+    currentStatus.lastSyncTime = new Date();
+    currentStatus.isOnline = true;
+    currentStatus.serverError = null;
+    notifyStatus();
+    return {
+      success: true,
+      message: body?.message,
+      totalRestaurados: body?.totalRestaurados,
+      restauradosPorModulo: body?.restauradosPorModulo,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión con el servidor central',
+    };
+  }
+}
+
+export async function deletePeriodOnServer(
+  idsByModule: Record<string, string[]>,
+  rango: { desde: string; hasta: string }
+): Promise<{ success: boolean; totalEliminados?: number; error?: string }> {
+  try {
+    const res = await authFetch('/api/data/delete-period', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idsByModule, rango }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { success: false, error: body?.error || `HTTP ${res.status}` };
+    }
+    return { success: true, totalEliminados: body?.totalEliminados };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de red' };
   }
 }
 

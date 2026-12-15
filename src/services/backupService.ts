@@ -2,14 +2,21 @@ import JSZip from 'jszip';
 import { db } from '../db/database';
 import {
   wipeAllDataFromServer,
-  pushAllLocalDataToServer,
   restoreDatabaseOnServer,
+  deletePeriodOnServer,
+  hasActiveAuthContext,
 } from './apiService';
 import {
   encryptBackupPayload,
   isEncryptedBackup,
   decryptBackupPayload,
 } from './securityClient';
+import { DelegacionPolicial } from '../types/police';
+import {
+  normalizeBackupDataPayload,
+  prepareImportedCollectionItems,
+  NON_REMAPPABLE_COLLECTIONS,
+} from '../utils/importBackupUtils';
 
 export interface DatabaseCounts {
   personal: number;
@@ -380,6 +387,7 @@ export async function eliminarDatosPeriodo(
   );
 
   const eliminadosPorModulo: Record<string, number> = {};
+  const idsByModule: Record<string, string[]> = {};
   let totalEliminados = 0;
 
   for (const mod of modulos) {
@@ -397,7 +405,7 @@ export async function eliminarDatosPeriodo(
       }
 
       if (idsToDelete.length > 0) {
-        await table.bulkDelete(idsToDelete);
+        idsByModule[mod.id] = idsToDelete;
       }
 
       eliminadosPorModulo[mod.id] = idsToDelete.length;
@@ -405,6 +413,20 @@ export async function eliminarDatosPeriodo(
     } catch (e) {
       console.error(`Error eliminando datos en ${mod.id}:`, e);
       eliminadosPorModulo[mod.id] = 0;
+    }
+  }
+
+  if (totalEliminados > 0 && typeof navigator !== 'undefined' && navigator.onLine && hasActiveAuthContext()) {
+    const serverRes = await deletePeriodOnServer(idsByModule, rango);
+    if (!serverRes.success) {
+      throw new Error(serverRes.error || 'No se pudo aplicar la eliminación de período en el servidor.');
+    }
+  }
+
+  for (const [modId, idsToDelete] of Object.entries(idsByModule)) {
+    const table = (db as any)[modId];
+    if (table && idsToDelete.length > 0) {
+      await table.bulkDelete(idsToDelete);
     }
   }
 
@@ -476,7 +498,11 @@ export async function restaurarJsonPeriodo(
   jsonString: string,
   rangoFiltro?: RangoFechas,
   modulosSeleccionados?: string[],
-  usuarioNombre?: string
+  usuarioNombre?: string,
+  options?: {
+    targetDelegacionId?: string;
+    delegacionesList?: DelegacionPolicial[];
+  }
 ): Promise<{
   success: boolean;
   message: string;
@@ -484,9 +510,16 @@ export async function restaurarJsonPeriodo(
   totalRestaurados: number;
 }> {
   try {
-    const data = JSON.parse(jsonString);
+    const rawParsed = JSON.parse(jsonString);
+    const data = normalizeBackupDataPayload(rawParsed);
+    const hasRecognizedTable =
+      data &&
+      BACKUP_MODULES_CATALOG.some((m) => Array.isArray(data[m.id]));
 
-    if (!data.system && !data.version && !data.partesGuardia && !data.expedientes) {
+    if (
+      !data ||
+      (!data.system && !data.version && !hasRecognizedTable)
+    ) {
       return {
         success: false,
         message: 'El archivo JSON no posee la estructura válida de Sis.Pol.',
@@ -495,7 +528,11 @@ export async function restaurarJsonPeriodo(
       };
     }
 
+    const delegaciones = options?.delegacionesList || (await db.delegaciones.toArray());
+    const targetDelegacionId = options?.targetDelegacionId;
+
     const restauradosPorModulo: Record<string, number> = {};
+    const preparedCollections: Record<string, any[]> = {};
     let totalRestaurados = 0;
 
     for (const mod of MODULOS_OPERATIVOS_PERIODO) {
@@ -506,23 +543,63 @@ export async function restaurarJsonPeriodo(
       const tableItems: any[] = data[mod.id];
       if (!Array.isArray(tableItems) || tableItems.length === 0) continue;
 
-      const itemsToPut: any[] = [];
+      const filteredItems = tableItems.filter(
+        (item) => !rangoFiltro || registroEstaEnRango(item, rangoFiltro, mod.dateFields)
+      );
 
-      for (const item of tableItems) {
-        if (!rangoFiltro || registroEstaEnRango(item, rangoFiltro, mod.dateFields)) {
-          itemsToPut.push(item);
-        }
-      }
-
-      if (itemsToPut.length > 0) {
-        const table = (db as any)[mod.id];
-        if (table) {
-          await table.bulkPut(itemsToPut);
-          restauradosPorModulo[mod.id] = itemsToPut.length;
-          totalRestaurados += itemsToPut.length;
-        }
+      if (filteredItems.length > 0) {
+        const prepared = prepareImportedCollectionItems({
+          collection: mod.id,
+          items: filteredItems,
+          targetDelegacionId,
+          delegacionesList: delegaciones,
+        });
+        preparedCollections[mod.id] = prepared;
+        restauradosPorModulo[mod.id] = prepared.length;
+        totalRestaurados += prepared.length;
       }
     }
+
+    if (totalRestaurados === 0) {
+      return {
+        success: false,
+        message: rangoFiltro
+          ? `No se encontraron registros para importar dentro del período ${rangoFiltro.desde} al ${rangoFiltro.hasta} en los módulos seleccionados.`
+          : 'El archivo seleccionado no contiene registros en los módulos seleccionados.',
+        restauradosPorModulo: {},
+        totalRestaurados: 0,
+      };
+    }
+
+    const syncedModules = Object.keys(preparedCollections);
+    if (typeof navigator !== 'undefined' && navigator.onLine && hasActiveAuthContext()) {
+      const serverRes = await restoreDatabaseOnServer({
+        data: preparedCollections,
+        mode: 'merge',
+        modulosARestaurar: syncedModules,
+        targetDelegacionId,
+      });
+      if (!serverRes.success) {
+        return {
+          success: false,
+          message: serverRes.error || 'No se pudo guardar la importación en el servidor central.',
+          restauradosPorModulo: {},
+          totalRestaurados: 0,
+        };
+      }
+    }
+
+    for (const [modId, itemsToPut] of Object.entries(preparedCollections)) {
+      const table = (db as any)[modId];
+      if (table && itemsToPut.length > 0) {
+        await table.bulkPut(itemsToPut);
+      }
+    }
+
+    const targetDelNombre =
+      targetDelegacionId && targetDelegacionId !== 'PRESERVE'
+        ? delegaciones.find((d) => d.id === targetDelegacionId)?.nombre || targetDelegacionId
+        : undefined;
 
     try {
       await db.auditoria.add({
@@ -532,13 +609,21 @@ export async function restaurarJsonPeriodo(
         username: usuarioNombre || 'Administrador',
         apellidoYNombre: usuarioNombre || 'Administrador',
         rol: 'superusuario',
-        delegacionId: 'sistema',
+        delegacionId:
+          targetDelegacionId && targetDelegacionId !== 'PRESERVE'
+            ? targetDelegacionId
+            : 'sistema',
         modulo: 'Configuración / Restauración',
         accion: 'CREAR',
         descripcion: `Restauración de respaldo${
           rangoFiltro ? ` filtrado por período (${rangoFiltro.desde} a ${rangoFiltro.hasta})` : ''
-        }: ${totalRestaurados} registros restaurados.`,
-        detalles: JSON.stringify({ rangoFiltro, restauradosPorModulo, totalRestaurados }),
+        }${targetDelNombre ? ` en ${targetDelNombre}` : ''}: ${totalRestaurados} registros restaurados.`,
+        detalles: JSON.stringify({
+          rangoFiltro,
+          targetDelegacionId,
+          restauradosPorModulo,
+          totalRestaurados,
+        }),
       });
     } catch (e) {
       console.error(e);
@@ -546,9 +631,9 @@ export async function restaurarJsonPeriodo(
 
     return {
       success: true,
-      message: `Restauración exitosa: se cargaron/actualizaron ${totalRestaurados} registros${
-        rangoFiltro ? ` dentro del período ${rangoFiltro.desde} al ${rangoFiltro.hasta}` : ''
-      }.`,
+      message: `Importación guardada exitosamente: ${totalRestaurados} registros incorporados${
+        rangoFiltro ? ` del período ${rangoFiltro.desde} al ${rangoFiltro.hasta}` : ''
+      }${targetDelNombre ? ` en ${targetDelNombre}` : ''}.`,
       restauradosPorModulo,
       totalRestaurados,
     };
@@ -901,11 +986,17 @@ export async function inspectBackupFile(params: {
       workingJson = await decryptBackupPayload(workingJson, params.decryptionPassword);
     }
 
-    const data = JSON.parse(workingJson);
+    const rawParsed = JSON.parse(workingJson);
+    const isSingleModuleFormat = Boolean(
+      rawParsed && typeof rawParsed.module === 'string' && Array.isArray(rawParsed.data)
+    );
+    const data = normalizeBackupDataPayload(rawParsed);
+    const hasRecognizedCollection =
+      Boolean(data) && BACKUP_MODULES_CATALOG.some((m) => Array.isArray(data![m.id]));
+
     if (
       !data ||
-      typeof data !== 'object' ||
-      (!data.system && !data.personal && !data.expedientes && !data.partesGuardia && !data.licenciasPoliciales)
+      (!data.system && !hasRecognizedCollection)
     ) {
       return {
         valid: false,
@@ -944,11 +1035,15 @@ export async function inspectBackupFile(params: {
         : undefined;
 
     if (checksumExpected) {
-      const modOrder = Array.isArray(data.modulosIncluidos)
-        ? data.modulosIncluidos
-        : presentModuleIds;
-      const canonical = buildCanonicalCollectionPayload(data, modOrder);
-      checksumActual = await computeSha256Hex(JSON.stringify(canonical));
+      if (isSingleModuleFormat) {
+        checksumActual = await computeSha256Hex(JSON.stringify(rawParsed.data));
+      } else {
+        const modOrder = Array.isArray(data.modulosIncluidos)
+          ? data.modulosIncluidos
+          : presentModuleIds;
+        const canonical = buildCanonicalCollectionPayload(data, modOrder);
+        checksumActual = await computeSha256Hex(JSON.stringify(canonical));
+      }
       checksumStatus = checksumActual === checksumExpected ? 'valid' : 'invalid';
     }
 
@@ -983,20 +1078,61 @@ export async function inspectBackupFile(params: {
  * Aplica la restauración previamente inspeccionada en modo 'merge' o 'replace'.
  */
 export async function applyInspectedBackup(
-  data: Record<string, any>,
+  rawData: Record<string, any>,
   options?: {
     mode?: 'merge' | 'replace';
     modulosARestaurar?: string[];
     usuarioNombre?: string;
+    targetDelegacionId?: string;
+    delegacionesList?: DelegacionPolicial[];
   }
 ): Promise<{ success: boolean; message: string; totalRestaurados: number }> {
+  const data = normalizeBackupDataPayload(rawData) || rawData;
   const mode = options?.mode || 'merge';
+  const targetDelegacionId = options?.targetDelegacionId;
+  const delegaciones = options?.delegacionesList || (await db.delegaciones.toArray());
+
   const modulosObjetivo =
     options?.modulosARestaurar && options.modulosARestaurar.length > 0
       ? options.modulosARestaurar
       : BACKUP_MODULES_CATALOG.map((m) => m.id).filter((id) => Array.isArray(data[id]));
 
+  const preparedPayload: Record<string, any[]> = {};
   let totalRestaurados = 0;
+
+  for (const modId of modulosObjetivo) {
+    const rawItems = data[modId];
+    if (!Array.isArray(rawItems)) continue;
+
+    if (modId === 'usuarios') {
+      preparedPayload[modId] = rawItems.map((u: any) => ({ ...u, password: '' }));
+      totalRestaurados += preparedPayload[modId].length;
+    } else {
+      const prepared = prepareImportedCollectionItems({
+        collection: modId,
+        items: rawItems,
+        targetDelegacionId,
+        delegacionesList: delegaciones,
+      });
+      preparedPayload[modId] = prepared;
+      totalRestaurados += prepared.length;
+    }
+  }
+
+  // Persistir primero en el servidor central cuando hay conexión para evitar pérdida al sincronizar
+  if (typeof navigator !== 'undefined' && navigator.onLine && hasActiveAuthContext()) {
+    const serverRes = await restoreDatabaseOnServer({
+      data: preparedPayload,
+      mode,
+      modulosARestaurar: modulosObjetivo,
+      targetDelegacionId,
+    });
+    if (!serverRes.success) {
+      throw new Error(
+        serverRes.error || 'El servidor central no pudo guardar la importación.'
+      );
+    }
+  }
 
   const tables = modulosObjetivo
     .map((id) => (db as any)[id])
@@ -1005,24 +1141,43 @@ export async function applyInspectedBackup(
   await db.transaction('rw', tables, async () => {
     for (const modId of modulosObjetivo) {
       const table = (db as any)[modId];
-      const items = data[modId];
+      const items = preparedPayload[modId];
       if (!table || !Array.isArray(items)) continue;
 
       if (mode === 'replace') {
-        await table.clear();
+        if (
+          targetDelegacionId &&
+          targetDelegacionId !== 'PRESERVE' &&
+          !NON_REMAPPABLE_COLLECTIONS.has(modId)
+        ) {
+          const currentLocal: any[] = await table.toArray();
+          const idsToDelete = currentLocal
+            .filter((row: any) => {
+              if (!row?.id) return false;
+              if (modId === 'novedadesDelegaciones') {
+                return row.origenDelegacionId === targetDelegacionId;
+              }
+              return (row.delegacionId || 'del-laguna-blanca') === targetDelegacionId;
+            })
+            .map((row: any) => row.id);
+          if (idsToDelete.length > 0) {
+            await table.bulkDelete(idsToDelete);
+          }
+        } else {
+          await table.clear();
+        }
       }
 
       if (items.length > 0) {
-        if (modId === 'usuarios') {
-          const cleanUsers = items.map((u: any) => ({ ...u, password: '' }));
-          await table.bulkPut(cleanUsers);
-        } else {
-          await table.bulkPut(items);
-        }
-        totalRestaurados += items.length;
+        await table.bulkPut(items);
       }
     }
   });
+
+  const targetDelNombre =
+    targetDelegacionId && targetDelegacionId !== 'PRESERVE'
+      ? delegaciones.find((d) => d.id === targetDelegacionId)?.nombre || targetDelegacionId
+      : undefined;
 
   try {
     await db.auditoria.add({
@@ -1032,28 +1187,26 @@ export async function applyInspectedBackup(
       username: options?.usuarioNombre || 'Administrador',
       apellidoYNombre: options?.usuarioNombre || 'Administrador',
       rol: 'superusuario',
-      delegacionId: 'sistema',
+      delegacionId:
+        targetDelegacionId && targetDelegacionId !== 'PRESERVE'
+          ? targetDelegacionId
+          : 'sistema',
       modulo: 'Configuración / Restauración',
       accion: 'CREAR',
-      descripcion: `Restauración de respaldo (${mode === 'replace' ? 'Reemplazo selectivo' : 'Combinación segura'}): ${totalRestaurados} registros aplicados en ${modulosObjetivo.length} módulos.`,
+      descripcion: `Restauración de respaldo (${mode === 'replace' ? 'Reemplazo selectivo' : 'Combinación segura'})${
+        targetDelNombre ? ` en ${targetDelNombre}` : ''
+      }: ${totalRestaurados} registros aplicados en ${modulosObjetivo.length} módulos.`,
     });
   } catch {
     // ignore
   }
 
-  try {
-    const ok = await restoreDatabaseOnServer(data);
-    if (!ok) {
-      await pushAllLocalDataToServer();
-    }
-  } catch (e) {
-    console.warn('No se pudo replicar restauración al servidor central:', e);
-  }
-
   return {
     success: true,
     totalRestaurados,
-    message: `Restauración (${mode === 'replace' ? 'Reemplazo' : 'Combinación'}) completada: ${totalRestaurados} registros aplicados y sincronizados.`,
+    message: `Importación (${mode === 'replace' ? 'Reemplazo' : 'Combinación'}) guardada: ${totalRestaurados} registros aplicados${
+      targetDelNombre ? ` en ${targetDelNombre}` : ''
+    } y sincronizados con el servidor.`,
   };
 }
 

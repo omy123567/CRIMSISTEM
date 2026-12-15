@@ -858,6 +858,7 @@ export interface DelegacionPolicial {
   lineasMembrete?: LineaMembrete[];
   pieDePagina?: string;
   activo: boolean;
+  esPrincipal?: boolean;
   createdAt: string;
 }
 

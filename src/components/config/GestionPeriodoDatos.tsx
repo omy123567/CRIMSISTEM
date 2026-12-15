@@ -14,6 +14,7 @@ import {
   RefreshCw,
   ShieldAlert,
   Info,
+  Building2,
 } from 'lucide-react';
 import {
   TipoPeriodoFiltro,
@@ -26,16 +27,26 @@ import {
   restaurarJsonPeriodo,
 } from '../../services/backupService';
 import { ConfirmModal } from '../common/ConfirmModal';
-import { UsuarioSistema } from '../../types/police';
+import { DelegacionPolicial, UsuarioSistema } from '../../types/police';
+import {
+  getPrincipalDelegacionId,
+  sortDelegacionesConPrincipal,
+} from '../../utils/delegacionesUtils';
 
 interface GestionPeriodoDatosProps {
   currentUser?: UsuarioSistema;
+  delegacionesList?: DelegacionPolicial[];
+  activeDelegacionId?: string;
+  onSelectDelegacion?: (delegacionId: string) => void;
   onDataChanged: () => void;
   onShowMessage: (text: string, isError?: boolean) => void;
 }
 
 export const GestionPeriodoDatos: React.FC<GestionPeriodoDatosProps> = ({
   currentUser,
+  delegacionesList = [],
+  activeDelegacionId,
+  onSelectDelegacion,
   onDataChanged,
   onShowMessage,
 }) => {
@@ -71,6 +82,39 @@ export const GestionPeriodoDatos: React.FC<GestionPeriodoDatosProps> = ({
   const [archivoParaRestaurar, setArchivoParaRestaurar] = useState<File | null>(null);
   const [contenidoJsonRestaurar, setContenidoJsonRestaurar] = useState<string | null>(null);
   const [aplicarFiltroEnRestauracion, setAplicarFiltroEnRestauracion] = useState(true);
+
+  const sortedDelegaciones = useMemo(
+    () => sortDelegacionesConPrincipal(delegacionesList),
+    [delegacionesList]
+  );
+  const puedeElegirDelegacion =
+    currentUser?.rol === 'superusuario' || Boolean(currentUser?.puedeVerOtrasDelegaciones);
+
+  const defaultTargetDelegacionId = useMemo(() => {
+    if (!puedeElegirDelegacion && currentUser?.delegacionId) {
+      return currentUser.delegacionId;
+    }
+    if (activeDelegacionId && activeDelegacionId !== 'todas') {
+      return activeDelegacionId;
+    }
+    return getPrincipalDelegacionId(delegacionesList);
+  }, [puedeElegirDelegacion, currentUser?.delegacionId, activeDelegacionId, delegacionesList]);
+
+  const [targetDelegacionId, setTargetDelegacionId] = useState<string>(defaultTargetDelegacionId);
+
+  useEffect(() => {
+    if (!puedeElegirDelegacion && currentUser?.delegacionId) {
+      setTargetDelegacionId(currentUser.delegacionId);
+      return;
+    }
+    if (
+      targetDelegacionId !== 'PRESERVE' &&
+      delegacionesList.length > 0 &&
+      !delegacionesList.some((d) => d.id === targetDelegacionId)
+    ) {
+      setTargetDelegacionId(defaultTargetDelegacionId);
+    }
+  }, [puedeElegirDelegacion, currentUser?.delegacionId, delegacionesList, targetDelegacionId, defaultTargetDelegacionId]);
 
   // Rango activo calculado
   const rangoActivo: RangoFechas = useMemo(() => {
@@ -193,6 +237,7 @@ export const GestionPeriodoDatos: React.FC<GestionPeriodoDatosProps> = ({
       setContenidoJsonRestaurar(reader.result as string);
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
   // Ejecutar restauración
@@ -210,13 +255,24 @@ export const GestionPeriodoDatos: React.FC<GestionPeriodoDatosProps> = ({
         contenidoJsonRestaurar,
         filtro,
         modulosSeleccionados,
-        currentUser?.apellidoYNombre || currentUser?.username
+        currentUser?.apellidoYNombre || currentUser?.username,
+        {
+          targetDelegacionId,
+          delegacionesList,
+        }
       );
 
       if (res.success) {
         onShowMessage(res.message);
         setArchivoParaRestaurar(null);
         setContenidoJsonRestaurar(null);
+        if (
+          targetDelegacionId &&
+          targetDelegacionId !== 'PRESERVE' &&
+          targetDelegacionId !== activeDelegacionId
+        ) {
+          onSelectDelegacion?.(targetDelegacionId);
+        }
         await actualizarConteos();
         onDataChanged();
       } else {
@@ -516,6 +572,38 @@ export const GestionPeriodoDatos: React.FC<GestionPeriodoDatosProps> = ({
                 </div>
               )}
             </div>
+
+            {sortedDelegaciones.length > 0 && (
+              <div className="pt-2 border-t border-slate-200 space-y-1.5">
+                <label className="font-semibold text-slate-800 flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Delegación destino para los datos importados:</span>
+                </label>
+                <select
+                  value={targetDelegacionId}
+                  disabled={!puedeElegirDelegacion}
+                  onChange={(e) => setTargetDelegacionId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-900 disabled:bg-slate-100"
+                >
+                  {sortedDelegaciones
+                    .filter((d) => d.activo !== false || d.id === targetDelegacionId)
+                    .map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.siglas} - {d.nombre}
+                        {d.esPrincipal ? ' ★ (Principal)' : ''}
+                      </option>
+                    ))}
+                  {puedeElegirDelegacion && sortedDelegaciones.length > 1 && (
+                    <option value="PRESERVE">
+                      Conservar la delegación original de cada registro del archivo
+                    </option>
+                  )}
+                </select>
+                <p className="text-[11px] text-slate-500">
+                  Los registros importados se guardarán en la delegación seleccionada y se sincronizarán con el servidor.
+                </p>
+              </div>
+            )}
 
             <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-800">

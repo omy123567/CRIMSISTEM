@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Check, MapPin, Phone, Mail, Shield, X, AlertCircle } from 'lucide-react';
+import { Building2, Check, MapPin, Phone, Mail, Shield, X, AlertCircle, Star } from 'lucide-react';
 import { DelegacionPolicial, LineaMembrete } from '../../types/police';
 
 interface DelegacionModalProps {
@@ -101,9 +101,12 @@ export const DelegacionModal: React.FC<DelegacionModalProps> = ({
   const [email, setEmail] = useState('');
   const [pieDePagina, setPieDePagina] = useState('');
   const [activo, setActivo] = useState(true);
+  const [esPrincipal, setEsPrincipal] = useState(false);
   const [regenerarMembrete, setRegenerarMembrete] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  const isEditingCurrentPrincipal = Boolean(delegacionToEdit?.esPrincipal);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -118,6 +121,7 @@ export const DelegacionModal: React.FC<DelegacionModalProps> = ({
       setEmail(delegacionToEdit.email || '');
       setPieDePagina(delegacionToEdit.pieDePagina || '');
       setActivo(delegacionToEdit.activo !== false);
+      setEsPrincipal(Boolean(delegacionToEdit.esPrincipal));
       setRegenerarMembrete(false);
     } else {
       setNombre('');
@@ -129,9 +133,10 @@ export const DelegacionModal: React.FC<DelegacionModalProps> = ({
       setEmail('');
       setPieDePagina('');
       setActivo(true);
+      setEsPrincipal(existingDelegaciones.length === 0);
       setRegenerarMembrete(true);
     }
-  }, [isOpen, delegacionToEdit]);
+  }, [isOpen, delegacionToEdit, existingDelegaciones.length]);
 
   if (!isOpen) return null;
 
@@ -227,7 +232,8 @@ export const DelegacionModal: React.FC<DelegacionModalProps> = ({
           ? generatedLines
           : delegacionToEdit.lineasMembrete,
       pieDePagina: defaultPie,
-      activo,
+      activo: esPrincipal ? true : activo,
+      esPrincipal,
       createdAt: delegacionToEdit?.createdAt || new Date().toISOString(),
     };
 
@@ -396,15 +402,42 @@ export const DelegacionModal: React.FC<DelegacionModalProps> = ({
             />
           </div>
 
+          <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1.5">
+            <label className="flex items-center gap-2 cursor-pointer font-bold text-amber-950">
+              <input
+                type="checkbox"
+                checked={esPrincipal}
+                disabled={isEditingCurrentPrincipal}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setEsPrincipal(checked);
+                  if (checked) setActivo(true);
+                }}
+                className="w-4 h-4 text-amber-600 rounded disabled:opacity-60"
+              />
+              <Star className="w-4 h-4 text-amber-600 fill-amber-400 shrink-0" />
+              <span>Designar como Delegación Principal del Sistema</span>
+            </label>
+            <p className="text-[11px] text-amber-900/80 pl-6">
+              {isEditingCurrentPrincipal
+                ? 'Esta delegación es actualmente la Principal. Para cambiarla, edite o marque otra delegación como Principal.'
+                : 'Al marcar esta opción, esta sede será la Delegación Principal por defecto al iniciar sesión, encabezará los selectores y recibirá los registros importados sin sede asignada.'}
+            </p>
+          </div>
+
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
             <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-800">
               <input
                 type="checkbox"
-                checked={activo}
+                checked={esPrincipal ? true : activo}
+                disabled={esPrincipal}
                 onChange={(e) => setActivo(e.target.checked)}
-                className="w-4 h-4 text-blue-900 rounded"
+                className="w-4 h-4 text-blue-900 rounded disabled:opacity-60"
               />
-              <span>Delegación Activa y Habilitada para Operar</span>
+              <span>
+                Delegación Activa y Habilitada para Operar
+                {esPrincipal ? ' (obligatorio para sede Principal)' : ''}
+              </span>
             </label>
 
             {delegacionToEdit && (

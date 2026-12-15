@@ -15,10 +15,15 @@ import {
   Power,
   AlertCircle,
   X,
+  Star,
 } from 'lucide-react';
 import { DelegacionPolicial, UsuarioSistema } from '../../types/police';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { DelegacionModal } from './DelegacionModal';
+import {
+  resolvePrincipalDelegacion,
+  sortDelegacionesConPrincipal,
+} from '../../utils/delegacionesUtils';
 
 const BASE_DELEGATION_IDS = new Set([
   'del-laguna-blanca',
@@ -58,9 +63,14 @@ export const DelegacionesManager: React.FC<DelegacionesManagerProps> = ({
   const [confirmDelete, setConfirmDelete] = useState<DelegacionPolicial | null>(null);
   const [statusNotice, setStatusNotice] = useState<{ text: string; isError?: boolean } | null>(null);
 
+  const principalDelegacion = useMemo(
+    () => resolvePrincipalDelegacion(delegacionesList),
+    [delegacionesList]
+  );
+
   const filteredDelegaciones = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    return (delegacionesList || []).filter((d) => {
+    const filtered = (delegacionesList || []).filter((d) => {
       const isActive = d.activo !== false;
       if (estadoFiltro === 'activas' && !isActive) return false;
       if (estadoFiltro === 'inactivas' && isActive) return false;
@@ -72,10 +82,38 @@ export const DelegacionesManager: React.FC<DelegacionesManagerProps> = ({
         (d.unidadRegional || '').toLowerCase().includes(q)
       );
     });
+    return sortDelegacionesConPrincipal(filtered);
   }, [delegacionesList, searchTerm, estadoFiltro]);
+
+  const handleSetPrincipal = async (del: DelegacionPolicial) => {
+    if (!isSuperUser) return;
+    try {
+      await onSaveDelegacion({
+        ...del,
+        esPrincipal: true,
+        activo: true,
+      });
+      setStatusNotice({
+        text: `"${del.nombre}" (${del.siglas}) fue designada como Delegación Principal del sistema.`,
+      });
+    } catch (err: any) {
+      setStatusNotice({
+        text: err?.message || 'No se pudo designar la Delegación Principal.',
+        isError: true,
+      });
+    }
+  };
 
   const handleToggleActivo = async (del: DelegacionPolicial) => {
     if (!isSuperUser) return;
+    const isPrincipal = principalDelegacion?.id === del.id;
+    if (del.activo !== false && isPrincipal) {
+      setStatusNotice({
+        text: 'No puede desactivar la Delegación Principal. Designe primero otra delegación como Principal.',
+        isError: true,
+      });
+      return;
+    }
     if (del.activo !== false && del.id === activeDelegacionId) {
       setStatusNotice({
         text: 'No puede desactivar la delegación que tiene seleccionada actualmente en sesión. Cambie primero a otra delegación.',
@@ -175,6 +213,19 @@ export const DelegacionesManager: React.FC<DelegacionesManagerProps> = ({
         </div>
       )}
 
+      {delegacionesList.length > 1 && principalDelegacion && (
+        <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-xs text-amber-950 flex items-center gap-2.5">
+          <Star className="w-4 h-4 text-amber-600 fill-amber-400 shrink-0" />
+          <span>
+            Delegación Principal vigente:{' '}
+            <strong>
+              {principalDelegacion.nombre} ({principalDelegacion.siglas})
+            </strong>
+            . Se utiliza como sede inicial por defecto y como referencia predeterminada para importaciones.
+          </span>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row gap-2.5 text-xs">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -213,12 +264,15 @@ export const DelegacionesManager: React.FC<DelegacionesManagerProps> = ({
             const isActive = del.activo !== false;
             const userCount = usuariosList.filter((u) => u.delegacionId === del.id).length;
             const isCurrentlySelected = del.id === activeDelegacionId;
+            const isPrincipal = principalDelegacion?.id === del.id;
 
             return (
               <div
                 key={del.id}
                 className={`rounded-xl border p-4 flex flex-col justify-between gap-3 transition-shadow hover:shadow-sm ${
-                  isActive
+                  isPrincipal
+                    ? 'bg-amber-50/30 border-amber-300 ring-1 ring-amber-200'
+                    : isActive
                     ? 'bg-white border-slate-200'
                     : 'bg-slate-50 border-slate-200 opacity-80'
                 }`}
@@ -229,6 +283,12 @@ export const DelegacionesManager: React.FC<DelegacionesManagerProps> = ({
                       <span className="px-2 py-0.5 rounded bg-blue-900 text-white font-mono text-[11px] font-bold">
                         {del.siglas}
                       </span>
+                      {isPrincipal && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                          <Star className="w-3 h-3 fill-amber-500 text-amber-600" />
+                          <span>Principal</span>
+                        </span>
+                      )}
                       {isBase ? (
                         <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold">
                           Base Sistema
@@ -239,7 +299,7 @@ export const DelegacionesManager: React.FC<DelegacionesManagerProps> = ({
                         </span>
                       )}
                       {isCurrentlySelected && (
-                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-300 text-[10px] font-bold">
                           En Sesión
                         </span>
                       )}
@@ -324,6 +384,18 @@ export const DelegacionesManager: React.FC<DelegacionesManagerProps> = ({
 
                     {isSuperUser && (
                       <>
+                        {!isPrincipal && delegacionesList.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleSetPrincipal(del)}
+                            className="px-2 py-1 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                            title="Establecer esta delegación como Principal del sistema"
+                          >
+                            <Star className="w-3 h-3 text-amber-600" />
+                            <span>Principal</span>
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           onClick={() => {
@@ -338,13 +410,20 @@ export const DelegacionesManager: React.FC<DelegacionesManagerProps> = ({
 
                         <button
                           type="button"
+                          disabled={isPrincipal && isActive}
                           onClick={() => handleToggleActivo(del)}
-                          className={`p-1.5 rounded border cursor-pointer ${
+                          className={`p-1.5 rounded border disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer ${
                             isActive
                               ? 'border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800'
                               : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800'
                           }`}
-                          title={isActive ? 'Desactivar delegación' : 'Reactivar delegación'}
+                          title={
+                            isPrincipal && isActive
+                              ? 'No se puede desactivar la Delegación Principal'
+                              : isActive
+                              ? 'Desactivar delegación'
+                              : 'Reactivar delegación'
+                          }
                         >
                           <Power className="w-3.5 h-3.5" />
                         </button>
@@ -352,11 +431,13 @@ export const DelegacionesManager: React.FC<DelegacionesManagerProps> = ({
                         {onDeleteDelegacion && !isBase && (
                           <button
                             type="button"
-                            disabled={userCount > 0 || isCurrentlySelected}
+                            disabled={userCount > 0 || isCurrentlySelected || isPrincipal}
                             onClick={() => setConfirmDelete(del)}
                             className="p-1.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
                             title={
-                              userCount > 0
+                              isPrincipal
+                                ? 'No puede eliminar la Delegación Principal'
+                                : userCount > 0
                                 ? 'Reasigne primero los usuarios asignados'
                                 : isCurrentlySelected
                                 ? 'No puede eliminar la delegación activa en sesión'

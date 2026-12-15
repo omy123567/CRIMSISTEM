@@ -479,7 +479,7 @@ export function canAccessDelegation(user: any, delegacionId?: string): boolean {
   return allowed.includes(effectiveDel);
 }
 
-const DELEGATION_SCOPED_COLLECTIONS = new Set<string>([
+export const DELEGATION_SCOPED_COLLECTIONS = new Set<string>([
   'personal',
   'grupos',
   'expedientes',
@@ -1341,6 +1341,9 @@ export function canWriteCollection(
     if (!existingItem) {
       return { allowed: false, reason: 'Solo el Superusuario puede registrar nuevas delegaciones.' };
     }
+    if (Boolean(existingItem.esPrincipal) !== Boolean(incomingItem.esPrincipal)) {
+      return { allowed: false, reason: 'Solo el Superusuario puede designar o cambiar la Delegación Principal.' };
+    }
     if (user.rol !== 'Administrador') {
       return { allowed: false, reason: 'Solo Administradores o Superusuarios pueden modificar delegaciones.' };
     }
@@ -1529,6 +1532,12 @@ export function canDeleteCollection(
       'del-el-colorado',
       'del-pirane',
     ]);
+    if (existingItem && existingItem.esPrincipal === true) {
+      return {
+        allowed: false,
+        reason: 'No puede eliminar la Delegación Principal del sistema. Designe primero otra delegación como Principal.',
+      };
+    }
     if (existingItem && baseDelegationIds.has(existingItem.id)) {
       return {
         allowed: false,

@@ -111,6 +111,7 @@ import {
 import { PanelLeftOpen, ShieldAlert, CheckCircle2, Clock, X } from 'lucide-react';
 import { standardizeModulosFolders, MODULOS_BASE_CATALOGO } from './utils/modulosCatalogo';
 import { getCrudPermissions, isUserModuleAllowed } from './utils/permisosUtils';
+import { getPrincipalDelegacionId } from './utils/delegacionesUtils';
 
 const ensureConfigLicencias = (conf: ConfiguracionSistema): ConfiguracionSistema => {
   const { estructuraModulos } = standardizeModulosFolders(conf.estructuraModulos);
@@ -232,6 +233,7 @@ export default function App() {
   const [entregasElementosList, setEntregasElementosList] = useState<EntregaElemento[]>([]);
 
   // Delegación activa en visualización
+  const hasManualDelegacionSelectionRef = useRef<boolean>(false);
   const [activeDelegacionId, setActiveDelegacionId] = useState<string>(() => {
     return currentUser?.delegacionId || 'del-laguna-blanca';
   });
@@ -377,12 +379,21 @@ export default function App() {
           sessionStorage.setItem('sispol_current_user', JSON.stringify(sanitizedFresh));
         }
       }
+
+      const principalDelId = getPrincipalDelegacionId(dels);
+      if (!hasManualDelegacionSelectionRef.current && dels.length > 0) {
+        if (!currentUser || currentUser.rol === 'superusuario') {
+          setActiveDelegacionId(principalDelId);
+        } else if (!currentUser.delegacionId) {
+          setActiveDelegacionId(principalDelId);
+        }
+      }
     } catch (error) {
       console.error('Error al inicializar la base de datos IndexedDB:', error);
     } finally {
       setIsLoading(false);
     }
-  }, [currentUser?.id, activeDelegacionId]);
+  }, [currentUser?.id, currentUser?.rol, activeDelegacionId]);
 
   useEffect(() => {
     let active = true;
@@ -429,18 +440,21 @@ export default function App() {
     };
   }, [reloadAllData]);
 
-  // Si cambia el usuario y no tiene delegación seleccionada, sincronizar con su delegación
+  // Si cambia el usuario y no tiene delegación seleccionada, sincronizar con su delegación o Principal
   useEffect(() => {
-    if (currentUser?.delegacionId) {
-      setActiveDelegacionId((prev) => {
-        // Si el usuario no tiene permisos para ver otras delegaciones, forzar su delegación asignada
-        if (currentUser.rol !== 'superusuario' && !currentUser.puedeVerOtrasDelegaciones) {
-          return currentUser.delegacionId;
-        }
-        return prev || currentUser.delegacionId;
-      });
-    }
-  }, [currentUser]);
+    if (!currentUser) return;
+    const principalDelId = getPrincipalDelegacionId(delegacionesList);
+    setActiveDelegacionId((prev) => {
+      // Si el usuario no tiene permisos para ver otras delegaciones, forzar su delegación asignada
+      if (currentUser.rol !== 'superusuario' && !currentUser.puedeVerOtrasDelegaciones) {
+        return currentUser.delegacionId || principalDelId;
+      }
+      if (currentUser.rol === 'superusuario' && !hasManualDelegacionSelectionRef.current) {
+        return principalDelId;
+      }
+      return prev || currentUser.delegacionId || principalDelId;
+    });
+  }, [currentUser, delegacionesList]);
 
   // Sincronizar configuración y numeradores propios e independientes de la delegación activa
   useEffect(() => {
@@ -819,6 +833,7 @@ export default function App() {
     }
     for (const item of intervencionesList) {
       if (item.parteId && otherDelegacionParteIds.has(item.parteId)) continue;
+      if ((item as any).delegacionId && (item as any).delegacionId !== activeDelegacionId) continue;
       if (!map.has(item.id)) {
         map.set(item.id, item);
       }
@@ -1816,22 +1831,32 @@ export default function App() {
   const handleSaveDelegacion = async (d: DelegacionPolicial) => {
     const isNew = !delegacionesList.some((item) => item.id === d.id);
     const saved = (await saveItemToServer('delegaciones', d, { strictServer: true })) as DelegacionPolicial;
-    setDelegacionesList((prev) => {
-      const idx = prev.findIndex((item) => item.id === saved.id);
+    const updatedList = (() => {
+      const base = [...delegacionesList];
+      const idx = base.findIndex((item) => item.id === saved.id);
       if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = saved;
-        return copy;
+        base[idx] = saved;
+      } else {
+        base.push(saved);
       }
-      return [...prev, saved];
-    });
+      if (saved.esPrincipal) {
+        return base.map((item) =>
+          item.id === saved.id
+            ? { ...item, esPrincipal: true, activo: true }
+            : { ...item, esPrincipal: false }
+        );
+      }
+      return base;
+    })();
+    await db.delegaciones.bulkPut(updatedList);
+    setDelegacionesList(updatedList);
     await registrarAuditoria({
       currentUser: currentUser || undefined,
       delegacionId: saved.id || activeDelegacionId,
       delegacionNombre: saved.nombre,
       modulo: 'Delegaciones',
       accion: isNew ? 'CREAR' : 'MODIFICAR',
-      descripcion: `${isNew ? 'Registró nueva' : 'Actualizó'} delegación policial: "${saved.nombre}" (${saved.siglas})`,
+      descripcion: `${isNew ? 'Registró nueva' : 'Actualizó'} delegación policial: "${saved.nombre}" (${saved.siglas})${saved.esPrincipal ? ' [Principal]' : ''}`,
     });
   };
 
@@ -2769,9 +2794,15 @@ export default function App() {
   // --- SESIÓN & LOGOUT ---
   const handleLoginSuccess = (user: UsuarioSistema) => {
     const sanitizedUser: UsuarioSistema = { ...user, password: '' };
+    hasManualDelegacionSelectionRef.current = false;
+    const principalDelId = getPrincipalDelegacionId(delegacionesList);
     setCurrentUser(sanitizedUser);
     sessionStorage.setItem('sispol_current_user', JSON.stringify(sanitizedUser));
-    setActiveDelegacionId(sanitizedUser.delegacionId || 'del-laguna-blanca');
+    setActiveDelegacionId(
+      sanitizedUser.rol === 'superusuario'
+        ? principalDelId
+        : sanitizedUser.delegacionId || principalDelId
+    );
     setActiveTab(getFirstAllowedTab(sanitizedUser, config));
     lastActivityRef.current = Date.now();
     setInactivityCountdown(null);
@@ -2798,6 +2829,7 @@ export default function App() {
   const handleLogout = useCallback(() => {
     logoutOnServer();
     sessionStorage.removeItem('sispol_current_user');
+    hasManualDelegacionSelectionRef.current = false;
     setInactivityCountdown(null);
     setCurrentUser(null);
   }, []);
@@ -2806,6 +2838,7 @@ export default function App() {
   useEffect(() => {
     return subscribeAuthExpired(() => {
       sessionStorage.removeItem('sispol_current_user');
+      hasManualDelegacionSelectionRef.current = false;
       setInactivityCountdown(null);
       setCurrentUser(null);
     });
@@ -2989,7 +3022,10 @@ export default function App() {
         onNavigateToMoviles={() => setActiveTab('moviles')}
         onNavigateToCharlas={() => setActiveTab('charlas-prevencion')}
         onNavigateToIntervenciones={() => setActiveTab('intervenciones')}
-        onSelectDelegacion={(newDelId) => setActiveDelegacionId(newDelId)}
+        onSelectDelegacion={(newDelId) => {
+          hasManualDelegacionSelectionRef.current = true;
+          setActiveDelegacionId(newDelId);
+        }}
         onOpenCambiarPassword={() => setIsPasswordModalOpen(true)}
         onOpenTwoFactor={() => setIsTwoFactorModalOpen(true)}
         onLogout={handleLogout}
@@ -3476,6 +3512,10 @@ export default function App() {
               delegacionesList={delegacionesList}
               usuariosList={usuariosList}
               activeDelegacionId={activeDelegacionId}
+              onSelectDelegacion={(newDelId) => {
+                hasManualDelegacionSelectionRef.current = true;
+                setActiveDelegacionId(newDelId);
+              }}
               onSaveDelegacion={handleSaveDelegacion}
               onDeleteDelegacion={handleDeleteDelegacion}
             />

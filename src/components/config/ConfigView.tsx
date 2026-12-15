@@ -71,6 +71,10 @@ import {
 } from '../../utils/configSecciones';
 
 import { UsuarioSistema } from '../../types/police';
+import {
+  getPrincipalDelegacionId,
+  sortDelegacionesConPrincipal,
+} from '../../utils/delegacionesUtils';
 
 interface ConfigViewProps {
   config: ConfiguracionSistema;
@@ -80,6 +84,7 @@ interface ConfigViewProps {
   delegacionesList?: DelegacionPolicial[];
   usuariosList?: UsuarioSistema[];
   activeDelegacionId?: string;
+  onSelectDelegacion?: (delegacionId: string) => void;
   onSaveDelegacion?: (d: DelegacionPolicial) => Promise<void> | void;
   onDeleteDelegacion?: (id: string) => Promise<void> | void;
 }
@@ -92,10 +97,19 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
   delegacionesList = [],
   usuariosList = [],
   activeDelegacionId = 'del-laguna-blanca',
+  onSelectDelegacion,
   onSaveDelegacion,
   onDeleteDelegacion,
 }) => {
   const membreteSectionRef = React.useRef<HTMLDivElement>(null);
+  const sortedDelegaciones = useMemo(
+    () => sortDelegacionesConPrincipal(delegacionesList),
+    [delegacionesList]
+  );
+  const principalDelegacionId = useMemo(
+    () => getPrincipalDelegacionId(delegacionesList),
+    [delegacionesList]
+  );
   const isSuperusuario = currentUser?.rol === 'superusuario';
   const isSoloLectura = Boolean(
     currentUser?.esSoloLectura || currentUser?.rol === 'Solo Lectura (Auditor / Consulta)'
@@ -192,7 +206,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
   const [seedTargetDelegacionId, setSeedTargetDelegacionId] = useState<string>(
     activeDelegacionId && activeDelegacionId !== 'todas'
       ? activeDelegacionId
-      : currentUser?.delegacionId || 'del-laguna-blanca'
+      : currentUser?.delegacionId || principalDelegacionId
   );
   const [isSeedingDemo, setIsSeedingDemo] = useState(false);
 
@@ -202,12 +216,17 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
     inspection: BackupInspectionResult | null;
     mode: 'merge' | 'replace';
     selectedModules: string[];
+    targetDelegacionId: string;
     fileName?: string;
   }>({
     isOpen: false,
     inspection: null,
     mode: 'merge',
     selectedModules: [],
+    targetDelegacionId:
+      activeDelegacionId && activeDelegacionId !== 'todas'
+        ? activeDelegacionId
+        : principalDelegacionId,
   });
 
   const handleVaciarTodo = async () => {
@@ -534,12 +553,19 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
     const presentMods = Object.entries(inspection.recordCounts)
       .filter(([, cnt]) => cnt > 0)
       .map(([id]) => id);
+    const defaultTarget =
+      inspection.delegacionFiltro === 'TODAS' && inspection.delegacionesDetectadas.length > 1
+        ? 'PRESERVE'
+        : activeDelegacionId && activeDelegacionId !== 'todas'
+        ? activeDelegacionId
+        : principalDelegacionId;
     setRestorePreview({
       isOpen: true,
       inspection,
       mode: 'merge',
       selectedModules:
         presentMods.length > 0 ? presentMods : Object.keys(inspection.recordCounts),
+      targetDelegacionId: defaultTarget,
       fileName,
     });
   };
@@ -681,20 +707,30 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
       });
       return;
     }
+    const targetDelId = restorePreview.targetDelegacionId;
     try {
       setIsProcessing(true);
       const res = await applyInspectedBackup(data, {
         mode: restorePreview.mode,
         modulosARestaurar: restorePreview.selectedModules,
         usuarioNombre: currentUser?.apellidoYNombre || currentUser?.username,
+        targetDelegacionId: targetDelId,
+        delegacionesList,
       });
       setRestorePreview({
         isOpen: false,
         inspection: null,
         mode: 'merge',
         selectedModules: [],
+        targetDelegacionId:
+          activeDelegacionId && activeDelegacionId !== 'todas'
+            ? activeDelegacionId
+            : principalDelegacionId,
       });
       setBackupStatusMsg({ text: res.message });
+      if (targetDelId && targetDelId !== 'PRESERVE' && targetDelId !== activeDelegacionId) {
+        onSelectDelegacion?.(targetDelId);
+      }
       await loadCounts();
       onReloadAllData();
     } catch (err: any) {
@@ -951,9 +987,9 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
                 {puedeVerTodasDelegaciones && (
                   <option value="todas">Todas las Delegaciones (General)</option>
                 )}
-                {delegacionesList.map((d) => (
+                {sortedDelegaciones.map((d) => (
                   <option key={d.id} value={d.id}>
-                    Solo {d.siglas} ({d.ciudad})
+                    Solo {d.siglas} ({d.ciudad}){d.esPrincipal ? ' ★ Principal' : ''}
                   </option>
                 ))}
               </select>
@@ -1233,7 +1269,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-              {delegacionesList.length > 0 && (
+              {sortedDelegaciones.length > 0 && (
                 <select
                   value={seedTargetDelegacionId}
                   disabled={!puedeVerTodasDelegaciones}
@@ -1241,9 +1277,9 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
                   className="px-2.5 py-2 bg-white border border-amber-300 rounded-lg text-xs font-semibold text-slate-800 disabled:bg-slate-100"
                   title="Delegación destino para los datos ficticios"
                 >
-                  {delegacionesList.map((d) => (
+                  {sortedDelegaciones.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.siglas} - {d.ciudad}
+                      {d.siglas} - {d.ciudad}{d.esPrincipal ? ' ★ Principal' : ''}
                     </option>
                   ))}
                 </select>
@@ -1320,6 +1356,9 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
       {activeSection === 'periodo' && allowedSections.includes('periodo') && (
         <GestionPeriodoDatos
           currentUser={currentUser}
+          delegacionesList={delegacionesList}
+          activeDelegacionId={activeDelegacionId}
+          onSelectDelegacion={onSelectDelegacion}
           onDataChanged={async () => {
             await loadCounts();
             onReloadAllData();
@@ -2658,6 +2697,10 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
                     inspection: null,
                     mode: 'merge',
                     selectedModules: [],
+                    targetDelegacionId:
+                      activeDelegacionId && activeDelegacionId !== 'todas'
+                        ? activeDelegacionId
+                        : principalDelegacionId,
                   })
                 }
                 className="text-slate-400 hover:text-white p-1 rounded cursor-pointer"
@@ -2745,6 +2788,48 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
                 </div>
               </div>
 
+              {/* Selector de Delegación Destino */}
+              {sortedDelegaciones.length > 0 && (
+                <div className="p-3 rounded-xl border border-blue-200 bg-blue-50/60 space-y-1.5">
+                  <label className="font-bold text-slate-800 flex items-center gap-1.5">
+                    <Building2 className="w-4 h-4 text-blue-800" />
+                    <span>Delegación destino para los datos importados:</span>
+                  </label>
+                  <select
+                    value={restorePreview.targetDelegacionId}
+                    onChange={(e) =>
+                      setRestorePreview((prev) => ({
+                        ...prev,
+                        targetDelegacionId: e.target.value,
+                      }))
+                    }
+                    className="w-full px-3 py-2 rounded-lg border border-blue-300 bg-white text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-blue-600"
+                  >
+                    {sortedDelegaciones
+                      .filter(
+                        (d) =>
+                          d.activo !== false || d.id === restorePreview.targetDelegacionId
+                      )
+                      .map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.siglas} - {d.nombre}
+                          {d.esPrincipal ? ' ★ (Principal)' : ''}
+                        </option>
+                      ))}
+                    <option value="PRESERVE">
+                      Conservar la delegación original de cada registro en el archivo
+                    </option>
+                  </select>
+                  <p className="text-[11px] text-slate-600">
+                    {restorePreview.targetDelegacionId === 'PRESERVE'
+                      ? 'Cada registro mantendrá su delegación original del respaldo (si no especifica una, se asignará a la Delegación Principal).'
+                      : restorePreview.mode === 'replace'
+                      ? 'Los módulos operativos importados se asignarán a esta delegación y en modo Reemplazo solo se limpiarán los registros pertenecientes a ella (sin afectar otras delegaciones).'
+                      : 'Todos los registros operativos importados quedarán asignados y visibles directamente dentro de esta delegación.'}
+                  </p>
+                </div>
+              )}
+
               {/* Desglose de Módulos a Restaurar */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -2828,6 +2913,10 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
                     inspection: null,
                     mode: 'merge',
                     selectedModules: [],
+                    targetDelegacionId:
+                      activeDelegacionId && activeDelegacionId !== 'todas'
+                        ? activeDelegacionId
+                        : principalDelegacionId,
                   })
                 }
                 className="px-4 py-2 border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold cursor-pointer"
