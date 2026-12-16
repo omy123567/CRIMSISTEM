@@ -42,6 +42,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { ConfirmModal } from '../common/ConfirmModal';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { AdministrarModulosModal } from '../layout/AdministrarModulosModal';
 import { ControlNumeradorModal } from '../guardias/ControlNumeradorModal';
 import {
@@ -353,25 +354,19 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
   // Agregar item al catálogo seleccionado
   const handleAddItemCatalogo = () => {
     if (!nuevoItemCatalogo.trim()) return;
+    const fallbacks: Partial<Record<keyof ConfiguracionSistema, string[]>> = {
+      causasReferencia: ['Sumario Judicial', 'Actuaciones Prevencionales', 'Expediente', 'Causa Penal', 'Oficio Judicial', 'Despiste, Vuelco'],
+      tiposLesionCatalogo: ['Sin Lesiones', 'Leves', 'Graves', 'Gravísimas', 'A Determinar', 'Óbito'],
+      viasSolicitud: ['Telefónica', 'Radial (Frecuencia Policial)', 'Nota Oficial Escrita', 'Presencial en Guardia'],
+      funcionesGuardiaCatalogo: ['Oficial de Servicio', 'Oficial de Guardia', 'Chofer', 'Fotógrafo', 'Perito Auxiliar', 'Encargado de Guardia', 'Servicio de Prevención'],
+      hechosAccidentologia: ['COLISIÓN VEHICULAR', 'DESPISTE', 'VUELCO', 'DESPISTE, VUELCO', 'ATROPELLO DE PEATÓN'],
+      tiposGuardia: ['Brigada', 'Servicios - Técnicos', 'Administrativa', 'Pericial', 'Prevención'],
+      medicosForensesCatalogo: ['Dr. Médico Forense de Turno'],
+    };
     const currentList =
       (formData[activeCatalogTab] as string[]) ||
-      (activeCatalogTab === 'causasReferencia'
-        ? ['Sumario Judicial', 'Actuaciones Prevencionales', 'Expediente', 'Causa Penal', 'Oficio Judicial']
-        : activeCatalogTab === 'tiposLesionCatalogo'
-        ? ['Sin Lesiones', 'Leves', 'Graves', 'Gravísimas', 'A Determinar', 'Óbito']
-        : activeCatalogTab === 'viasSolicitud'
-        ? ['vía telefónica.', 'vía radial.', 'por escrito.', 'comparecencia personal en guardia.']
-        : activeCatalogTab === 'funcionesGuardiaCatalogo'
-        ? [
-            'Oficial de Servicio',
-            'Oficial de Guardia',
-            'Chofer',
-            'Fotógrafo',
-            'Perito Auxiliar',
-            'Encargado de Guardia',
-            'Servicio de Prevención',
-          ]
-        : []);
+      fallbacks[activeCatalogTab] ||
+      [];
 
     if (currentList.some((item) => item.toLowerCase() === nuevoItemCatalogo.trim().toLowerCase())) {
       setBackupStatusMsg({
@@ -814,12 +809,15 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
   const catalogOptions: { id: keyof ConfiguracionSistema; label: string }[] = [
     { id: 'viasSolicitud', label: 'Solicitud Vía' },
     { id: 'causasReferencia', label: 'REFERENCIA / Causa' },
+    { id: 'hechosCriminalistica', label: 'Hechos Habituales (LC)' },
+    { id: 'hechosAccidentologia', label: 'Hechos Seguridad Vial' },
     { id: 'tiposLesionCatalogo', label: 'Tipo de Lesión' },
-    { id: 'funcionesGuardiaCatalogo', label: 'Función' },
-    { id: 'condicionesInvolucrado', label: 'Condición' },
+    { id: 'funcionesGuardiaCatalogo', label: 'Función en Guardia' },
+    { id: 'tiposGuardia', label: 'Tipos de Guardia' },
+    { id: 'condicionesInvolucrado', label: 'Condición de Involucrado' },
     { id: 'jerarquias', label: 'Jerarquías Policiales' },
     { id: 'gruposGuardia', label: 'Grupos de Guardia / Oficina' },
-    { id: 'hechosCriminalistica', label: 'Hechos Habituales' },
+    { id: 'medicosForensesCatalogo', label: 'Médicos Forenses' },
     { id: 'tiposRequerimiento', label: 'Tipos de Requerimiento' },
     { id: 'tiposOficio', label: 'Tipos de Oficio Judicial' },
     { id: 'juzgadosFiscalias', label: 'Juzgados y Fiscalías' },
@@ -829,6 +827,9 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
     { id: 'tiposRecargo', label: 'Tipos de Recargo' },
     { id: 'sectoresDependenciaCatalogo', label: 'Sectores de Dependencia (Reparaciones)' },
     { id: 'tiposElementosCatalogo', label: 'Tipos de Elementos (Entregas)' },
+    { id: 'elementosEntregaCatalogo', label: 'Elementos / Insumos (Entregas)' },
+    { id: 'oficinasInternasCatalogo', label: 'Oficinas Internas (Entregas)' },
+    { id: 'unidadesMedidaCatalogo', label: 'Unidades de Medida (Entregas)' },
   ];
 
   return (
@@ -982,21 +983,24 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <select
+              <SearchableSelect
+                size="sm"
                 value={exportDelegacionScope}
                 disabled={!puedeVerTodasDelegaciones}
-                onChange={(e) => setExportDelegacionScope(e.target.value)}
-                className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 disabled:bg-slate-100"
-              >
-                {puedeVerTodasDelegaciones && (
-                  <option value="todas">Todas las Delegaciones (General)</option>
-                )}
-                {sortedDelegaciones.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    Solo {d.siglas} ({d.ciudad}){d.esPrincipal ? ' ★ Principal' : ''}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setExportDelegacionScope(val)}
+                options={[
+                  ...(puedeVerTodasDelegaciones
+                    ? [{ value: 'todas', label: 'Todas las Delegaciones (General)' }]
+                    : []),
+                  ...sortedDelegaciones.map((d) => ({
+                    value: d.id,
+                    label: `Solo ${d.siglas} (${d.ciudad})${d.esPrincipal ? ' ★ Principal' : ''}`,
+                  })),
+                ]}
+                placeholder="Buscar delegación..."
+                allowCustom={false}
+                className="min-w-[260px]"
+              />
 
               <button
                 type="button"
@@ -1274,19 +1278,19 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
               {sortedDelegaciones.length > 0 && (
-                <select
+                <SearchableSelect
+                  size="sm"
                   value={seedTargetDelegacionId}
                   disabled={!puedeVerTodasDelegaciones}
-                  onChange={(e) => setSeedTargetDelegacionId(e.target.value)}
-                  className="px-2.5 py-2 bg-white border border-amber-300 rounded-lg text-xs font-semibold text-slate-800 disabled:bg-slate-100"
-                  title="Delegación destino para los datos ficticios"
-                >
-                  {sortedDelegaciones.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.siglas} - {d.ciudad}{d.esPrincipal ? ' ★ Principal' : ''}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setSeedTargetDelegacionId(val)}
+                  options={sortedDelegaciones.map((d) => ({
+                    value: d.id,
+                    label: `${d.siglas} - ${d.ciudad}${d.esPrincipal ? ' ★ Principal' : ''}`,
+                  }))}
+                  placeholder="Buscar delegación destino..."
+                  allowCustom={false}
+                  className="min-w-[240px]"
+                />
               )}
               <button
                 type="button"
@@ -1463,17 +1467,18 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
               <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">
                 Editar Membrete de:
               </span>
-              <select
+              <SearchableSelect
+                size="sm"
                 value={selectedDelegacionId}
-                onChange={(e) => handleSelectDelegacionToEdit(e.target.value)}
-                className="bg-white text-xs font-bold text-slate-800 border-2 border-blue-400 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs cursor-pointer"
-              >
-                {delegacionesList.map((del) => (
-                  <option key={del.id} value={del.id}>
-                    {del.nombre} ({del.ciudad})
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => handleSelectDelegacionToEdit(val)}
+                options={delegacionesList.map((del) => ({
+                  value: del.id,
+                  label: `${del.nombre} (${del.ciudad})`,
+                }))}
+                placeholder="Buscar delegación..."
+                allowCustom={false}
+                className="min-w-[280px]"
+              />
             </div>
           </div>
         )}
@@ -1657,35 +1662,41 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
                 </div>
 
                 {/* Tamaño */}
-                <select
+                <SearchableSelect
+                  size="sm"
                   value={linea.tamano}
-                  onChange={(e) => {
+                  onChange={(val) => {
                     const updated = [...(formData.lineasMembrete || [])];
-                    updated[index] = { ...linea, tamano: e.target.value as any };
+                    updated[index] = { ...linea, tamano: val as any };
                     setFormData({ ...formData, lineasMembrete: updated });
                   }}
-                  className="px-2 py-1.5 bg-white border border-slate-300 rounded text-xs"
-                >
-                  <option value="xl">Título (XL)</option>
-                  <option value="lg">Subtítulo (LG)</option>
-                  <option value="base">Normal (Base)</option>
-                  <option value="sm">Chico (SM)</option>
-                </select>
+                  options={[
+                    { value: 'xl', label: 'Título (XL)' },
+                    { value: 'lg', label: 'Subtítulo (LG)' },
+                    { value: 'base', label: 'Normal (Base)' },
+                    { value: 'sm', label: 'Chico (SM)' },
+                  ]}
+                  allowCustom={false}
+                  className="w-36"
+                />
 
                 {/* Color */}
-                <select
+                <SearchableSelect
+                  size="sm"
                   value={linea.color}
-                  onChange={(e) => {
+                  onChange={(val) => {
                     const updated = [...(formData.lineasMembrete || [])];
-                    updated[index] = { ...linea, color: e.target.value as any };
+                    updated[index] = { ...linea, color: val as any };
                     setFormData({ ...formData, lineasMembrete: updated });
                   }}
-                  className="px-2 py-1.5 bg-white border border-slate-300 rounded text-xs font-semibold"
-                >
-                  <option value="azul">Azul Policial</option>
-                  <option value="negro">Negro</option>
-                  <option value="gris">Gris Suave</option>
-                </select>
+                  options={[
+                    { value: 'azul', label: 'Azul Policial' },
+                    { value: 'negro', label: 'Negro' },
+                    { value: 'gris', label: 'Gris Suave' },
+                  ]}
+                  allowCustom={false}
+                  className="w-36"
+                />
 
                 {/* Reordenar y Eliminar */}
                 <div className="flex items-center gap-1">
@@ -1921,20 +1932,32 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
         </div>
 
         {/* Selector de Catálogo */}
-        <div className="flex flex-wrap gap-2 text-xs">
-          {catalogOptions.map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setActiveCatalogTab(cat.id)}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer ${
-                activeCatalogTab === cat.id
-                  ? 'bg-blue-900 text-white font-bold shadow-xs'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              {cat.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap gap-1.5 text-xs">
+          {catalogOptions.map((cat) => {
+            const count = Array.isArray(formData[cat.id]) ? (formData[cat.id] as string[]).length : 0;
+            const isSelected = activeCatalogTab === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setActiveCatalogTab(cat.id)}
+                className={`px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                  isSelected
+                    ? 'bg-blue-900 text-white font-bold shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <span>{cat.label}</span>
+                <span
+                  className={`text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded ${
+                    isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-600'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Input para agregar elemento */}
@@ -2810,31 +2833,32 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
                     <Building2 className="w-4 h-4 text-blue-800" />
                     <span>Delegación destino para los datos importados:</span>
                   </label>
-                  <select
+                  <SearchableSelect
                     value={restorePreview.targetDelegacionId}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setRestorePreview((prev) => ({
                         ...prev,
-                        targetDelegacionId: e.target.value,
+                        targetDelegacionId: val,
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-blue-300 bg-white text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-blue-600"
-                  >
-                    {sortedDelegaciones
-                      .filter(
-                        (d) =>
-                          d.activo !== false || d.id === restorePreview.targetDelegacionId
-                      )
-                      .map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.siglas} - {d.nombre}
-                          {d.esPrincipal ? ' ★ (Principal)' : ''}
-                        </option>
-                      ))}
-                    <option value="PRESERVE">
-                      Conservar la delegación original de cada registro en el archivo
-                    </option>
-                  </select>
+                    options={[
+                      ...sortedDelegaciones
+                        .filter(
+                          (d) =>
+                            d.activo !== false || d.id === restorePreview.targetDelegacionId
+                        )
+                        .map((d) => ({
+                          value: d.id,
+                          label: `${d.siglas} - ${d.nombre}${d.esPrincipal ? ' ★ (Principal)' : ''}`,
+                        })),
+                      {
+                        value: 'PRESERVE',
+                        label: 'Conservar la delegación original de cada registro en el archivo',
+                      },
+                    ]}
+                    placeholder="Buscar delegación destino..."
+                    allowCustom={false}
+                  />
                   <p className="text-[11px] text-slate-600">
                     {restorePreview.targetDelegacionId === 'PRESERVE'
                       ? 'Cada registro mantendrá su delegación original del respaldo (si no especifica una, se asignará a la Delegación Principal).'

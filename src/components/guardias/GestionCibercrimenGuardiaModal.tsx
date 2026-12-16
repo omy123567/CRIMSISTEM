@@ -18,6 +18,7 @@ import {
   Users,
 } from 'lucide-react';
 import { PersonalPolicialListEditor } from '../common/PersonalPolicialListEditor';
+import { SearchableSelect } from '../common/SearchableSelect';
 import {
   formatEfectivoCorto,
   getCibercrimenPpiList,
@@ -278,15 +279,18 @@ export const GestionCibercrimenGuardiaModal: React.FC<GestionCibercrimenGuardiaM
                 {/* Tarea Realizada */}
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Tarea Realizada *</label>
-                  <select
+                  <SearchableSelect
+                    size="sm"
+                    allowCustom={false}
                     value={nuevo.tareaRealizada}
-                    onChange={(e) => setNuevo({ ...nuevo, tareaRealizada: e.target.value as any })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-indigo-950"
-                  >
-                    <option value="Resguardo de Evidencia">Resguardo de Evidencia</option>
-                    <option value="Descarga de Filmaciones">Descarga de Filmaciones</option>
-                    <option value="Otro">Otros (especificar)</option>
-                  </select>
+                    onChange={(val) => setNuevo({ ...nuevo, tareaRealizada: val as any })}
+                    options={[
+                      { value: 'Resguardo de Evidencia', label: 'Resguardo de Evidencia' },
+                      { value: 'Descarga de Filmaciones', label: 'Descarga de Filmaciones' },
+                      { value: 'Otro', label: 'Otros (especificar)' },
+                    ]}
+                    placeholder="Seleccionar tarea..."
+                  />
                 </div>
               </div>
 

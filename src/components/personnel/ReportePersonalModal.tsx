@@ -13,6 +13,7 @@ import {
   renderHorizontalBarChartPng,
   renderDonutChartPng,
 } from '../../utils/pdfChartUtils';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface ReportePersonalModalProps {
   isOpen: boolean;
@@ -287,93 +288,87 @@ export const ReportePersonalModal: React.FC<ReportePersonalModalProps> = ({
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
           {/* Categorías Principales */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-            <div>
-              <label className="block font-bold text-slate-800 mb-1">Sexo:</label>
-              <select
-                value={filtroSexo}
-                onChange={(e) => setFiltroSexo(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-medium text-slate-800"
-              >
-                <option value="todos">Todos los sexos</option>
-                <option value="masculino">Masculino</option>
-                <option value="femenino">Femenino</option>
-              </select>
-            </div>
+            <SearchableSelect
+              label="Sexo:"
+              size="sm"
+              allowCustom={false}
+              value={filtroSexo}
+              onChange={(val) => setFiltroSexo(val || 'todos')}
+              options={[
+                { value: 'todos', label: 'Todos los sexos' },
+                { value: 'masculino', label: 'Masculino' },
+                { value: 'femenino', label: 'Femenino' },
+              ]}
+            />
 
-            <div>
-              <label className="block font-bold text-slate-800 mb-1">Armamento Provisto:</label>
-              <select
-                value={filtroArma}
-                onChange={(e) => setFiltroArma(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-medium text-slate-800"
-              >
-                <option value="todos">Todos (Con y sin arma)</option>
-                <option value="con_arma">Con arma provista (Habilitada)</option>
-                <option value="sin_arma">Sin arma provista</option>
-                <option value="retenida">Arma Secuestrada / Retenida</option>
-              </select>
-            </div>
+            <SearchableSelect
+              label="Armamento Provisto:"
+              size="sm"
+              allowCustom={false}
+              value={filtroArma}
+              onChange={(val) => setFiltroArma(val || 'todos')}
+              options={[
+                { value: 'todos', label: 'Todos (Con y sin arma)' },
+                { value: 'con_arma', label: 'Con arma provista (Habilitada)' },
+                { value: 'sin_arma', label: 'Sin arma provista' },
+                { value: 'retenida', label: 'Arma Secuestrada / Retenida' },
+              ]}
+            />
 
-            <div>
-              <label className="block font-bold text-slate-800 mb-1">Jerarquía:</label>
-              <select
-                value={filtroJerarquia}
-                onChange={(e) => setFiltroJerarquia(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-medium text-slate-800"
-              >
-                <option value="todas">Todas las Jerarquías</option>
-                {jerarquiasDisponibles.map((j) => (
-                  <option key={j} value={j}>{j}</option>
-                ))}
-              </select>
-            </div>
+            <SearchableSelect
+              label="Jerarquía:"
+              size="sm"
+              allowCustom={false}
+              value={filtroJerarquia}
+              onChange={(val) => setFiltroJerarquia(val || 'todas')}
+              options={[
+                { value: 'todas', label: 'Todas las Jerarquías' },
+                ...jerarquiasDisponibles.map((j) => ({ value: j, label: j })),
+              ]}
+            />
 
-            <div>
-              <label className="block font-bold text-slate-800 mb-1">Sección / Grupo:</label>
-              <select
-                value={filtroSeccion}
-                onChange={(e) => setFiltroSeccion(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-medium text-slate-800"
-              >
-                <option value="todas">Todas las Secciones</option>
-                {seccionesDisponibles.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
+            <SearchableSelect
+              label="Sección / Grupo:"
+              size="sm"
+              allowCustom={false}
+              value={filtroSeccion}
+              onChange={(val) => setFiltroSeccion(val || 'todas')}
+              options={[
+                { value: 'todas', label: 'Todas las Secciones' },
+                ...seccionesDisponibles.map((s) => ({ value: s, label: s })),
+              ]}
+            />
 
             {puedeVerOtras && (
-              <div>
-                <label className="block font-bold text-slate-800 mb-1">Delegación Policial:</label>
-                <select
-                  value={filtroDelegacion}
-                  onChange={(e) => setFiltroDelegacion(e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-medium text-slate-800"
-                >
-                  <option value="todas">Todas las Delegaciones</option>
-                  {delegacionesList.map((d) => (
-                    <option key={d.id} value={d.id}>{d.nombre}</option>
-                  ))}
-                </select>
-              </div>
+              <SearchableSelect
+                label="Delegación Policial:"
+                size="sm"
+                allowCustom={false}
+                value={filtroDelegacion}
+                onChange={(val) => setFiltroDelegacion(val || 'todas')}
+                options={[
+                  { value: 'todas', label: 'Todas las Delegaciones' },
+                  ...delegacionesList.map((d) => ({ value: d.id, label: d.nombre })),
+                ]}
+              />
             )}
 
-            <div>
-              <label className="block font-bold text-slate-800 mb-1">Estado de Revista:</label>
-              <select
-                value={filtroEstado}
-                onChange={(e) => setFiltroEstado(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-medium text-slate-800"
-              >
-                <option value="todos">Todos los Estados</option>
-                <option value="Activo">Activo</option>
-                <option value="Licencia Médica">Licencia Médica</option>
-                <option value="Licencia Anual">Licencia Anual</option>
-                <option value="Comisión">Comisión</option>
-                <option value="Pasiva">Pasiva</option>
-                <option value="Retirado">Retirado</option>
-              </select>
-            </div>
+            <SearchableSelect
+              label="Estado de Revista:"
+              size="sm"
+              allowCustom={false}
+              value={filtroEstado}
+              onChange={(val) => setFiltroEstado(val || 'todos')}
+              options={[
+                { value: 'todos', label: 'Todos los Estados' },
+                { value: 'Activo', label: 'Activo' },
+                { value: 'Licencia Médica', label: 'Licencia Médica' },
+                { value: 'Licencia Anual', label: 'Licencia Anual' },
+                { value: 'Comisión', label: 'Comisión' },
+                { value: 'Pasiva', label: 'Pasiva' },
+                { value: 'Retirado', label: 'Retirado' },
+              ]}
+            />
           </div>
 
           {/* Rango de Fechas */}
@@ -432,30 +427,30 @@ export const ReportePersonalModal: React.FC<ReportePersonalModalProps> = ({
 
           {/* Opciones de Hoja */}
           <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Orientación:</label>
-              <select
-                value={orientacion}
-                onChange={(e) => setOrientacion(e.target.value as any)}
-                className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-              >
-                <option value="l">Horizontal (Apaisada - Recomendada)</option>
-                <option value="p">Vertical (Retrato)</option>
-              </select>
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Tamaño:</label>
-              <select
-                value={tamanoPapel}
-                onChange={(e) => setTamanoPapel(e.target.value as any)}
-                className="w-full px-2 py-1 bg-white border border-slate-300 rounded"
-              >
-                <option value="a4">A4 (210 × 297 mm)</option>
-                <option value="oficio">Oficio (216 × 330 mm)</option>
-                <option value="legal">Legal (216 × 356 mm)</option>
-                <option value="letter">Carta (216 × 279 mm)</option>
-              </select>
-            </div>
+            <SearchableSelect
+              label="Orientación:"
+              size="sm"
+              allowCustom={false}
+              value={orientacion}
+              onChange={(val) => setOrientacion((val || 'l') as any)}
+              options={[
+                { value: 'l', label: 'Horizontal (Apaisada - Recomendada)' },
+                { value: 'p', label: 'Vertical (Retrato)' },
+              ]}
+            />
+            <SearchableSelect
+              label="Tamaño:"
+              size="sm"
+              allowCustom={false}
+              value={tamanoPapel}
+              onChange={(val) => setTamanoPapel((val || 'a4') as any)}
+              options={[
+                { value: 'a4', label: 'A4 (210 × 297 mm)' },
+                { value: 'oficio', label: 'Oficio (216 × 330 mm)' },
+                { value: 'legal', label: 'Legal (216 × 356 mm)' },
+                { value: 'letter', label: 'Carta (216 × 279 mm)' },
+              ]}
+            />
           </div>
 
           {/* Resumen estadístico en vivo */}

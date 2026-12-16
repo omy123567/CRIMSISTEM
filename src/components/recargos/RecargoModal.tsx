@@ -25,6 +25,7 @@ import {
   Calendar,
   Users,
 } from 'lucide-react';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface RecargoModalProps {
   recargo?: RecargoOperativo | null;
@@ -337,31 +338,25 @@ export const RecargoModal: React.FC<RecargoModalProps> = ({
 
           {/* 3. Tipo de Recargo */}
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              3. Tipo de Recargo *
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                required
-                list="lista-tipos-recargo"
-                value={formData.tipoRecargo}
-                onChange={(e) => setFormData({ ...formData, tipoRecargo: e.target.value })}
-                placeholder="Seleccione o redacte el tipo de recargo"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-medium focus:ring-2 focus:ring-blue-600 focus:outline-none"
-              />
-              <datalist id="lista-tipos-recargo">
-                {(config.tiposRecargo || []).map((t) => (
-                  <option key={t} value={t} />
-                ))}
-                <option value="Operativo de saturación y prevención" />
-                <option value="Cobertura de Evento Deportivo / Masivo" />
-                <option value="Custodia y Traslado de Detenidos" />
-                <option value="Control Vehicular e Identificación de Personas" />
-                <option value="Refuerzo de Guardia Interna" />
-                <option value="Servicio Extraordinario Judicial" />
-              </datalist>
-            </div>
+            <SearchableSelect
+              label="3. Tipo de Recargo"
+              required
+              value={formData.tipoRecargo}
+              onChange={(val) => setFormData({ ...formData, tipoRecargo: val })}
+              options={Array.from(
+                new Set([
+                  ...(config.tiposRecargo || []),
+                  'Operativo de saturación y prevención',
+                  'Cobertura de Evento Deportivo / Masivo',
+                  'Custodia y Traslado de Detenidos',
+                  'Control Vehicular e Identificación de Personas',
+                  'Refuerzo de Guardia Interna',
+                  'Servicio Extraordinario Judicial',
+                ])
+              )}
+              placeholder="Seleccione o redacte el tipo de recargo..."
+              allowCustom={true}
+            />
           </div>
 
           {/* 4. ¿Se encuentra de guardia? & 5. Estado del Servicio */}
@@ -395,20 +390,19 @@ export const RecargoModal: React.FC<RecargoModalProps> = ({
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-800 mb-1">
-                5. Estado del Servicio *
-              </label>
-              <select
+              <SearchableSelect
+                label="5. Estado del Servicio"
+                required
                 value={formData.estado}
-                onChange={(e) =>
-                  setFormData({ ...formData, estado: e.target.value as any })
-                }
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-medium"
-              >
-                <option value="Vigente">Vigente (Programado / En curso)</option>
-                <option value="Finalizado">Finalizado (Cumplido)</option>
-                <option value="Suspendido">Suspendido (Cancelado)</option>
-              </select>
+                onChange={(val) => setFormData({ ...formData, estado: val as any })}
+                options={[
+                  { value: 'Vigente', label: 'Vigente (Programado / En curso)' },
+                  { value: 'Finalizado', label: 'Finalizado (Cumplido)' },
+                  { value: 'Suspendido', label: 'Suspendido (Cancelado)' },
+                ]}
+                placeholder="Buscar estado..."
+                allowCustom={false}
+              />
             </div>
           </div>
 
@@ -429,19 +423,16 @@ export const RecargoModal: React.FC<RecargoModalProps> = ({
               </div>
 
               {puedeCambiarDelegacion ? (
-                <select
-                  value={formData.delegacionId}
-                  onChange={(e) =>
-                    setFormData({ ...formData, delegacionId: e.target.value })
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-blue-300 bg-white font-semibold text-slate-900 focus:ring-2 focus:ring-blue-600"
-                >
-                  {delegacionesList.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.nombre} ({d.siglas || d.ciudad})
-                    </option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  value={formData.delegacionId || ''}
+                  onChange={(val) => setFormData({ ...formData, delegacionId: val })}
+                  options={delegacionesList.map((d) => ({
+                    value: d.id,
+                    label: `${d.nombre} (${d.siglas || d.ciudad})`,
+                  }))}
+                  placeholder="Buscar delegación..."
+                  allowCustom={false}
+                />
               ) : (
                 <div className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-100 text-slate-700 font-medium flex items-center justify-between">
                   <span className="truncate">
@@ -468,33 +459,23 @@ export const RecargoModal: React.FC<RecargoModalProps> = ({
                 </span>
               </label>
 
-              <div className="relative">
-                <input
-                  type="text"
-                  required
-                  list="lista-grupos-delegacion"
-                  value={formData.oficina || ''}
-                  onChange={(e) => setFormData({ ...formData, oficina: e.target.value })}
-                  placeholder="Seleccione un grupo o escriba la oficina..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-medium focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                />
-                <datalist id="lista-grupos-delegacion">
-                  {gruposDelegacion.map((g) => (
-                    <option key={g.id} value={g.nombre}>
-                      {g.nombre} {g.descripcion ? `(${g.descripcion})` : ''}
-                    </option>
-                  ))}
-                  {(config.gruposGuardia || []).map((gg) => (
-                    <option key={gg} value={gg}>
-                      {gg}
-                    </option>
-                  ))}
-                  <option value="Oficina de Guardia y Prevención" />
-                  <option value="Sección Criminalística y Pericial" />
-                  <option value="Seguridad Vial y Siniestros" />
-                  <option value="Brigada de Investigaciones" />
-                </datalist>
-              </div>
+              <SearchableSelect
+                required
+                value={formData.oficina || ''}
+                onChange={(val) => setFormData({ ...formData, oficina: val })}
+                options={Array.from(
+                  new Set([
+                    ...gruposDelegacion.map((g) => g.nombre),
+                    ...(config.gruposGuardia || []),
+                    'Oficina de Guardia y Prevención',
+                    'Sección Criminalística y Pericial',
+                    'Seguridad Vial y Siniestros',
+                    'Brigada de Investigaciones',
+                  ])
+                )}
+                placeholder="Seleccione un grupo o escriba la oficina..."
+                allowCustom={true}
+              />
 
               {/* Botones rápidos de grupos creados para la delegación */}
               {gruposDelegacion.length > 0 && (

@@ -28,6 +28,7 @@ import {
   getPersonalPolicialEfectivos,
   hasEfectivoData,
 } from '../../utils/personalPolicialUtils';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface AccidentologiaModalProps {
   isOpen: boolean;
@@ -271,22 +272,23 @@ export const AccidentologiaModal: React.FC<AccidentologiaModalProps> = ({
         {/* Barra de Autocompletado rápido desde Intervención */}
         {intervencionesList.length > 0 && (
           <div className="bg-blue-50/80 px-4 py-2.5 border-b border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-1.5 text-blue-950 font-semibold">
+            <div className="flex items-center gap-1.5 text-blue-950 font-semibold shrink-0">
               <Sparkles className="w-4 h-4 text-blue-700" />
               <span>Autocompletar desde Intervención de Guardia:</span>
             </div>
-            <select
+            <SearchableSelect
+              size="sm"
               value={selectedIntervId}
-              onChange={(e) => handleImportFromIntervencion(e.target.value)}
-              className="bg-white border border-blue-300 rounded-lg px-2.5 py-1 text-slate-800 text-xs font-medium focus:ring-1 focus:ring-blue-600 outline-none"
-            >
-              <option value="">-- Seleccionar intervención registrada para importar datos --</option>
-              {intervencionesList.map((iv) => (
-                <option key={iv.id} value={iv.id}>
-                  #{iv.nroCorrelativo || 'S/N'} ({iv.inspeccionFecha}) - {iv.hecho} - {iv.direccion || iv.inspeccionLugar}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => handleImportFromIntervencion(val)}
+              options={intervencionesList.map((iv) => ({
+                value: iv.id,
+                label: `#${iv.nroCorrelativo || 'S/N'} (${iv.inspeccionFecha}) - ${iv.hecho}`,
+                sublabel: iv.direccion || iv.inspeccionLugar || iv.dependencia,
+              }))}
+              placeholder="Buscar intervención por N°, fecha, hecho o lugar..."
+              allowCustom={false}
+              className="w-full sm:w-[430px]"
+            />
           </div>
         )}
 
@@ -429,138 +431,122 @@ export const AccidentologiaModal: React.FC<AccidentologiaModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Tipo de Siniestro</label>
-                  <select
+                  <SearchableSelect
+                    label="Tipo de Siniestro"
+                    size="sm"
                     value={formData.tipoSiniestro}
-                    onChange={(e) => setFormData({ ...formData, tipoSiniestro: e.target.value })}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
-                  >
-                    <option value="Colisión por alcance">Colisión por alcance</option>
-                    <option value="Colisión frontal">Colisión frontal</option>
-                    <option value="Colisión lateral">Colisión lateral</option>
-                    <option value="Despiste">Despiste</option>
-                    <option value="Vuelco">Vuelco</option>
-                    <option value="Caída de ocupante">Caída de ocupante</option>
-                    <option value="Atropello de peatón">Atropello de peatón</option>
-                    <option value="Atropello de animal">Atropello de animal</option>
-                    <option value="Impacto contra objeto fijo">Impacto contra objeto fijo</option>
-                    <option value="Otro">Otro siniestro vial</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, tipoSiniestro: val })}
+                    options={[
+                      'Colisión por alcance',
+                      'Colisión frontal',
+                      'Colisión lateral',
+                      'Despiste',
+                      'Vuelco',
+                      'Despiste, Vuelco',
+                      'Caída de ocupante',
+                      'Atropello de peatón',
+                      'Atropello de animal',
+                      'Impacto contra objeto fijo',
+                      'Otro siniestro vial',
+                    ]}
+                    placeholder="Seleccione o escriba tipo..."
+                    allowCustom={true}
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Zona</label>
-                  <select
+                  <SearchableSelect
+                    label="Zona"
+                    size="sm"
                     value={formData.zona}
-                    onChange={(e) => setFormData({ ...formData, zona: e.target.value })}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
-                  >
-                    <option value="Urbana">Urbana</option>
-                    <option value="Suburbana">Suburbana</option>
-                    <option value="Rural">Rural</option>
-                    <option value="Ruta">Ruta</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, zona: val })}
+                    options={['Urbana', 'Suburbana', 'Rural', 'Ruta']}
+                    allowCustom={false}
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Tipo de Vía</label>
-                  <select
+                  <SearchableSelect
+                    label="Tipo de Vía"
+                    size="sm"
                     value={formData.tipoVia}
-                    onChange={(e) => setFormData({ ...formData, tipoVia: e.target.value })}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-bold"
-                  >
-                    <option value="RECTA">RECTA</option>
-                    <option value="INTERSECCIÓN">INTERSECCIÓN</option>
-                    <option value="ROTONDA">ROTONDA</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, tipoVia: val })}
+                    options={['RECTA', 'INTERSECCIÓN', 'ROTONDA']}
+                    allowCustom={false}
+                  />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-6 gap-3">
                 <div className="md:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">Tipo de Calzada</label>
-                  <input
-                    type="text"
-                    list="calzadas-options"
+                  <SearchableSelect
+                    label="Tipo de Calzada"
+                    size="sm"
                     value={formData.tipoCalzada}
-                    onChange={(e) => setFormData({ ...formData, tipoCalzada: e.target.value })}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
+                    onChange={(val) => setFormData({ ...formData, tipoCalzada: val })}
+                    options={['Asfalto', 'Tierra', 'Ripio', 'Hormigón', 'Adoquinado']}
                     placeholder="Asfalto, Tierra, Ripio..."
+                    allowCustom={true}
                   />
-                  <datalist id="calzadas-options">
-                    <option value="Asfalto" />
-                    <option value="Tierra" />
-                    <option value="Ripio" />
-                    <option value="Hormigón" />
-                    <option value="Adoquinado" />
-                  </datalist>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Estado Calzada</label>
-                  <select
+                  <SearchableSelect
+                    label="Estado Calzada"
+                    size="sm"
                     value={formData.estadoCalzada}
-                    onChange={(e) => setFormData({ ...formData, estadoCalzada: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
-                  >
-                    <option value="Bueno">Bueno</option>
-                    <option value="Regular">Regular</option>
-                    <option value="Malo">Malo</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, estadoCalzada: val })}
+                    options={['Bueno', 'Regular', 'Malo']}
+                    allowCustom={false}
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Señalización</label>
-                  <select
+                  <SearchableSelect
+                    label="Señalización"
+                    size="sm"
                     value={formData.senalizacion}
-                    onChange={(e) => setFormData({ ...formData, senalizacion: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold"
-                  >
-                    <option value="SI">SI</option>
-                    <option value="NO">NO</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, senalizacion: val })}
+                    options={['SI', 'NO']}
+                    allowCustom={false}
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Ángulo Visual</label>
-                  <select
+                  <SearchableSelect
+                    label="Ángulo Visual"
+                    size="sm"
                     value={formData.anguloVisual}
-                    onChange={(e) => setFormData({ ...formData, anguloVisual: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
-                  >
-                    <option value="Bueno">Bueno</option>
-                    <option value="Regular">Regular</option>
-                    <option value="Malo">Malo</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, anguloVisual: val })}
+                    options={['Bueno', 'Regular', 'Malo']}
+                    allowCustom={false}
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Iluminación</label>
-                  <select
+                  <SearchableSelect
+                    label="Iluminación"
+                    size="sm"
                     value={formData.iluminacion}
-                    onChange={(e) => setFormData({ ...formData, iluminacion: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
-                  >
-                    <option value="Bueno">Bueno</option>
-                    <option value="Regular">Regular</option>
-                    <option value="Malo">Malo</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, iluminacion: val })}
+                    options={['Bueno', 'Regular', 'Malo']}
+                    allowCustom={false}
+                  />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Estado Clima</label>
-                  <input
-                    type="text"
-                    list="climas-options"
+                  <SearchableSelect
+                    label="Estado Clima"
+                    size="sm"
                     value={formData.estadoClima}
-                    onChange={(e) => setFormData({ ...formData, estadoClima: e.target.value })}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
+                    onChange={(val) => setFormData({ ...formData, estadoClima: val })}
+                    options={[
+                      'Despejado',
+                      'Nublado',
+                      'Lluvia tenue',
+                      'Lluvia torrencial',
+                      'Neblina densa',
+                      'Viento fuerte con polvo',
+                    ]}
                     placeholder="Despejado, Lluvia, Neblina..."
+                    allowCustom={true}
                   />
-                  <datalist id="climas-options">
-                    <option value="Despejado" />
-                    <option value="Nublado" />
-                    <option value="Lluvia tenue" />
-                    <option value="Lluvia torrencial" />
-                    <option value="Neblina densa" />
-                    <option value="Viento fuerte con polvo" />
-                  </datalist>
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block font-semibold text-slate-700 mb-1">Observaciones del Siniestro</label>
@@ -592,18 +578,20 @@ export const AccidentologiaModal: React.FC<AccidentologiaModalProps> = ({
                 </div>
                 {personalList.length > 0 && (
                   <div className="flex items-center gap-2">
-                    <label className="font-semibold text-slate-600 text-[11px]">Cargar de Nómina:</label>
-                    <select
-                      onChange={(e) => handleSelectPersonal(e.target.value)}
-                      className="px-2.5 py-1 rounded border border-slate-300 bg-white text-xs"
-                    >
-                      <option value="">-- Seleccionar Efectivo --</option>
-                      {personalList.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.jerarquia} {p.apellidoYNombre}
-                        </option>
-                      ))}
-                    </select>
+                    <label className="font-semibold text-slate-600 text-[11px] shrink-0">Cargar de Nómina:</label>
+                    <SearchableSelect
+                      size="sm"
+                      value=""
+                      onChange={(val) => val && handleSelectPersonal(val)}
+                      options={personalList.map((p) => ({
+                        value: p.id,
+                        label: `${p.jerarquia} ${p.apellidoYNombre}`,
+                        sublabel: p.dni ? `DNI ${p.dni}` : undefined,
+                      }))}
+                      placeholder="Buscar efectivo..."
+                      allowCustom={false}
+                      className="w-60"
+                    />
                   </div>
                 )}
               </div>
@@ -670,92 +658,81 @@ export const AccidentologiaModal: React.FC<AccidentologiaModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Situación Laboral</label>
-                  <select
+                  <SearchableSelect
+                    label="Situación Laboral"
+                    size="sm"
                     value={formData.situacionLaboral}
-                    onChange={(e) => setFormData({ ...formData, situacionLaboral: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold"
-                  >
-                    <option value="ACTIVO">ACTIVO</option>
-                    <option value="LIC.">LIC.</option>
-                    <option value="RETIRO">RETIRO</option>
-                    <option value="A DISP. D1">A DISP. D1</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, situacionLaboral: val })}
+                    options={['ACTIVO', 'LIC.', 'RETIRO', 'A DISP. D1', 'CIVIL / PARTICULAR']}
+                    allowCustom={false}
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Serv. Entrante / Saliente / Lic.</label>
-                  <select
+                  <SearchableSelect
+                    label="Serv. Entrante / Saliente / Lic."
+                    size="sm"
                     value={formData.situacionServicio}
-                    onChange={(e) => setFormData({ ...formData, situacionServicio: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
-                  >
-                    <option value="ENTRANTE">ENTRANTE</option>
-                    <option value="SALIENTE">SALIENTE</option>
-                    <option value="LICENCIA">LICENCIA</option>
-                    <option value="FRANCO">FRANCO</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, situacionServicio: val })}
+                    options={['ENTRANTE', 'SALIENTE', 'LICENCIA', 'FRANCO']}
+                    allowCustom={false}
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Tipo de Servicio</label>
-                  <select
+                  <SearchableSelect
+                    label="Tipo de Servicio"
+                    size="sm"
                     value={formData.tipoServicio}
-                    onChange={(e) => setFormData({ ...formData, tipoServicio: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
-                  >
-                    <option value="ENTRANTE">ENTRANTE</option>
-                    <option value="SALIENTE">SALIENTE</option>
-                    <option value="FRANCO">FRANCO</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, tipoServicio: val })}
+                    options={['ENTRANTE', 'SALIENTE', 'FRANCO']}
+                    allowCustom={false}
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Vestimenta</label>
-                  <select
+                  <SearchableSelect
+                    label="Vestimenta"
+                    size="sm"
                     value={formData.vestimenta}
-                    onChange={(e) => setFormData({ ...formData, vestimenta: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold"
-                  >
-                    <option value="UNIFORMADO">UNIFORMADO</option>
-                    <option value="CIVIL">CIVIL</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, vestimenta: val })}
+                    options={['UNIFORMADO', 'CIVIL']}
+                    allowCustom={false}
+                  />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Tipo de Lesiones</label>
-                  <input
-                    type="text"
-                    list="lesiones-options"
+                  <SearchableSelect
+                    label="Tipo de Lesiones"
+                    size="sm"
                     value={formData.tipoLesiones}
-                    onChange={(e) => setFormData({ ...formData, tipoLesiones: e.target.value })}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300"
-                    placeholder="Sin Lesiones, Leves (escoriaciones), Graves (fractura)..."
+                    onChange={(val) => setFormData({ ...formData, tipoLesiones: val })}
+                    options={[
+                      'Sin Lesiones',
+                      'Leves (escoriaciones y politraumatismos)',
+                      'Graves (fractura de miembro)',
+                      'Gravísimas con riesgo vital',
+                      'A Determinar',
+                      'Óbito',
+                    ]}
+                    placeholder="Sin Lesiones, Leves, Graves..."
+                    allowCustom={true}
                   />
-                  <datalist id="lesiones-options">
-                    <option value="Sin Lesiones" />
-                    <option value="Leves (escoriaciones y politraumatismos)" />
-                    <option value="Graves (fractura de miembro)" />
-                    <option value="Gravísimas con riesgo vital" />
-                    <option value="A Determinar" />
-                    <option value="Óbito" />
-                  </datalist>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Alcohotest</label>
-                  <input
-                    type="text"
-                    list="alcohotest-options"
+                  <SearchableSelect
+                    label="Alcohotest"
+                    size="sm"
                     value={formData.alcohotest}
-                    onChange={(e) => setFormData({ ...formData, alcohotest: e.target.value })}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300"
+                    onChange={(val) => setFormData({ ...formData, alcohotest: val })}
+                    options={[
+                      '0.00 g/l (Negativo)',
+                      'Positivo (especificar dosaje)',
+                      'No se realizó por urgencia médica',
+                      'En espera de resultado bioquímico',
+                    ]}
                     placeholder="0.00 g/l (Negativo)..."
+                    allowCustom={true}
                   />
-                  <datalist id="alcohotest-options">
-                    <option value="0.00 g/l (Negativo)" />
-                    <option value="Positivo (especificar dosaje)" />
-                    <option value="No se realizó por urgencia médica" />
-                    <option value="En espera de resultado bioquímico" />
-                  </datalist>
                 </div>
               </div>
 
@@ -835,10 +812,11 @@ export const AccidentologiaModal: React.FC<AccidentologiaModalProps> = ({
                         </span>
                         <div className="flex items-center gap-2">
                           {personalList.length > 0 && (
-                            <select
+                            <SearchableSelect
+                              size="sm"
                               value=""
-                              onChange={(e) => {
-                                const p = personalList.find((it) => it.id === e.target.value);
+                              onChange={(val) => {
+                                const p = personalList.find((it) => it.id === val);
                                 if (p) {
                                   updateExtra({
                                     jerarquia: p.jerarquia,
@@ -850,15 +828,15 @@ export const AccidentologiaModal: React.FC<AccidentologiaModalProps> = ({
                                   });
                                 }
                               }}
-                              className="text-[11px] px-2 py-1 rounded border border-slate-300 bg-slate-50 max-w-[220px]"
-                            >
-                              <option value="">-- Autocompletar Nómina --</option>
-                              {personalList.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                  {p.jerarquia} {p.apellidoYNombre}
-                                </option>
-                              ))}
-                            </select>
+                              options={personalList.map((p) => ({
+                                value: p.id,
+                                label: `${p.jerarquia} ${p.apellidoYNombre}`,
+                                sublabel: p.dni ? `DNI ${p.dni}` : undefined,
+                              }))}
+                              placeholder="Autocompletar nómina..."
+                              allowCustom={false}
+                              className="w-56"
+                            />
                           )}
                           <button
                             type="button"
@@ -938,36 +916,55 @@ export const AccidentologiaModal: React.FC<AccidentologiaModalProps> = ({
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <div>
-                          <label className="block font-semibold text-slate-700 mb-1">Tipo de Lesiones</label>
-                          <input
-                            type="text"
-                            list="lesiones-options"
+                          <SearchableSelect
+                            label="Tipo de Lesiones"
+                            size="sm"
                             value={extra.tipoLesion || ''}
-                            onChange={(e) => updateExtra({ tipoLesion: e.target.value })}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300"
+                            onChange={(val) => updateExtra({ tipoLesion: val })}
+                            options={[
+                              'Sin Lesiones',
+                              'Leves (escoriaciones y politraumatismos)',
+                              'Graves (fractura de miembro)',
+                              'Gravísimas con riesgo vital',
+                              'A Determinar',
+                              'Óbito',
+                            ]}
                             placeholder="Sin Lesiones..."
+                            allowCustom={true}
                           />
                         </div>
                         <div>
-                          <label className="block font-semibold text-slate-700 mb-1">Alcohotest</label>
-                          <input
-                            type="text"
-                            list="alcohotest-options"
+                          <SearchableSelect
+                            label="Alcohotest"
+                            size="sm"
                             value={extra.alcohotest || ''}
-                            onChange={(e) => updateExtra({ alcohotest: e.target.value })}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300"
+                            onChange={(val) => updateExtra({ alcohotest: val })}
+                            options={[
+                              '0.00 g/l (Negativo)',
+                              'Positivo (especificar dosaje)',
+                              'No se realizó por urgencia médica',
+                              'En espera de resultado bioquímico',
+                            ]}
                             placeholder="0.00 g/l (Negativo)"
+                            allowCustom={true}
                           />
                         </div>
                         <div>
-                          <label className="block font-semibold text-slate-700 mb-1">Tipo de Rodado</label>
-                          <input
-                            type="text"
-                            list="rodados-pol-options"
+                          <SearchableSelect
+                            label="Tipo de Rodado"
+                            size="sm"
                             value={extra.tipoRodado || ''}
-                            onChange={(e) => updateExtra({ tipoRodado: e.target.value })}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300"
+                            onChange={(val) => updateExtra({ tipoRodado: val })}
+                            options={[
+                              'Motocicleta oficial Honda Tornado 250cc',
+                              'Motocicleta particular 110cc',
+                              'Móvil patrullero Toyota Hilux',
+                              'Automóvil particular',
+                              'Bicicleta',
+                              'Peatón',
+                            ]}
                             placeholder="Motocicleta / Móvil..."
+                            allowCustom={true}
                           />
                         </div>
                       </div>
@@ -994,42 +991,40 @@ export const AccidentologiaModal: React.FC<AccidentologiaModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Tipo de Rodado del Personal Policial</label>
-                  <input
-                    type="text"
-                    list="rodados-pol-options"
+                  <SearchableSelect
+                    label="Tipo de Rodado del Personal Policial"
+                    size="sm"
                     value={formData.tipoRodadoPolicial}
-                    onChange={(e) => setFormData({ ...formData, tipoRodadoPolicial: e.target.value })}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300"
-                    placeholder="ej: Motocicleta oficial Honda Tornado 250cc / Móvil policial / Vehículo particular"
+                    onChange={(val) => setFormData({ ...formData, tipoRodadoPolicial: val })}
+                    options={[
+                      'Motocicleta oficial Honda Tornado 250cc',
+                      'Motocicleta particular 110cc',
+                      'Móvil patrullero Toyota Hilux',
+                      'Automóvil particular',
+                      'Bicicleta',
+                      'Peatón',
+                    ]}
+                    placeholder="Motocicleta oficial / Móvil / Particular..."
+                    allowCustom={true}
                   />
-                  <datalist id="rodados-pol-options">
-                    <option value="Motocicleta oficial Honda Tornado 250cc" />
-                    <option value="Motocicleta particular 110cc" />
-                    <option value="Móvil patrullero Toyota Hilux" />
-                    <option value="Automóvil particular" />
-                    <option value="Bicicleta" />
-                    <option value="Peatón" />
-                  </datalist>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Tipo de Rodado Otro/s Conductores</label>
-                  <input
-                    type="text"
-                    list="rodados-otros-options"
+                  <SearchableSelect
+                    label="Tipo de Rodado Otro/s Conductores"
+                    size="sm"
                     value={formData.tipoRodadoOtros}
-                    onChange={(e) => setFormData({ ...formData, tipoRodadoOtros: e.target.value })}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300"
-                    placeholder="ej: Automóvil Fiat Cronos / Camioneta Ford Ranger / Sin otro rodado"
+                    onChange={(val) => setFormData({ ...formData, tipoRodadoOtros: val })}
+                    options={[
+                      'Automóvil particular',
+                      'Camioneta / Pick-up',
+                      'Camión de carga',
+                      'Motocicleta',
+                      'Bicicleta',
+                      'Sin otro rodado',
+                    ]}
+                    placeholder="Automóvil, Camioneta, Sin otro rodado..."
+                    allowCustom={true}
                   />
-                  <datalist id="rodados-otros-options">
-                    <option value="Automóvil particular" />
-                    <option value="Camioneta / Pick-up" />
-                    <option value="Camión de carga" />
-                    <option value="Motocicleta" />
-                    <option value="Bicicleta" />
-                    <option value="Sin otro rodado" />
-                  </datalist>
                 </div>
               </div>
 
@@ -1045,66 +1040,57 @@ export const AccidentologiaModal: React.FC<AccidentologiaModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Casco Protector Personal Policial</label>
-                  <select
+                  <SearchableSelect
+                    label="Casco Protector Personal Policial"
+                    size="sm"
                     value={formData.cascoPolicial}
-                    onChange={(e) => setFormData({ ...formData, cascoPolicial: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
-                  >
-                    <option value="Colocado">Colocado</option>
-                    <option value="No colocado">No colocado</option>
-                    <option value="No aplica">No aplica</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, cascoPolicial: val })}
+                    options={['Colocado', 'No colocado', 'No aplica']}
+                    allowCustom={false}
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Casco Protector Otro</label>
-                  <select
+                  <SearchableSelect
+                    label="Casco Protector Otro"
+                    size="sm"
                     value={formData.cascoOtro}
-                    onChange={(e) => setFormData({ ...formData, cascoOtro: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
-                  >
-                    <option value="Colocado">Colocado</option>
-                    <option value="No colocado">No colocado</option>
-                    <option value="No aplica">No aplica</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, cascoOtro: val })}
+                    options={['Colocado', 'No colocado', 'No aplica']}
+                    allowCustom={false}
+                  />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Personal Policial Resultó</label>
-                  <select
+                  <SearchableSelect
+                    label="Personal Policial Resultó"
+                    size="sm"
                     value={formData.resultadoPolicial}
-                    onChange={(e) => setFormData({ ...formData, resultadoPolicial: e.target.value as any })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold"
-                  >
-                    <option value="EMBESTIDO">EMBESTIDO</option>
-                    <option value="EMBISTENTE">EMBISTENTE</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, resultadoPolicial: val as any })}
+                    options={['EMBESTIDO', 'EMBISTENTE']}
+                    allowCustom={false}
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Pers. Pol. (Huellas)</label>
-                  <select
+                  <SearchableSelect
+                    label="Pers. Pol. (Huellas)"
+                    size="sm"
                     value={formData.persPolHuellas}
-                    onChange={(e) => setFormData({ ...formData, persPolHuellas: e.target.value as any })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold"
-                  >
-                    <option value="FRENADA">FRENADA</option>
-                    <option value="DERRAPE">DERRAPE</option>
-                    <option value="SIN HUELLAS">SIN HUELLAS</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, persPolHuellas: val as any })}
+                    options={['FRENADA', 'DERRAPE', 'SIN HUELLAS']}
+                    allowCustom={false}
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Personal Policial (Dinámica)</label>
-                  <select
+                  <SearchableSelect
+                    label="Personal Policial (Dinámica)"
+                    size="sm"
                     value={formData.personalPolicialDinamica}
-                    onChange={(e) => setFormData({ ...formData, personalPolicialDinamica: e.target.value as any })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold"
-                  >
-                    <option value="CAIDA">CAÍDA</option>
-                    <option value="ARRASTRE">ARRASTRE</option>
-                    <option value="IMPACTO DIRECTO">IMPACTO DIRECTO</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, personalPolicialDinamica: val as any })}
+                    options={['CAIDA', 'ARRASTRE', 'IMPACTO DIRECTO']}
+                    allowCustom={false}
+                  />
                 </div>
               </div>
 

@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
 import { formatFechaDDMMAAAA } from './CharlaModal';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface AcademiaModalProps {
   academia?: CharlaAcademia | null;
@@ -434,17 +435,16 @@ export const AcademiaModal: React.FC<AcademiaModalProps> = ({
                 Delegación Sede *
               </label>
               {puedeCambiarDelegacion ? (
-                <select
+                <SearchableSelect
+                  allowCustom={false}
                   value={delegacionId}
-                  onChange={(e) => setDelegacionId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-semibold focus:ring-2 focus:ring-emerald-600 focus:outline-none"
-                >
-                  {delegacionesList.map((del) => (
-                    <option key={del.id} value={del.id}>
-                      {del.nombre} ({del.ciudad})
-                    </option>
-                  ))}
-                </select>
+                  onChange={setDelegacionId}
+                  options={delegacionesList.map((del) => ({
+                    value: del.id,
+                    label: `${del.nombre} (${del.ciudad})`,
+                  }))}
+                  placeholder="Seleccionar delegación..."
+                />
               ) : (
                 <div className="px-3 py-2 rounded-lg border border-slate-200 bg-slate-100 text-slate-800 font-semibold truncate">
                   {delegacionSeleccionada?.nombre || config.dependencia}
@@ -662,38 +662,29 @@ export const AcademiaModal: React.FC<AcademiaModalProps> = ({
                       />
                     </div>
                   ) : (
-                    <select
+                    <SearchableSelect
+                      allowCustom={false}
                       value={row.personalId}
-                      onChange={(e) =>
-                        handleUpdateDisertanteRow(row.id, { personalId: e.target.value })
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"
-                    >
-                      <option value="">
-                        — Seleccione efectivo disertante ({personalList.length} en nómina) —
-                      </option>
-                      {personalLocal.length > 0 && (
-                        <optgroup label={`Nómina de ${delegacionSeleccionada?.nombre || 'la Delegación'}`}>
-                          {personalLocal.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.jerarquia} {p.apellidoYNombre} {p.plaza ? `(Plaza ${p.plaza})` : ''}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                      {personalOtrasDelegaciones.length > 0 && (
-                        <optgroup label="Efectivos de otras Delegaciones">
-                          {personalOtrasDelegaciones.map((p) => {
-                            const del = delegacionesList.find((d) => d.id === p.delegacionId);
-                            return (
-                              <option key={p.id} value={p.id}>
-                                {p.jerarquia} {p.apellidoYNombre} — {del?.siglas || del?.nombre || 'Otra Del.'}
-                              </option>
-                            );
-                          })}
-                        </optgroup>
-                      )}
-                    </select>
+                      onChange={(v) => handleUpdateDisertanteRow(row.id, { personalId: v })}
+                      options={[
+                        {
+                          value: '',
+                          label: `— Seleccione efectivo disertante (${personalList.length} en nómina) —`,
+                        },
+                        ...personalLocal.map((p) => ({
+                          value: p.id,
+                          label: `${p.jerarquia} ${p.apellidoYNombre} ${p.plaza ? `(Plaza ${p.plaza})` : ''} — ${delegacionSeleccionada?.siglas || 'Local'}`,
+                        })),
+                        ...personalOtrasDelegaciones.map((p) => {
+                          const del = delegacionesList.find((d) => d.id === p.delegacionId);
+                          return {
+                            value: p.id,
+                            label: `${p.jerarquia} ${p.apellidoYNombre} — ${del?.siglas || del?.nombre || 'Otra Del.'}`,
+                          };
+                        }),
+                      ]}
+                      placeholder="Buscar efectivo disertante..."
+                    />
                   )}
                 </div>
               ))}

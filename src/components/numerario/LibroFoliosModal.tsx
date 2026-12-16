@@ -24,6 +24,7 @@ import {
   renderBarChartPng,
   renderDonutChartPng,
 } from '../../utils/pdfChartUtils';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface LibroFoliosModalProps {
   isOpen: boolean;
@@ -361,17 +362,18 @@ export const LibroFoliosModal: React.FC<LibroFoliosModalProps> = ({
             {alcance === 'serie' && (
               <div className="flex items-center gap-2">
                 <span className="font-bold text-slate-700">Serie:</span>
-                <select
-                  value={selectedSerieId}
-                  onChange={(e) => setSelectedSerieId(e.target.value)}
-                  className="px-3 py-1 rounded-lg border border-slate-300 bg-white font-bold text-slate-800 text-xs"
-                >
-                  {seriesList.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.nombre} ({s.prefijo} • {s.anio})
-                    </option>
-                  ))}
-                </select>
+                <div className="w-60">
+                  <SearchableSelect
+                    size="sm"
+                    allowCustom={false}
+                    value={selectedSerieId}
+                    onChange={(val) => setSelectedSerieId(val)}
+                    options={seriesList.map((s) => ({
+                      value: s.id,
+                      label: `${s.nombre} (${s.prefijo} • ${s.anio})`,
+                    }))}
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -390,27 +392,29 @@ export const LibroFoliosModal: React.FC<LibroFoliosModalProps> = ({
             </div>
 
             <div>
-              <select
+              <SearchableSelect
+                size="sm"
+                allowCustom={false}
                 value={filtroCategoria}
-                onChange={(e) => setFiltroCategoria(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium"
-              >
-                <option value="todas">Todas las Categorías</option>
-                <option value="Memorandum">Memorandum</option>
-                <option value="Nota V">Nota V</option>
-                <option value="Oficio J">Oficio J</option>
-                <option value="Oficio V">Oficio V</option>
-                <option value="Memorandum R">Memorandum R</option>
-                <option value="Radiograma">Radiograma</option>
-                <option value="Oficio Judicial">Oficio Judicial</option>
-                <option value="Oficio Vicedirección">Oficio Vicedirección</option>
-                <option value="Memorándum">Memorándum</option>
-                <option value="Expediente Pericial">Expediente Pericial</option>
-                <option value="Nota Interna">Nota Interna</option>
-                <option value="Circular General">Circular General</option>
-                <option value="Dictamen Pericial">Dictamen Pericial</option>
-                <option value="Causa Penal">Causa Penal</option>
-              </select>
+                onChange={(val) => setFiltroCategoria(val || 'todas')}
+                options={[
+                  { value: 'todas', label: 'Todas las Categorías' },
+                  'Memorandum',
+                  'Nota V',
+                  'Oficio J',
+                  'Oficio V',
+                  'Memorandum R',
+                  'Radiograma',
+                  'Oficio Judicial',
+                  'Oficio Vicedirección',
+                  'Memorándum',
+                  'Expediente Pericial',
+                  'Nota Interna',
+                  'Circular General',
+                  'Dictamen Pericial',
+                  'Causa Penal',
+                ]}
+              />
             </div>
 
             <div className="flex items-center gap-1.5">

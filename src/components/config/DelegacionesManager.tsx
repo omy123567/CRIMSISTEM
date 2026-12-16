@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { DelegacionPolicial, UsuarioSistema } from '../../types/police';
 import { ConfirmModal } from '../common/ConfirmModal';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { DelegacionModal } from './DelegacionModal';
 import {
   resolvePrincipalDelegacion,
@@ -238,19 +239,17 @@ export const DelegacionesManager: React.FC<DelegacionesManagerProps> = ({
           />
         </div>
 
-        <select
+        <SearchableSelect
           value={estadoFiltro}
-          onChange={(e) => setEstadoFiltro(e.target.value as any)}
-          className="px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 font-semibold"
-        >
-          <option value="todas">Todas ({delegacionesList.length})</option>
-          <option value="activas">
-            Activas ({delegacionesList.filter((d) => d.activo !== false).length})
-          </option>
-          <option value="inactivas">
-            Inactivas ({delegacionesList.filter((d) => d.activo === false).length})
-          </option>
-        </select>
+          onChange={(val) => setEstadoFiltro(val as any)}
+          options={[
+            { value: 'todas', label: `Todas (${delegacionesList.length})` },
+            { value: 'activas', label: `Activas (${delegacionesList.filter((d) => d.activo !== false).length})` },
+            { value: 'inactivas', label: `Inactivas (${delegacionesList.filter((d) => d.activo === false).length})` },
+          ]}
+          allowCustom={false}
+          className="w-full sm:w-56"
+        />
       </div>
 
       {filteredDelegaciones.length === 0 ? (

@@ -38,6 +38,7 @@ import {
   Filter,
   CheckSquare,
 } from 'lucide-react';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface MemosReporteModalProps {
   isOpen: boolean;
@@ -402,31 +403,23 @@ export const MemosReporteModal: React.FC<MemosReporteModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div>
                   <label className="font-bold text-slate-700 block mb-1">Mes</label>
-                  <select
+                  <SearchableSelect
+                    allowCustom={false}
                     value={mesSeleccionado}
-                    onChange={(e) => setMesSeleccionado(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold"
-                  >
-                    {MESES.map((m) => (
-                      <option key={m.value} value={m.value}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setMesSeleccionado}
+                    options={MESES}
+                    placeholder="Mes..."
+                  />
                 </div>
                 <div>
                   <label className="font-bold text-slate-700 block mb-1">Año</label>
-                  <select
-                    value={anioSeleccionado}
-                    onChange={(e) => setAnioSeleccionado(Number(e.target.value))}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono font-semibold"
-                  >
-                    {availableYears.map((y) => (
-                      <option key={y} value={y}>
-                        {y}
-                      </option>
-                    ))}
-                  </select>
+                  <SearchableSelect
+                    allowCustom={false}
+                    value={String(anioSeleccionado)}
+                    onChange={(v) => setAnioSeleccionado(Number(v))}
+                    options={availableYears.map((y) => ({ value: String(y), label: String(y) }))}
+                    placeholder="Año..."
+                  />
                 </div>
               </div>
             )}
@@ -434,17 +427,13 @@ export const MemosReporteModal: React.FC<MemosReporteModalProps> = ({
             {modoPeriodo === 'anio' && (
               <div className="pt-1 max-w-xs">
                 <label className="font-bold text-slate-700 block mb-1">Año</label>
-                <select
-                  value={anioSeleccionado}
-                  onChange={(e) => setAnioSeleccionado(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono font-semibold"
-                >
-                  {availableYears.map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  allowCustom={false}
+                  value={String(anioSeleccionado)}
+                  onChange={(v) => setAnioSeleccionado(Number(v))}
+                  options={availableYears.map((y) => ({ value: String(y), label: String(y) }))}
+                  placeholder="Año..."
+                />
               </div>
             )}
 
@@ -482,78 +471,82 @@ export const MemosReporteModal: React.FC<MemosReporteModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <div>
                 <label className="font-bold text-slate-700 block mb-1">Tipo / Serie de Folio</label>
-                <select
+                <SearchableSelect
+                  allowCustom={false}
                   value={tipoFiltro}
-                  onChange={(e) => setTipoFiltro(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold"
-                >
-                  <option value="todos">Todos los tipos visibles</option>
-                  {visibleTiposOptions.map((opt) => (
-                    <option key={opt.key} value={opt.nombre}>
-                      {opt.nombre}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setTipoFiltro}
+                  options={[
+                    { value: 'todos', label: 'Todos los tipos visibles' },
+                    ...visibleTiposOptions.map((opt) => ({
+                      value: opt.nombre,
+                      label: opt.nombre,
+                    })),
+                  ]}
+                  placeholder="Tipo / Serie..."
+                />
               </div>
 
               <div>
                 <label className="font-bold text-slate-700 block mb-1">Destinatario</label>
-                <input
-                  type="text"
-                  list="memos-report-destinos"
+                <SearchableSelect
+                  allowCustom={true}
                   value={destinatarioFiltro}
-                  onChange={(e) => setDestinatarioFiltro(e.target.value)}
-                  placeholder="Todos o escribir/seleccionar destinatario..."
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs"
+                  onChange={setDestinatarioFiltro}
+                  options={[
+                    { value: '', label: 'Todos los destinatarios' },
+                    ...availableDestinatarios.map((d) => ({ value: d, label: d })),
+                  ]}
+                  placeholder="Todos o escribir destinatario..."
                 />
-                <datalist id="memos-report-destinos">
-                  {availableDestinatarios.map((d) => (
-                    <option key={d} value={d} />
-                  ))}
-                </datalist>
               </div>
 
               <div>
                 <label className="font-bold text-slate-700 block mb-1">Estado</label>
-                <select
+                <SearchableSelect
+                  allowCustom={false}
                   value={estadoFiltro}
-                  onChange={(e) => setEstadoFiltro(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold"
-                >
-                  <option value="todos">Todos los estados</option>
-                  <option value="Borrador">Borrador</option>
-                  <option value="Emitido">Emitido</option>
-                  <option value="Enviado">Enviado</option>
-                  <option value="Recepcionado">Recepcionado</option>
-                  <option value="Archivado">Archivado</option>
-                </select>
+                  onChange={setEstadoFiltro}
+                  options={[
+                    { value: 'todos', label: 'Todos los estados' },
+                    'Borrador',
+                    'Emitido',
+                    'Enviado',
+                    'Recepcionado',
+                    'Archivado',
+                  ]}
+                  placeholder="Estado..."
+                />
               </div>
 
               <div>
                 <label className="font-bold text-slate-700 block mb-1">Prioridad / Carácter</label>
-                <select
+                <SearchableSelect
+                  allowCustom={false}
                   value={prioridadFiltro}
-                  onChange={(e) => setPrioridadFiltro(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold"
-                >
-                  <option value="todas">Todas</option>
-                  <option value="Normal">Normal</option>
-                  <option value="Urgente">Urgente</option>
-                  <option value="Reservado">Reservado</option>
-                </select>
+                  onChange={setPrioridadFiltro}
+                  options={[
+                    { value: 'todas', label: 'Todas' },
+                    'Normal',
+                    'Urgente',
+                    'Reservado',
+                  ]}
+                  placeholder="Prioridad..."
+                />
               </div>
 
               <div>
                 <label className="font-bold text-slate-700 block mb-1">Archivo Anexo</label>
-                <select
+                <SearchableSelect
+                  allowCustom={false}
                   value={anexoFiltro}
-                  onChange={(e) => setAnexoFiltro(e.target.value as 'todos' | 'con' | 'sin')}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold"
-                >
-                  <option value="todos">Con y sin anexo</option>
-                  <option value="con">Solo con archivo anexo</option>
-                  <option value="sin">Solo sin archivo anexo</option>
-                </select>
+                  onChange={(v) => setAnexoFiltro(v as 'todos' | 'con' | 'sin')}
+                  options={[
+                    { value: 'todos', label: 'Con y sin anexo' },
+                    { value: 'con', label: 'Solo con archivo anexo' },
+                    { value: 'sin', label: 'Solo sin archivo anexo' },
+                  ]}
+                  placeholder="Anexo..."
+                />
               </div>
 
               <div>

@@ -26,6 +26,7 @@ import {
   OFICINAS_CENTRAL_SUGERIDAS,
   UNIDADES_ENTREGA_DEFAULT,
 } from '../../utils/entregasUtils';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface EntregaElementoModalProps {
   isOpen: boolean;
@@ -35,7 +36,13 @@ interface EntregaElementoModalProps {
   personalList: Personal[];
   delegacionesList: DelegacionPolicial[];
   tiposCatalogo?: string[];
+  elementosCatalogo?: string[];
+  oficinasCatalogo?: string[];
+  unidadesCatalogo?: string[];
   onAddTipo?: (tipo: string) => Promise<void> | void;
+  onAddElemento?: (elemento: string) => Promise<void> | void;
+  onAddOficina?: (oficina: string) => Promise<void> | void;
+  onAddUnidad?: (unidad: string) => Promise<void> | void;
   activeDelegacionId: string;
   activeDelegacionNombre?: string;
   currentUsername?: string;
@@ -55,7 +62,13 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
   personalList,
   delegacionesList,
   tiposCatalogo = [],
+  elementosCatalogo = [],
+  oficinasCatalogo = [],
+  unidadesCatalogo = [],
   onAddTipo,
+  onAddElemento,
+  onAddOficina,
+  onAddUnidad,
   activeDelegacionId,
   activeDelegacionNombre,
   currentUsername,
@@ -100,6 +113,39 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
     });
     return Array.from(map.values());
   }, [tiposCatalogo, tipo]);
+
+  const elementosDisponibles = useMemo(() => {
+    const map = new Map<string, string>();
+    [...ELEMENTOS_SUGERIDOS_ENTREGA, ...elementosCatalogo, elemento].forEach((el) => {
+      const clean = String(el || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!map.has(key)) map.set(key, clean);
+    });
+    return Array.from(map.values());
+  }, [elementosCatalogo, elemento]);
+
+  const oficinasDisponibles = useMemo(() => {
+    const map = new Map<string, string>();
+    [...OFICINAS_CENTRAL_SUGERIDAS, ...oficinasCatalogo, destinoOficina].forEach((of) => {
+      const clean = String(of || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!map.has(key)) map.set(key, clean);
+    });
+    return Array.from(map.values());
+  }, [oficinasCatalogo, destinoOficina]);
+
+  const unidadesDisponibles = useMemo(() => {
+    const map = new Map<string, string>();
+    [...UNIDADES_ENTREGA_DEFAULT, ...unidadesCatalogo, unidad].forEach((u) => {
+      const clean = String(u || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!map.has(key)) map.set(key, clean);
+    });
+    return Array.from(map.values());
+  }, [unidadesCatalogo, unidad]);
 
   const personalFiltradoPorDestino = useMemo(() => {
     if (destinoTipo === 'Delegación Policial' && destinoDelegacionId) {
@@ -354,18 +400,14 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Estado</label>
-              <select
+              <SearchableSelect
+                label="Estado"
                 value={estadoEntrega}
-                onChange={(e) => setEstadoEntrega(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-              >
-                {ESTADOS_ENTREGA.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setEstadoEntrega(val)}
+                options={ESTADOS_ENTREGA}
+                placeholder="Buscar estado..."
+                allowCustom={false}
+              />
             </div>
 
             <div>
@@ -425,40 +467,34 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
               <div className="sm:col-span-4">
-                <label className="block font-bold text-slate-700 mb-1">Tipo *</label>
-                <select
+                <SearchableSelect
+                  label="Tipo *"
                   value={tipo}
-                  onChange={(e) => setTipo(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                >
-                  {tiposDisponibles.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setTipo(val)}
+                  options={tiposDisponibles}
+                  placeholder="Buscar o agregar tipo..."
+                  allowCustom={true}
+                  onAddOption={onAddTipo}
+                  addOptionLabel="Guardar tipo en catálogo"
+                />
               </div>
 
               <div className="sm:col-span-4">
-                <label className="block font-bold text-slate-700 mb-1">Elemento *</label>
-                <input
-                  type="text"
-                  list="elementos-entrega-list"
+                <SearchableSelect
+                  label="Elemento *"
                   value={elemento}
-                  onChange={(e) => setElemento(e.target.value)}
+                  onChange={(val) => setElemento(val)}
+                  options={elementosDisponibles}
+                  placeholder="Buscar o escribir elemento..."
+                  allowCustom={true}
+                  onAddOption={onAddElemento}
+                  addOptionLabel="Guardar elemento en catálogo"
                   required
-                  placeholder="Ej: Guantes, Alcohol, Discos CD/DVD..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
-                <datalist id="elementos-entrega-list">
-                  {ELEMENTOS_SUGERIDOS_ENTREGA.map((el) => (
-                    <option key={el} value={el} />
-                  ))}
-                </datalist>
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block font-bold text-slate-700 mb-1">Cantidad *</label>
+                <label className="block font-semibold text-slate-700 mb-1">Cantidad *</label>
                 <input
                   type="number"
                   min="0.01"
@@ -471,23 +507,21 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block font-bold text-slate-700 mb-1">Unidad *</label>
-                <select
+                <SearchableSelect
+                  label="Unidad *"
                   value={unidad}
-                  onChange={(e) => setUnidad(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                >
-                  {UNIDADES_ENTREGA_DEFAULT.map((u) => (
-                    <option key={u} value={u}>
-                      {u}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setUnidad(val)}
+                  options={unidadesDisponibles}
+                  placeholder="Unidad..."
+                  allowCustom={true}
+                  onAddOption={onAddUnidad}
+                  addOptionLabel="Guardar unidad"
+                />
               </div>
             </div>
 
             <div className="flex flex-wrap gap-1">
-              {ELEMENTOS_SUGERIDOS_ENTREGA.slice(0, 8).map((el) => (
+              {elementosDisponibles.slice(0, 8).map((el) => (
                 <button
                   key={el}
                   type="button"
@@ -539,47 +573,38 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
 
             {destinoTipo === 'Delegación Policial' ? (
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  Delegación Policial Destinataria *
-                </label>
-                <select
+                <SearchableSelect
+                  label="Delegación Policial Destinataria *"
                   value={destinoDelegacionId}
-                  onChange={(e) => {
-                    setDestinoDelegacionId(e.target.value);
+                  onChange={(val) => {
+                    setDestinoDelegacionId(val);
                     setPersonalRecibeId('');
                   }}
+                  options={delegacionesList.map((d) => ({
+                    value: d.id,
+                    label: `${d.nombre} (${d.siglas})`,
+                    sublabel: d.ciudad || d.unidadRegional,
+                  }))}
+                  placeholder="Buscar delegación destinataria..."
+                  allowCustom={false}
                   required
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">-- Seleccione Delegación --</option>
-                  {delegacionesList.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.nombre} ({d.siglas})
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
             ) : (
               <div className="space-y-2">
-                <label className="block font-bold text-slate-700">
-                  Oficina / División / Sección dentro de {activeDelegacionNombre || 'Delegación Central'} *
-                </label>
-                <input
-                  type="text"
-                  list="oficinas-central-list"
+                <SearchableSelect
+                  label={`Oficina / División / Sección dentro de ${activeDelegacionNombre || 'Delegación Central'} *`}
                   value={destinoOficina}
-                  onChange={(e) => setDestinoOficina(e.target.value)}
+                  onChange={(val) => setDestinoOficina(val)}
+                  options={oficinasDisponibles}
+                  placeholder="Buscar o escribir oficina interna..."
+                  allowCustom={true}
+                  onAddOption={onAddOficina}
+                  addOptionLabel="Guardar oficina en catálogo"
                   required
-                  placeholder="Ej: División Criminalística, Laboratorio Pericial, Secretaría General..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
-                <datalist id="oficinas-central-list">
-                  {OFICINAS_CENTRAL_SUGERIDAS.map((of) => (
-                    <option key={of} value={of} />
-                  ))}
-                </datalist>
                 <div className="flex flex-wrap gap-1">
-                  {OFICINAS_CENTRAL_SUGERIDAS.slice(0, 7).map((of) => (
+                  {oficinasDisponibles.slice(0, 7).map((of) => (
                     <button
                       key={of}
                       type="button"
@@ -607,21 +632,19 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  Seleccionar Personal de Nómina (Opcional)
-                </label>
-                <select
+                <SearchableSelect
+                  label="Seleccionar Personal de Nómina (Opcional)"
                   value={personalRecibeId}
-                  onChange={(e) => handleSelectPersonalRecibe(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                >
-                  <option value="">-- Carga manual / Seleccionar efectivo --</option>
-                  {personalFiltradoPorDestino.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.jerarquia} {p.apellidoYNombre} {p.dni ? `(DNI ${p.dni})` : ''}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => handleSelectPersonalRecibe(val)}
+                  options={personalFiltradoPorDestino.map((p) => ({
+                    value: p.id,
+                    label: `${p.jerarquia} ${p.apellidoYNombre}`,
+                    sublabel: p.dni ? `DNI ${p.dni}` : p.seccionGrupo || '',
+                    badge: p.jerarquia,
+                  }))}
+                  placeholder="Buscar efectivo por apellido, jerarquía o DNI..."
+                  allowCustom={false}
+                />
               </div>
 
               <div>

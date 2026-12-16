@@ -16,10 +16,6 @@ import {
   Users,
   Car,
   Calendar,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   RefreshCw,
   Edit2,
   Trash2,
@@ -45,6 +41,8 @@ import { GestionCibercrimenGuardiaModal } from './GestionCibercrimenGuardiaModal
 import { ParteVisualPreview } from './ParteVisualPreview';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { Cpu, ArrowLeftRight } from 'lucide-react';
 import { generarPdfParteGuardia } from '../../services/pdfService';
 import { getResumenLesionADeterminarParte } from '../../utils/lesionesUtils';
@@ -96,9 +94,6 @@ export const GuardiasTableView: React.FC<GuardiasTableViewProps> = ({
   const [filtroTipoLesion, setFiltroTipoLesion] = useState('todas');
   const [soloFallecidos, setSoloFallecidos] = useState(false);
 
-  // Paginación
-  const [pageSize, setPageSize] = useState<number>(10);
-  const [currentPage, setCurrentPage] = useState<number>(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   // Estados de modales interactivos
@@ -499,15 +494,8 @@ export const GuardiasTableView: React.FC<GuardiasTableViewProps> = ({
     return partesList.filter((p) => getResumenLesionADeterminarParte(p).cantidadIntervenciones > 0);
   }, [partesList]);
 
-  // Paginación calculada
-  const totalRecords = filteredPartes.length;
-  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
-  const validPage = Math.min(currentPage, totalPages);
-
-  const paginatedPartes = useMemo(() => {
-    const start = (validPage - 1) * pageSize;
-    return filteredPartes.slice(start, start + pageSize);
-  }, [filteredPartes, validPage, pageSize]);
+  const pagination = usePagination(filteredPartes, 20);
+  const paginatedPartes = pagination.paginatedItems;
 
   // Selección de checkboxes
   const handleToggleSelectAll = () => {
@@ -788,63 +776,80 @@ export const GuardiasTableView: React.FC<GuardiasTableViewProps> = ({
 
             <div className="flex items-center gap-1.5">
               <span className="text-slate-500 text-[11px] font-semibold whitespace-nowrap">Tipo:</span>
-              <select
-                value={filtroTipo}
-                onChange={(e) => setFiltroTipo(e.target.value)}
-                className="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-md text-xs text-slate-700"
-              >
-                <option value="todos">Todos los Tipos</option>
-                {(config.tiposGuardia || ['Brigada', 'Servicios - Técnicos', 'Administrativa', 'Pericial', 'Prevención']).map((t) => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </select>
+              <div className="flex-1 min-w-0">
+                <SearchableSelect
+                  size="sm"
+                  allowCustom={false}
+                  value={filtroTipo}
+                  onChange={(val) => setFiltroTipo(val || 'todos')}
+                  options={[
+                    { value: 'todos', label: 'Todos los Tipos' },
+                    ...(config.tiposGuardia || ['Brigada', 'Servicios - Técnicos', 'Administrativa', 'Pericial', 'Prevención']).map((t) => ({
+                      value: t,
+                      label: t,
+                    })),
+                  ]}
+                  placeholder="Tipo de guardia..."
+                />
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5">
               <span className="text-slate-500 text-[11px] font-semibold whitespace-nowrap">Grupo:</span>
-              <select
-                value={filtroGrupo}
-                onChange={(e) => setFiltroGrupo(e.target.value)}
-                className="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-md text-xs text-slate-700"
-              >
-                <option value="todos">Todos los Grupos</option>
-                {gruposList.map((g) => (
-                  <option key={g.id} value={g.nombre}>{g.nombre}</option>
-                ))}
-                {config.gruposGuardia.map((g) => (
-                  <option key={g} value={g}>{g}</option>
-                ))}
-              </select>
+              <div className="flex-1 min-w-0">
+                <SearchableSelect
+                  size="sm"
+                  allowCustom={false}
+                  value={filtroGrupo}
+                  onChange={(val) => setFiltroGrupo(val || 'todos')}
+                  options={[
+                    { value: 'todos', label: 'Todos los Grupos' },
+                    ...Array.from(new Set([...gruposList.map((g) => g.nombre), ...config.gruposGuardia])).map((g) => ({
+                      value: g,
+                      label: g,
+                    })),
+                  ]}
+                  placeholder="Grupo..."
+                />
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5">
               <span className="text-slate-500 text-[11px] font-semibold whitespace-nowrap">Dependencia:</span>
-              <select
-                value={filtroDependencia}
-                onChange={(e) => setFiltroDependencia(e.target.value)}
-                className="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-md text-xs text-slate-700"
-              >
-                <option value="todas">Todas las Dependencias</option>
-                {config.dependenciasPoliciales.map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
+              <div className="flex-1 min-w-0">
+                <SearchableSelect
+                  size="sm"
+                  allowCustom={false}
+                  value={filtroDependencia}
+                  onChange={(val) => setFiltroDependencia(val || 'todas')}
+                  options={[
+                    { value: 'todas', label: 'Todas las Dependencias' },
+                    ...config.dependenciasPoliciales.map((d) => ({ value: d, label: d })),
+                  ]}
+                  placeholder="Dependencia..."
+                />
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5">
               <span className="text-slate-500 text-[11px] font-semibold whitespace-nowrap">Lesiones:</span>
-              <select
-                value={filtroTipoLesion}
-                onChange={(e) => setFiltroTipoLesion(e.target.value)}
-                className="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-md text-xs text-slate-700"
-              >
-                <option value="todas">Todos los Tipos de Lesión</option>
-                <option value="Sin Lesiones">Sin Lesiones</option>
-                <option value="Leves">Leves</option>
-                <option value="Graves">Graves</option>
-                <option value="Gravísimas">Gravísimas</option>
-                <option value="A Determinar">A Determinar (Falta precisar)</option>
-              </select>
+              <div className="flex-1 min-w-0">
+                <SearchableSelect
+                  size="sm"
+                  allowCustom={false}
+                  value={filtroTipoLesion}
+                  onChange={(val) => setFiltroTipoLesion(val || 'todas')}
+                  options={[
+                    { value: 'todas', label: 'Todos los Tipos de Lesión' },
+                    { value: 'Sin Lesiones', label: 'Sin Lesiones' },
+                    { value: 'Leves', label: 'Leves' },
+                    { value: 'Graves', label: 'Graves' },
+                    { value: 'Gravísimas', label: 'Gravísimas' },
+                    { value: 'A Determinar', label: 'A Determinar (Falta precisar)' },
+                  ]}
+                  placeholder="Lesiones..."
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -1112,75 +1117,22 @@ export const GuardiasTableView: React.FC<GuardiasTableViewProps> = ({
         </div>
 
         {/* BARRA DE PIE / PAGINACIÓN */}
-        <div className="bg-linear-to-b from-slate-100 to-slate-200 border-t border-slate-300 p-2 sm:px-4 flex flex-wrap items-center justify-between gap-3 text-slate-700 text-xs select-none">
-          <div className="flex items-center gap-2">
-            <span className="p-1 rounded bg-slate-200 border border-slate-300 font-mono text-[10px] font-bold">
-              SIS.POL
-            </span>
-            <span className="text-slate-600">
-              Registros del <strong className="font-mono">{(validPage - 1) * pageSize + 1}</strong> al{' '}
-              <strong className="font-mono">{Math.min(validPage * pageSize, totalRecords)}</strong> de{' '}
-              <strong className="font-mono">{totalRecords}</strong> guardias
-            </span>
+        {filteredPartes.length > 0 && (
+          <div className="border-t border-slate-200 p-2">
+            <PaginationBar
+              currentPage={pagination.currentPage}
+              totalPages={pagination.totalPages}
+              pageSize={pagination.pageSize}
+              totalItems={pagination.totalItems}
+              startIndex={pagination.startIndex}
+              endIndex={pagination.endIndex}
+              onPageChange={pagination.setCurrentPage}
+              onPageSizeChange={pagination.setPageSize}
+              itemLabel="partes de guardia"
+              className="border-0 rounded-lg"
+            />
           </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-slate-500">Filas por pág:</span>
-            <select
-              value={pageSize}
-              onChange={(e) => {
-                setPageSize(Number(e.target.value));
-                setCurrentPage(1);
-              }}
-              className="px-2 py-0.5 bg-white border border-slate-300 rounded font-mono text-xs"
-            >
-              <option value={5}>5</option>
-              <option value={10}>10</option>
-              <option value={20}>20</option>
-              <option value={50}>50</option>
-            </select>
-
-            <div className="flex items-center gap-1 border-l border-slate-300 pl-2">
-              <button
-                disabled={validPage === 1}
-                onClick={() => setCurrentPage(1)}
-                className="p-1 hover:bg-slate-200 rounded disabled:opacity-30"
-                title="Primera página"
-              >
-                <ChevronsLeft className="w-3.5 h-3.5" />
-              </button>
-              <button
-                disabled={validPage === 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="p-1 hover:bg-slate-200 rounded disabled:opacity-30"
-                title="Página anterior"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-
-              <span className="px-2 font-mono text-slate-800 font-bold">
-                Pág. {validPage} / {totalPages}
-              </span>
-
-              <button
-                disabled={validPage === totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="p-1 hover:bg-slate-200 rounded disabled:opacity-30"
-                title="Página siguiente"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                disabled={validPage === totalPages}
-                onClick={() => setCurrentPage(totalPages)}
-                className="p-1 hover:bg-slate-200 rounded disabled:opacity-30"
-                title="Última página"
-              >
-                <ChevronsRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* MODAL 1: GESTIÓN DE PERSONAL Y FUNCIONES (Según image_a9bdfe7b.png) */}

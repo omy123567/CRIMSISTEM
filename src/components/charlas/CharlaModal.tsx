@@ -26,6 +26,7 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface CharlaModalProps {
   charla?: CharlaPrevencion | null;
@@ -349,16 +350,18 @@ export const CharlaModal: React.FC<CharlaModalProps> = ({
               <label className="block font-semibold text-slate-700 mb-1">
                 Estado del Evento
               </label>
-              <select
+              <SearchableSelect
+                allowCustom={false}
                 value={estado}
-                onChange={(e) => setEstado(e.target.value as EstadoCharlaPrevencion)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-semibold focus:ring-2 focus:ring-emerald-600 focus:outline-none"
-              >
-                <option value="Programada">Programada (Activa)</option>
-                <option value="Reprogramada">Reprogramada</option>
-                <option value="Realizada">Realizada</option>
-                <option value="Suspendida">Suspendida</option>
-              </select>
+                onChange={(v) => setEstado(v as EstadoCharlaPrevencion)}
+                options={[
+                  { value: 'Programada', label: 'Programada (Activa)' },
+                  { value: 'Reprogramada', label: 'Reprogramada' },
+                  { value: 'Realizada', label: 'Realizada' },
+                  { value: 'Suspendida', label: 'Suspendida' },
+                ]}
+                placeholder="Estado..."
+              />
             </div>
           </div>
 
@@ -431,17 +434,16 @@ export const CharlaModal: React.FC<CharlaModalProps> = ({
                   Delegación Correspondiente *
                 </label>
                 {puedeCambiarDelegacion ? (
-                  <select
+                  <SearchableSelect
+                    allowCustom={false}
                     value={delegacionId}
-                    onChange={(e) => handleChangeDelegacion(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-semibold focus:ring-2 focus:ring-emerald-600 focus:outline-none"
-                  >
-                    {delegacionesList.map((del) => (
-                      <option key={del.id} value={del.id}>
-                        {del.nombre} ({del.ciudad})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={handleChangeDelegacion}
+                    options={delegacionesList.map((del) => ({
+                      value: del.id,
+                      label: `${del.nombre} (${del.ciudad})`,
+                    }))}
+                    placeholder="Seleccionar delegación..."
+                  />
                 ) : (
                   <div className="px-3 py-2 rounded-lg border border-slate-200 bg-slate-100 text-slate-800 font-semibold">
                     {delegacionSeleccionada?.nombre || config.dependencia}
@@ -473,20 +475,22 @@ export const CharlaModal: React.FC<CharlaModalProps> = ({
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 focus:ring-2 focus:ring-emerald-600 focus:outline-none"
                   />
                 ) : (
-                  <select
+                  <SearchableSelect
+                    allowCustom={false}
                     value={disertantePersonalId}
-                    onChange={(e) => setDisertantePersonalId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"
-                  >
-                    <option value="">
-                      — Seleccione efectivo de {delegacionSeleccionada?.siglas || 'la delegación'} ({personalDeDelegacion.length} disponibles) —
-                    </option>
-                    {personalDeDelegacion.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.jerarquia} {p.apellidoYNombre} {p.plaza ? `(Plaza ${p.plaza})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setDisertantePersonalId}
+                    options={[
+                      {
+                        value: '',
+                        label: `— Seleccione efectivo de ${delegacionSeleccionada?.siglas || 'la delegación'} (${personalDeDelegacion.length} disponibles) —`,
+                      },
+                      ...personalDeDelegacion.map((p) => ({
+                        value: p.id,
+                        label: `${p.jerarquia} ${p.apellidoYNombre} ${p.plaza ? `(Plaza ${p.plaza})` : ''}`,
+                      })),
+                    ]}
+                    placeholder="Buscar efectivo..."
+                  />
                 )}
               </div>
             </div>

@@ -9,6 +9,7 @@ import {
 } from '../../types/police';
 import { getLicenciaActivaPersonal, formatFechaDisplay } from '../../services/licenciaService';
 import { X, Users, Plus, Trash2, CheckCircle2, Sparkles, Shield, UserCheck, Calendar } from 'lucide-react';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface GestionPersonalGuardiaModalProps {
   parte: ParteNovedadesGuardia;
@@ -175,33 +176,24 @@ export const GestionPersonalGuardiaModal: React.FC<GestionPersonalGuardiaModalPr
                   Indique a qué sección o turno corresponde este personal
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <select
+              <div className="min-w-[260px]">
+                <SearchableSelect
+                  size="sm"
+                  allowCustom={true}
                   value={seccionGuardia}
-                  onChange={(e) => setSeccionGuardia(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-bold rounded-lg border border-blue-400 bg-white text-blue-950 focus:ring-2 focus:ring-blue-600 shadow-2xs"
-                >
-                  <option value="Guardia Entrante">Guardia Entrante</option>
-                  <option value="Guardia Saliente">Guardia Saliente</option>
-                  <option value="Guardia Activa">Guardia Activa</option>
-                  <option value="Sección Pericial">Sección Pericial</option>
-                  <option value="Sección Criminalística">Sección Criminalística</option>
-                  <option value="Sección Cibercrimen">Sección Cibercrimen</option>
-                  <option value="Sección Prevención">Sección Prevención</option>
-                  <option value="Servicio de Brigada">Servicio de Brigada</option>
-                  {config?.gruposGuardia?.map((g) => (
-                    <option key={g} value={g}>{g}</option>
-                  ))}
-                  {!['Guardia Entrante', 'Guardia Saliente', 'Guardia Activa', 'Sección Pericial', 'Sección Criminalística', 'Sección Cibercrimen', 'Sección Prevención', 'Servicio de Brigada', ...(config?.gruposGuardia || [])].includes(seccionGuardia) && (
-                    <option value={seccionGuardia}>{seccionGuardia}</option>
-                  )}
-                </select>
-                <input
-                  type="text"
-                  value={seccionGuardia}
-                  onChange={(e) => setSeccionGuardia(e.target.value)}
-                  placeholder="O redactar sección..."
-                  className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-800"
+                  onChange={setSeccionGuardia}
+                  options={[
+                    'Guardia Entrante',
+                    'Guardia Saliente',
+                    'Guardia Activa',
+                    'Sección Pericial',
+                    'Sección Criminalística',
+                    'Sección Cibercrimen',
+                    'Sección Prevención',
+                    'Servicio de Brigada',
+                    ...(config?.gruposGuardia || []),
+                  ]}
+                  placeholder="Seleccionar o escribir sección..."
                 />
               </div>
             </div>
@@ -232,23 +224,20 @@ export const GestionPersonalGuardiaModal: React.FC<GestionPersonalGuardiaModalPr
                   Cargar lista precargada desde un Grupo:
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <select
-                  onChange={(e) => {
-                    if (e.target.value) handleCargarDesdeGrupo(e.target.value);
+              <div className="min-w-[240px]">
+                <SearchableSelect
+                  size="sm"
+                  allowCustom={false}
+                  value=""
+                  onChange={(val) => {
+                    if (val) handleCargarDesdeGrupo(val);
                   }}
-                  defaultValue=""
-                  className="px-2.5 py-1 text-xs border border-slate-300 rounded-lg bg-white text-slate-800 font-semibold"
-                >
-                  <option value="" disabled>
-                    Seleccione un grupo...
-                  </option>
-                  {gruposList.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.nombre} ({g.personalIds.length} integrantes)
-                    </option>
-                  ))}
-                </select>
+                  options={gruposList.map((g) => ({
+                    value: g.id,
+                    label: `${g.nombre} (${g.personalIds.length} integrantes)`,
+                  }))}
+                  placeholder="Seleccione un grupo..."
+                />
               </div>
             </div>
           )}

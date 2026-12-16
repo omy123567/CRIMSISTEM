@@ -33,6 +33,8 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { ReportePersonalModal } from './ReportePersonalModal';
 import { ModuleStatsPanel, StatChartConfig, StatKpiItem } from '../common/ModuleStatsPanel';
 import {
@@ -145,6 +147,8 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
       return matchSearch && matchJerarquia && matchGrupo && matchEstado && matchArmamento && matchLicenciado;
     });
   }, [personalList, searchTerm, filtroJerarquia, filtroGrupo, filtroEstado, filtroArmamento, filtroEsLicenciado, canViewDetails]);
+
+  const pagination = usePagination(filteredList, 20);
 
   const personalStats = useMemo(() => {
     const total = personalList.length;
@@ -594,77 +598,80 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
 
           {/* Filtro Jerarquía */}
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
+              allowCustom={false}
               value={filtroJerarquia}
-              onChange={(e) => setFiltroJerarquia(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              <option value="todas">Todas las Jerarquías</option>
-              {config.jerarquias.map((j) => (
-                <option key={j} value={j}>
-                  {j}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setFiltroJerarquia(val || 'todas')}
+              options={[
+                { value: 'todas', label: 'Todas las Jerarquías' },
+                ...config.jerarquias.map((j) => ({ value: j, label: j })),
+              ]}
+              placeholder="Jerarquía..."
+            />
           </div>
 
           {/* Filtro Grupo de Guardia */}
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
+              allowCustom={false}
               value={filtroGrupo}
-              onChange={(e) => setFiltroGrupo(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              <option value="todos">Todos los Grupos / Secciones</option>
-              {config.gruposGuardia.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setFiltroGrupo(val || 'todos')}
+              options={[
+                { value: 'todos', label: 'Todos los Grupos / Secciones' },
+                ...config.gruposGuardia.map((g) => ({ value: g, label: g })),
+              ]}
+              placeholder="Grupo / Sección..."
+            />
           </div>
 
           {/* Filtro Estado */}
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
+              allowCustom={false}
               value={filtroEstado}
-              onChange={(e) => setFiltroEstado(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              <option value="todos">Todos los Estados</option>
-              <option value="Activo">Activo</option>
-              <option value="Licencia Médica">Licencia Médica</option>
-              <option value="Licencia Anual">Licencia Anual</option>
-              <option value="Comisión">Comisión</option>
-              <option value="Pasiva">Pasiva</option>
-              <option value="Retirado">Retirado</option>
-            </select>
+              onChange={(val) => setFiltroEstado(val || 'todos')}
+              options={[
+                { value: 'todos', label: 'Todos los Estados' },
+                { value: 'Activo', label: 'Activo' },
+                { value: 'Licencia Médica', label: 'Licencia Médica' },
+                { value: 'Licencia Anual', label: 'Licencia Anual' },
+                { value: 'Comisión', label: 'Comisión' },
+                { value: 'Pasiva', label: 'Pasiva' },
+                { value: 'Retirado', label: 'Retirado' },
+              ]}
+              placeholder="Estado..."
+            />
           </div>
 
           {/* Filtro Arma / Chaleco y Licenciatura */}
           {canViewDetails && (
             <div className="grid grid-cols-2 gap-2">
-              <select
+              <SearchableSelect
+                size="sm"
+                allowCustom={false}
                 value={filtroArmamento}
-                onChange={(e) => setFiltroArmamento(e.target.value)}
-                className="w-full px-2 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                title="Estado de Armamento / Chaleco"
-              >
-                <option value="todos">Arma/Chaleco: Todos</option>
-                <option value="retenido">Con Retención</option>
-                <option value="normal">Sin Retención</option>
-              </select>
+                onChange={(val) => setFiltroArmamento(val || 'todos')}
+                options={[
+                  { value: 'todos', label: 'Arma/Chaleco: Todos' },
+                  { value: 'retenido', label: 'Con Retención' },
+                  { value: 'normal', label: 'Sin Retención' },
+                ]}
+              />
 
-              <select
+              <SearchableSelect
+                size="sm"
+                allowCustom={false}
                 value={filtroEsLicenciado}
-                onChange={(e) => setFiltroEsLicenciado(e.target.value)}
-                className="w-full px-2 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                title="Título de Licenciatura"
-              >
-                <option value="todos">Grado: Todos</option>
-                <option value="si">Licenciados</option>
-                <option value="no">No Lic.</option>
-              </select>
+                onChange={(val) => setFiltroEsLicenciado(val || 'todos')}
+                options={[
+                  { value: 'todos', label: 'Grado: Todos' },
+                  { value: 'si', label: 'Licenciados' },
+                  { value: 'no', label: 'No Lic.' },
+                ]}
+              />
             </div>
           )}
         </div>
@@ -693,9 +700,9 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
-              {filteredList.map((p, idx) => (
+              {pagination.paginatedItems.map((p, idx) => (
                 <tr key={p.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="py-2.5 px-4 font-mono text-slate-400">{idx + 1}</td>
+                  <td className="py-2.5 px-4 font-mono text-slate-400">{pagination.startIndex + idx}</td>
                   <td className="py-2.5 px-4 font-semibold text-blue-950">{p.jerarquia}</td>
                   <td className="py-2.5 px-4 font-bold text-slate-900">{p.apellidoYNombre}</td>
                   <td className="py-2.5 px-4 text-slate-700">{p.seccionGrupo || '---'}</td>
@@ -718,7 +725,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
       ) : viewMode === 'cards' ? (
         /* VISTA 1: Cuadrícula de Tarjetas */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredList.map((p) => {
+          {pagination.paginatedItems.map((p) => {
             const armaRetenida = p.armamento?.secuestradoORetenido;
             const chalecoRetenido = p.chaleco?.secuestradoORetenido;
 
@@ -869,7 +876,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
       ) : viewMode === 'compact' ? (
         /* VISTA 2: Lista Compacta */
         <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-xs">
-          {filteredList.map((p) => (
+          {pagination.paginatedItems.map((p) => (
             <div
               key={p.id}
               className="p-3 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 transition-colors text-xs"
@@ -968,7 +975,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
-              {filteredList.map((p) => (
+              {pagination.paginatedItems.map((p) => (
                 <tr key={p.id} className="hover:bg-slate-50 transition-colors">
                   <td className="py-2.5 px-3 font-semibold text-blue-950">{p.jerarquia}</td>
                   <td className="py-2.5 px-3 font-bold text-slate-900">{p.apellidoYNombre}</td>
@@ -1059,6 +1066,20 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
             </tbody>
           </table>
         </div>
+      )}
+
+      {filteredList.length > 0 && (
+        <PaginationBar
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          onPageChange={pagination.setCurrentPage}
+          onPageSizeChange={pagination.setPageSize}
+          itemLabel="efectivos"
+        />
       )}
 
       {/* Modal de Personal */}

@@ -40,6 +40,8 @@ import { generarPdfLibroExpedientes } from '../../services/pdfService';
 import { generarPdfCasosFaltaOficio } from '../../services/reportesGeneralesService';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { ModuleStatsPanel } from '../common/ModuleStatsPanel';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
 
@@ -325,6 +327,9 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
       return (matchGeneral || matchPersonas) && matchReq && matchDep && matchDesde && matchHasta && matchPPI;
     });
   }, [casosFaltaOficioList, searchTerm, filtroRequerimiento, filtroDependencia, fechaDesde, fechaHasta, soloPPI]);
+
+  const expPagination = usePagination(filteredExpedientes, 20);
+  const faltaPagination = usePagination(filteredCasosFalta, 20);
 
   // Selección checkbox de casos para agrupar
   const toggleSelectCaso = (id: string) => {
@@ -648,54 +653,54 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
             />
           </div>
 
-          <select
+          <SearchableSelect
+            size="sm"
+            allowCustom={false}
             value={filtroRequerimiento}
-            onChange={(e) => setFiltroRequerimiento(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-          >
-            <option value="todos">Todos los Tipos de Requerimiento</option>
-            {config.tiposRequerimiento.map((tr) => (
-              <option key={tr} value={tr}>
-                {tr}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroRequerimiento(val || 'todos')}
+            options={[
+              { value: 'todos', label: 'Todos los Tipos de Requerimiento' },
+              ...config.tiposRequerimiento.map((tr) => ({ value: tr, label: tr })),
+            ]}
+            placeholder="Tipo de Requerimiento..."
+          />
 
-          <select
+          <SearchableSelect
+            size="sm"
+            allowCustom={false}
             value={filtroEntrega}
-            onChange={(e) => setFiltroEntrega(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-          >
-            <option value="todos">Todos los Estados de Elevación</option>
-            <option value="Entregado">Entregado / Elevado</option>
-            <option value="No entregado">No entregado (En trámite)</option>
-          </select>
+            onChange={(val) => setFiltroEntrega(val || 'todos')}
+            options={[
+              { value: 'todos', label: 'Todos los Estados de Elevación' },
+              { value: 'Entregado', label: 'Entregado / Elevado' },
+              { value: 'No entregado', label: 'No entregado (En trámite)' },
+            ]}
+            placeholder="Estado..."
+          />
 
-          <select
+          <SearchableSelect
+            size="sm"
+            allowCustom={false}
             value={filtroDependencia}
-            onChange={(e) => setFiltroDependencia(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-          >
-            <option value="todas">Todas las Dependencias Solicitantes</option>
-            {dependenciasUnicas.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroDependencia(val || 'todas')}
+            options={[
+              { value: 'todas', label: 'Todas las Dependencias Solicitantes' },
+              ...dependenciasUnicas.map((d) => ({ value: d, label: d })),
+            ]}
+            placeholder="Dependencia..."
+          />
 
-          <select
+          <SearchableSelect
+            size="sm"
+            allowCustom={false}
             value={filtroJuzgado}
-            onChange={(e) => setFiltroJuzgado(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-          >
-            <option value="todos">Todos los Juzgados / Fiscalías</option>
-            {juzgadosUnicos.map((j) => (
-              <option key={j} value={j}>
-                {j}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroJuzgado(val || 'todos')}
+            options={[
+              { value: 'todos', label: 'Todos los Juzgados / Fiscalías' },
+              ...juzgadosUnicos.map((j) => ({ value: j, label: j })),
+            ]}
+            placeholder="Juzgado / Fiscalía..."
+          />
 
           <div className="flex items-center gap-1.5">
             <input
@@ -808,7 +813,7 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
             </div>
           ) : viewStyle === 'lista' ? (
             <div className="space-y-3">
-              {filteredExpedientes.map((exp) => {
+              {expPagination.paginatedItems.map((exp) => {
                 const tieneAdjuntos =
                   (exp.adjuntosOficio && exp.adjuntosOficio.length > 0) ||
                   (exp.adjuntosRecibo && exp.adjuntosRecibo.length > 0);
@@ -1046,7 +1051,7 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredExpedientes.map((exp) => (
+                    {expPagination.paginatedItems.map((exp) => (
                       <tr key={exp.id} className="hover:bg-blue-50/40 transition-colors">
                         <td className="px-3 py-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">
                           {exp.nroOficioLetras || 'S/N'}
@@ -1137,7 +1142,7 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
           ) : viewStyle === 'cuadricula' ? (
             /* ESTILO 3: CUADRÍCULA DE TARJETAS */
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {filteredExpedientes.map((exp) => (
+              {expPagination.paginatedItems.map((exp) => (
                 <div
                   key={exp.id}
                   className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs hover:border-blue-500 hover:shadow-sm transition-all flex flex-col justify-between space-y-3"
@@ -1324,29 +1329,25 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
                   {/* Dependencia Solicitante */}
                   <div className="sm:col-span-2 lg:col-span-3">
                     <label className="block text-[10px] font-bold text-slate-700 mb-0.5">Dependencia Solicitante</label>
-                    <select
+                    <SearchableSelect
+                      size="sm"
                       value={inlineDependencia}
-                      onChange={(e) => setInlineDependencia(e.target.value)}
-                      className="w-full px-2 py-1.5 bg-white border border-amber-300 rounded text-slate-800 text-xs truncate"
-                    >
-                      {config.dependenciasPoliciales.map((d) => (
-                        <option key={d} value={d}>{d}</option>
-                      ))}
-                    </select>
+                      onChange={setInlineDependencia}
+                      options={config.dependenciasPoliciales}
+                      placeholder="Dependencia..."
+                    />
                   </div>
 
                   {/* Juzgado / Fiscalía */}
                   <div className="sm:col-span-2 lg:col-span-3">
                     <label className="block text-[10px] font-bold text-slate-700 mb-0.5">Juzgado / Fiscalía</label>
-                    <select
+                    <SearchableSelect
+                      size="sm"
                       value={inlineJuzgado}
-                      onChange={(e) => setInlineJuzgado(e.target.value)}
-                      className="w-full px-2 py-1.5 bg-white border border-amber-300 rounded text-slate-800 text-xs truncate"
-                    >
-                      {config.juzgadosFiscalias.map((j) => (
-                        <option key={j} value={j}>{j}</option>
-                      ))}
-                    </select>
+                      onChange={setInlineJuzgado}
+                      options={config.juzgadosFiscalias}
+                      placeholder="Juzgado / Fiscalía..."
+                    />
                   </div>
 
                   {/* Carátula Origen */}
@@ -1365,46 +1366,48 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
                   {/* Requerimiento */}
                   <div className="sm:col-span-2 lg:col-span-3">
                     <label className="block text-[10px] font-bold text-slate-700 mb-0.5">Requerimiento Pericial</label>
-                    <select
+                    <SearchableSelect
+                      size="sm"
                       value={inlineReq}
-                      onChange={(e) => setInlineReq(e.target.value)}
-                      className="w-full px-2 py-1.5 bg-white border border-amber-300 rounded text-slate-800 text-xs truncate"
-                    >
-                      {config.tiposRequerimiento.map((tr) => (
-                        <option key={tr} value={tr}>{tr}</option>
-                      ))}
-                    </select>
+                      onChange={setInlineReq}
+                      options={config.tiposRequerimiento}
+                      placeholder="Requerimiento..."
+                    />
                   </div>
 
                   {/* Personal Instrucción */}
                   <div className="sm:col-span-2 lg:col-span-2">
                     <label className="block text-[10px] font-bold text-slate-700 mb-0.5">Personal Instrucción</label>
-                    <select
+                    <SearchableSelect
+                      size="sm"
                       value={inlineInstruccion}
-                      onChange={(e) => setInlineInstruccion(e.target.value)}
-                      className="w-full px-2 py-1.5 bg-white border border-amber-300 rounded text-slate-800 text-xs truncate"
-                    >
-                      <option value="">-- A designar --</option>
-                      {personalList.map((p) => (
-                        <option key={p.id} value={`${p.jerarquia} ${p.apellidoYNombre}`}>
-                          {p.jerarquia} {p.apellidoYNombre}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setInlineInstruccion}
+                      options={[
+                        { value: '', label: '-- A designar --' },
+                        ...personalList.map((p) => ({
+                          value: `${p.jerarquia} ${p.apellidoYNombre}`,
+                          label: `${p.jerarquia} ${p.apellidoYNombre}`,
+                        })),
+                      ]}
+                      placeholder="Personal..."
+                    />
                   </div>
 
                   {/* Estado y Botón Cargar */}
                   <div className="sm:col-span-2 lg:col-span-3 flex items-end gap-2">
-                    <div className="w-28 shrink-0">
+                    <div className="w-32 shrink-0">
                       <label className="block text-[10px] font-bold text-slate-700 mb-0.5">Estado</label>
-                      <select
+                      <SearchableSelect
+                        size="sm"
+                        allowCustom={false}
                         value={inlineEstado}
-                        onChange={(e) => setInlineEstado(e.target.value as any)}
-                        className="w-full px-2 py-1.5 bg-white border border-amber-300 rounded text-slate-800 text-xs font-semibold"
-                      >
-                        <option value="No entregado">En trámite</option>
-                        <option value="Entregado">Elevado</option>
-                      </select>
+                        onChange={(v) => setInlineEstado(v as any)}
+                        options={[
+                          { value: 'No entregado', label: 'En trámite' },
+                          { value: 'Entregado', label: 'Elevado' },
+                        ]}
+                        placeholder="Estado..."
+                      />
                     </div>
 
                     <button
@@ -1434,7 +1437,7 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-300">
-                    {filteredExpedientes.map((exp, idx) => {
+                    {expPagination.paginatedItems.map((exp, idx) => {
                       const isEditingThis = editingExpId === exp.id;
 
                       if (isEditingThis && editingExpData) {
@@ -1465,25 +1468,23 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
                               />
                             </td>
                             {/* Dependencia / Juzgado */}
-                            <td className="border border-slate-300 p-2 space-y-1">
-                              <select
+                            <td className="border border-slate-300 p-2 space-y-1 min-w-[200px]">
+                              <SearchableSelect
+                                size="sm"
+                                allowCustom={true}
                                 value={editingExpData.dependenciaSolicitante}
-                                onChange={(e) => setEditingExpData({ ...editingExpData, dependenciaSolicitante: e.target.value })}
-                                className="w-full px-1 py-1 bg-white border border-slate-300 rounded text-xs"
-                              >
-                                {config.dependenciasPoliciales.map((d) => (
-                                  <option key={d} value={d}>{d}</option>
-                                ))}
-                              </select>
-                              <select
+                                onChange={(v) => setEditingExpData({ ...editingExpData, dependenciaSolicitante: v })}
+                                options={config.dependenciasPoliciales}
+                                placeholder="Dependencia..."
+                              />
+                              <SearchableSelect
+                                size="sm"
+                                allowCustom={true}
                                 value={editingExpData.juzgadoFiscalia}
-                                onChange={(e) => setEditingExpData({ ...editingExpData, juzgadoFiscalia: e.target.value })}
-                                className="w-full px-1 py-1 bg-white border border-slate-300 rounded text-[11px]"
-                              >
-                                {config.juzgadosFiscalias.map((j) => (
-                                  <option key={j} value={j}>{j}</option>
-                                ))}
-                              </select>
+                                onChange={(v) => setEditingExpData({ ...editingExpData, juzgadoFiscalia: v })}
+                                options={config.juzgadosFiscalias}
+                                placeholder="Juzgado / Fiscalía..."
+                              />
                             </td>
                             {/* Carátula */}
                             <td className="border border-slate-300 p-2">
@@ -1495,16 +1496,15 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
                               />
                             </td>
                             {/* Requerimiento */}
-                            <td className="border border-slate-300 p-2">
-                              <select
+                            <td className="border border-slate-300 p-2 min-w-[180px]">
+                              <SearchableSelect
+                                size="sm"
+                                allowCustom={true}
                                 value={editingExpData.tipoRequerimiento}
-                                onChange={(e) => setEditingExpData({ ...editingExpData, tipoRequerimiento: e.target.value })}
-                                className="w-full px-1 py-1 bg-white border border-slate-300 rounded text-xs font-semibold"
-                              >
-                                {config.tiposRequerimiento.map((tr) => (
-                                  <option key={tr} value={tr}>{tr}</option>
-                                ))}
-                              </select>
+                                onChange={(v) => setEditingExpData({ ...editingExpData, tipoRequerimiento: v })}
+                                options={config.tiposRequerimiento}
+                                placeholder="Requerimiento..."
+                              />
                             </td>
                             {/* Personal Instrucción */}
                             <td className="border border-slate-300 p-2">
@@ -1517,15 +1517,18 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
                               />
                             </td>
                             {/* Estado Elevación */}
-                            <td className="border border-slate-300 p-2 text-center">
-                              <select
+                            <td className="border border-slate-300 p-2 text-center min-w-[130px]">
+                              <SearchableSelect
+                                size="sm"
+                                allowCustom={false}
                                 value={editingExpData.estadoEntrega}
-                                onChange={(e) => setEditingExpData({ ...editingExpData, estadoEntrega: e.target.value as any })}
-                                className="px-1.5 py-1 bg-white border border-slate-300 rounded text-xs font-bold"
-                              >
-                                <option value="No entregado">En trámite</option>
-                                <option value="Entregado">Elevado</option>
-                              </select>
+                                onChange={(v) => setEditingExpData({ ...editingExpData, estadoEntrega: v as any })}
+                                options={[
+                                  { value: 'No entregado', label: 'En trámite' },
+                                  { value: 'Entregado', label: 'Elevado' },
+                                ]}
+                                placeholder="Estado..."
+                              />
                             </td>
                             {/* Guardar / Cancelar */}
                             <td className="border border-slate-300 p-2 text-center whitespace-nowrap">
@@ -1679,6 +1682,20 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
               </div>
             </div>
           )}
+
+          {filteredExpedientes.length > 0 && (
+            <PaginationBar
+              currentPage={expPagination.currentPage}
+              totalPages={expPagination.totalPages}
+              pageSize={expPagination.pageSize}
+              totalItems={expPagination.totalItems}
+              startIndex={expPagination.startIndex}
+              endIndex={expPagination.endIndex}
+              onPageChange={expPagination.setCurrentPage}
+              onPageSizeChange={expPagination.setPageSize}
+              itemLabel="expedientes"
+            />
+          )}
         </div>
       )}
 
@@ -1731,7 +1748,7 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredCasosFalta.map((caso) => {
+              {faltaPagination.paginatedItems.map((caso) => {
                 const isSelected = selectedCasosIds.includes(caso.id);
 
                 return (
@@ -1872,6 +1889,20 @@ export const ExpedientesView: React.FC<ExpedientesViewProps> = ({
                 );
               })}
             </div>
+          )}
+
+          {filteredCasosFalta.length > 0 && (
+            <PaginationBar
+              currentPage={faltaPagination.currentPage}
+              totalPages={faltaPagination.totalPages}
+              pageSize={faltaPagination.pageSize}
+              totalItems={faltaPagination.totalItems}
+              startIndex={faltaPagination.startIndex}
+              endIndex={faltaPagination.endIndex}
+              onPageChange={faltaPagination.setCurrentPage}
+              onPageSizeChange={faltaPagination.setPageSize}
+              itemLabel="casos sin oficio"
+            />
           )}
         </div>
       )}

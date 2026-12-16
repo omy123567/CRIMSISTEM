@@ -29,6 +29,8 @@ import { FichaTecnicaPdfModal } from './FichaTecnicaPdfModal';
 import { ReporteMovilesModal } from './ReporteMovilesModal';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { DelegacionPolicial, UsuarioSistema } from '../../types/police';
 import { ModuleStatsPanel, StatChartConfig, StatKpiItem } from '../common/ModuleStatsPanel';
 import { getCrudPermissions } from '../../utils/permisosUtils';
@@ -127,6 +129,8 @@ export const MovilesView: React.FC<MovilesViewProps> = ({
       return matchSearch && matchTipo && matchEstado && matchDep && matchAlerta;
     });
   }, [movilesList, searchTerm, filtroTipo, filtroEstado, filtroDependencia, soloConAlerta, diasAvisoRto, kmAvisoService, intervaloServiceKm]);
+
+  const pagination = usePagination(filteredList, 20);
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
@@ -438,46 +442,51 @@ export const MovilesView: React.FC<MovilesViewProps> = ({
           </div>
 
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
+              allowCustom={false}
               value={filtroTipo}
-              onChange={(e) => setFiltroTipo(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              <option value="todos">Todos los Tipos de Vehículo</option>
-              <option value="Patrullero">Patrullero</option>
-              <option value="Camioneta">Camioneta</option>
-              <option value="Utilitario">Utilitario</option>
-              <option value="Motovehículo">Motovehículo</option>
-            </select>
+              onChange={(val) => setFiltroTipo(val || 'todos')}
+              options={[
+                { value: 'todos', label: 'Todos los Tipos de Vehículo' },
+                { value: 'Patrullero', label: 'Patrullero' },
+                { value: 'Camioneta', label: 'Camioneta' },
+                { value: 'Utilitario', label: 'Utilitario' },
+                { value: 'Motovehículo', label: 'Motovehículo' },
+              ]}
+              placeholder="Tipo de vehículo..."
+            />
           </div>
 
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
+              allowCustom={false}
               value={filtroEstado}
-              onChange={(e) => setFiltroEstado(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              <option value="todos">Todos los Estados Operativos</option>
-              <option value="En Servicio">En Servicio</option>
-              <option value="En Taller Mecánico">En Taller Mecánico</option>
-              <option value="Fuera de Servicio">Fuera de Servicio</option>
-              <option value="Baja definitiva">Baja definitiva</option>
-            </select>
+              onChange={(val) => setFiltroEstado(val || 'todos')}
+              options={[
+                { value: 'todos', label: 'Todos los Estados Operativos' },
+                { value: 'En Servicio', label: 'En Servicio' },
+                { value: 'En Taller Mecánico', label: 'En Taller Mecánico' },
+                { value: 'Fuera de Servicio', label: 'Fuera de Servicio' },
+                { value: 'Baja definitiva', label: 'Baja definitiva' },
+              ]}
+              placeholder="Estado operativo..."
+            />
           </div>
 
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
+              allowCustom={false}
               value={filtroDependencia}
-              onChange={(e) => setFiltroDependencia(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              <option value="todas">Todas las Dependencias Asignadas</option>
-              {dependenciasUnicas.map((dep) => (
-                <option key={dep} value={dep}>
-                  {dep}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setFiltroDependencia(val || 'todas')}
+              options={[
+                { value: 'todas', label: 'Todas las Dependencias Asignadas' },
+                ...dependenciasUnicas.map((dep) => ({ value: dep, label: dep })),
+              ]}
+              placeholder="Dependencia..."
+            />
           </div>
 
           <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-amber-200 bg-amber-50/70 text-amber-950 font-semibold cursor-pointer select-none">
@@ -502,7 +511,7 @@ export const MovilesView: React.FC<MovilesViewProps> = ({
       ) : viewMode === 'cards' ? (
         /* VISTA 1: Tarjetas */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredList.map((m) => {
+          {pagination.paginatedItems.map((m) => {
             const service = getServiceStatus(m);
             const rtoStatus = getDocumentStatus(m.vencimientoRTO, m.tipo);
             const segStatus = getDocumentStatus(m.vencimientoSeguro);
@@ -677,7 +686,7 @@ export const MovilesView: React.FC<MovilesViewProps> = ({
       ) : viewMode === 'compact' ? (
         /* VISTA 2: Lista Compacta */
         <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-xs">
-          {filteredList.map((m) => (
+          {pagination.paginatedItems.map((m) => (
             <div
               key={m.id}
               className="p-3 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 transition-colors text-xs"
@@ -758,7 +767,7 @@ export const MovilesView: React.FC<MovilesViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
-              {filteredList.map((m) => {
+              {pagination.paginatedItems.map((m) => {
                 const s = getServiceStatus(m);
                 const rto = getDocumentStatus(m.vencimientoRTO, m.tipo);
                 const seg = getDocumentStatus(m.vencimientoSeguro);
@@ -851,7 +860,7 @@ export const MovilesView: React.FC<MovilesViewProps> = ({
         /* VISTA 4: Agrupado por Estado Operativo */
         <div className="space-y-6">
           {(['En Servicio', 'En Taller Mecánico', 'Fuera de Servicio', 'Baja definitiva'] as const).map((estado) => {
-            const grupo = filteredList.filter((m) => m.estadoOperativo === estado);
+            const grupo = pagination.paginatedItems.filter((m) => m.estadoOperativo === estado);
             if (grupo.length === 0) return null;
 
             return (
@@ -905,6 +914,20 @@ export const MovilesView: React.FC<MovilesViewProps> = ({
             );
           })}
         </div>
+      )}
+
+      {filteredList.length > 0 && (
+        <PaginationBar
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          onPageChange={pagination.setCurrentPage}
+          onPageSizeChange={pagination.setPageSize}
+          itemLabel="móviles"
+        />
       )}
 
       {/* Modal Alta / Edición de Móvil */}

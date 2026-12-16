@@ -77,6 +77,8 @@ import { formatFechaDDMMAAAA } from '../charlas/CharlaModal';
 import { getDiasHastaCharla } from '../charlas/CharlasPrevencionView';
 import { isSerieHiddenForUser } from '../../utils/memosCatalogUtils';
 import { calcularAniosAntiguedad, getDiasEscalaArt7 } from '../../services/licenciaService';
+import { SearchableSelect } from '../common/SearchableSelect';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
 
 interface DashboardViewProps {
   personalList: Personal[];
@@ -613,38 +615,108 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     );
   };
 
+  const modulosPagination = usePagination(modulosMatrix, 20);
+
   return (
     <div className="space-y-5">
-      {/* Encabezado Ejecutivo Único con Controles en Línea */}
+      {/* Encabezado Ejecutivo en 2 Filas (sin compresión horizontal ni desbordamiento) */}
       <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              Dashboard Ejecutivo y Centro Estadístico
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Indicadores operativos, tendencias mensuales y reportes oficiales consolidados
-              <span aria-hidden="true"> · </span>
-              {config.siglasDependencia || 'DPC'}
-            </p>
+        {/* Fila 1: Título + Acciones Ejecutivas Principales */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3 flex-1 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+              <BarChart3 className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-snug">
+                Dashboard Ejecutivo y Centro Estadístico
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                Indicadores operativos, tendencias mensuales y reportes oficiales consolidados
+                <span aria-hidden="true"> · </span>
+                <span className="font-semibold text-slate-700">{config.siglasDependencia || 'DPC'}</span>
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg text-xs">
-              <Calendar className="w-3.5 h-3.5 text-slate-700" />
-              <span className="font-semibold text-slate-600">Año:</span>
-              <select
-                value={anioFiltro}
-                onChange={(e) => setAnioFiltro(e.target.value)}
-                className="bg-transparent font-mono tabular-nums font-bold text-slate-900 focus:outline-none cursor-pointer"
+            {puedeVerTodasDelegaciones && onOpenReporteGeneral && (
+              <button
+                type="button"
+                onClick={onOpenReporteGeneral}
+                className="inline-flex items-center gap-1.5 bg-blue-800 hover:bg-blue-900 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <option value="todos">Todos</option>
-                {availableYears.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
+                <Globe className="w-3.5 h-3.5" />
+                <span>Reporte General (Delegaciones)</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-blue-950 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Reporte Ejecutivo (PDF)</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Fila 2: Sub-navegación y Controles Temporales */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pt-3.5 border-t border-slate-100">
+          <div className="inline-flex flex-wrap rounded-lg bg-slate-100 p-1 gap-1 self-start">
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('resumen')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeSubTab === 'resumen'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>Resumen y Gráficos</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('modulos')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeSubTab === 'modulos'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Estadísticas por Módulo</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('reportes')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeSubTab === 'reportes'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Centro de Reportes PDF</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="w-40 shrink-0">
+              <SearchableSelect
+                value={anioFiltro}
+                onChange={setAnioFiltro}
+                allowCustom={false}
+                size="sm"
+                icon={<Calendar className="w-3.5 h-3.5 text-slate-500" />}
+                placeholder="Filtrar año..."
+                options={[
+                  { value: 'todos', label: 'Año: Todos' },
+                  ...availableYears.map((y) => ({ value: y, label: `Año: ${y}` })),
+                ]}
+              />
             </div>
 
             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
@@ -670,86 +742,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   type="date"
                   value={fechaDesde}
                   onChange={(e) => setFechaDesde(e.target.value)}
-                  className="bg-white px-1.5 py-0.5 rounded border border-slate-300 text-xs font-mono"
+                  className="bg-white px-1.5 py-0.5 rounded border border-slate-300 text-xs font-mono tabular-nums"
                 />
                 <span className="text-slate-400">-</span>
                 <input
                   type="date"
                   value={fechaHasta}
                   onChange={(e) => setFechaHasta(e.target.value)}
-                  className="bg-white px-1.5 py-0.5 rounded border border-slate-300 text-xs font-mono"
+                  className="bg-white px-1.5 py-0.5 rounded border border-slate-300 text-xs font-mono tabular-nums"
                 />
               </div>
             )}
-
-            {puedeVerTodasDelegaciones && onOpenReporteGeneral && (
-              <button
-                type="button"
-                onClick={onOpenReporteGeneral}
-                className="inline-flex items-center gap-1.5 bg-blue-800 hover:bg-blue-900 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Globe className="w-3.5 h-3.5" />
-                <span>Reporte General (Delegaciones)</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleExportPdf}
-              className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-blue-950 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Reporte Ejecutivo (PDF)</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Sub-navegación del Centro Estadístico */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-          <div className="inline-flex rounded-lg bg-slate-100 p-1 gap-1">
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('resumen')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                activeSubTab === 'resumen'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <BarChart3 className="w-3.5 h-3.5" />
-              <span>Resumen y Gráficos</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('modulos')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                activeSubTab === 'modulos'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Estadísticas por Módulo</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('reportes')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                activeSubTab === 'reportes'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Centro de Reportes PDF</span>
-            </button>
-          </div>
-
-          <div className="text-[11px] text-slate-500 flex items-center gap-2">
-            <span>Resguardo de Evidencia:</span>
-            <span className="font-mono tabular-nums font-bold text-slate-900">
-              {tareasStats.totalResguardoPersonas} personas vinculadas
-            </span>
           </div>
         </div>
       </div>
@@ -1284,10 +1287,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
 
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70">
+            <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-900">
                 Detalle Estadístico Integral por Módulo
               </h3>
+              <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                {modulosMatrix.length} módulos
+              </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
@@ -1301,7 +1307,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {modulosMatrix.map((row) => (
+                  {modulosPagination.paginatedItems.map((row) => (
                     <tr key={row.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-2.5 px-4 font-semibold text-slate-900">{row.modulo}</td>
                       <td className="py-2.5 px-4 text-right font-mono tabular-nums font-bold text-slate-900">
@@ -1325,6 +1331,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </table>
             </div>
           </div>
+
+          <PaginationBar
+            currentPage={modulosPagination.currentPage}
+            totalPages={modulosPagination.totalPages}
+            pageSize={modulosPagination.pageSize}
+            totalItems={modulosPagination.totalItems}
+            startIndex={modulosPagination.startIndex}
+            endIndex={modulosPagination.endIndex}
+            onPageChange={modulosPagination.setCurrentPage}
+            onPageSizeChange={modulosPagination.setPageSize}
+            itemLabel="módulos"
+          />
         </div>
       )}
 

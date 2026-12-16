@@ -34,6 +34,8 @@ import { formatFechaDDMMAAAA } from '../charlas/CharlaModal';
 import { ReparacionDependenciaModal } from './ReparacionDependenciaModal';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
 import { ModuleStatsPanel, StatChartConfig, StatKpiItem } from '../common/ModuleStatsPanel';
 import {
@@ -174,6 +176,8 @@ export const ReparacionesDependenciaView: React.FC<ReparacionesDependenciaViewPr
     fechaDesde,
     fechaHasta,
   ]);
+
+  const pagination = usePagination(filteredList, 20);
 
   const activeFiltersCount = useMemo(() => {
     let c = 0;
@@ -585,54 +589,54 @@ export const ReparacionesDependenciaView: React.FC<ReparacionesDependenciaViewPr
             />
           </div>
 
-          <select
+          <SearchableSelect
             value={filtroTipo}
-            onChange={(e) => setFiltroTipo(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-          >
-            <option value="todos">Todos los Tipos</option>
-            <option value="Reparación">Reparación</option>
-            <option value="Mantenimiento">Mantenimiento</option>
-            <option value="Mejora / Ampliación">Mejora / Ampliación</option>
-            <option value="Instalación / Servicio">Instalación / Servicio</option>
-          </select>
+            onChange={(val) => setFiltroTipo(val || 'todos')}
+            options={[
+              { value: 'todos', label: 'Todos los Tipos' },
+              { value: 'Reparación', label: 'Reparación' },
+              { value: 'Mantenimiento', label: 'Mantenimiento' },
+              { value: 'Mejora / Ampliación', label: 'Mejora / Ampliación' },
+              { value: 'Instalación / Servicio', label: 'Instalación / Servicio' },
+            ]}
+            allowCustom={false}
+            size="sm"
+          />
 
-          <select
+          <SearchableSelect
             value={filtroEstado}
-            onChange={(e) => setFiltroEstado(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-          >
-            <option value="todos">Todos los Estados</option>
-            <option value="Finalizada">Finalizada</option>
-            <option value="En Ejecución">En Ejecución</option>
-            <option value="Pendiente / Solicitada">Pendiente / Solicitada</option>
-          </select>
+            onChange={(val) => setFiltroEstado(val || 'todos')}
+            options={[
+              { value: 'todos', label: 'Todos los Estados' },
+              { value: 'Finalizada', label: 'Finalizada' },
+              { value: 'En Ejecución', label: 'En Ejecución' },
+              { value: 'Pendiente / Solicitada', label: 'Pendiente / Solicitada' },
+            ]}
+            allowCustom={false}
+            size="sm"
+          />
 
-          <select
+          <SearchableSelect
             value={filtroSector}
-            onChange={(e) => setFiltroSector(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-          >
-            <option value="todos">Todos los Sectores</option>
-            {sectoresDisponibles.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroSector(val || 'todos')}
+            options={[
+              { value: 'todos', label: 'Todos los Sectores' },
+              ...sectoresDisponibles.map((s) => ({ value: s, label: s })),
+            ]}
+            allowCustom={false}
+            size="sm"
+          />
 
-          <select
+          <SearchableSelect
             value={filtroMes}
-            onChange={(e) => setFiltroMes(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono"
-          >
-            <option value="todos">Todos los Meses</option>
-            {mesesDisponibles.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroMes(val || 'todos')}
+            options={[
+              { value: 'todos', label: 'Todos los Meses' },
+              ...mesesDisponibles.map((m) => ({ value: m, label: m })),
+            ]}
+            allowCustom={false}
+            size="sm"
+          />
 
           <div className="flex items-center gap-1.5 lg:col-span-2">
             <input
@@ -669,6 +673,7 @@ export const ReparacionesDependenciaView: React.FC<ReparacionesDependenciaViewPr
             </p>
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider border-b border-slate-200">
@@ -683,7 +688,7 @@ export const ReparacionesDependenciaView: React.FC<ReparacionesDependenciaViewPr
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filteredList.map((item) => {
+                {pagination.paginatedItems.map((item) => {
                   const imgs = item.imagenes || [];
                   const firstImg = imgs.find(
                     (im) => im.dataUrl?.startsWith('data:image/') || im.tipo?.startsWith('image/')
@@ -812,6 +817,18 @@ export const ReparacionesDependenciaView: React.FC<ReparacionesDependenciaViewPr
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            pageSize={pagination.pageSize}
+            totalItems={pagination.totalItems}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setCurrentPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="reparaciones"
+          />
+          </>
         )}
       </div>
 

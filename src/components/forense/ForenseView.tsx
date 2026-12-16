@@ -22,6 +22,8 @@ import {
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
 import { ModuleStatsPanel, StatKpiItem, StatChartConfig } from '../common/ModuleStatsPanel';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { GestionForenseGuardiaModal } from '../guardias/GestionForenseGuardiaModal';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -131,6 +133,9 @@ export const ForenseView: React.FC<ForenseViewProps> = ({
       );
     });
   }, [forensesList, searchTerm, filtroMedico, soloConExaminados]);
+
+  const guardiasPagination = usePagination(guardiasConForense, 20);
+  const directosPagination = usePagination(filteredForenses, 20);
 
   const medicosFiltroOpciones = useMemo(() => {
     const set = new Set<string>(medicosCatalogo);
@@ -472,18 +477,16 @@ export const ForenseView: React.FC<ForenseViewProps> = ({
             />
           </div>
 
-          <select
+          <SearchableSelect
             value={filtroMedico}
-            onChange={(e) => setFiltroMedico(e.target.value)}
-            className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700"
-          >
-            <option value="todos">Todos los Médicos de Turno</option>
-            {medicosFiltroOpciones.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroMedico(val || 'todos')}
+            allowCustom={false}
+            size="sm"
+            options={[
+              { value: 'todos', label: 'Todos los Médicos de Turno' },
+              ...medicosFiltroOpciones.map((m) => ({ value: m, label: m })),
+            ]}
+          />
 
           <div className="flex items-center gap-1.5">
             <input
@@ -526,7 +529,7 @@ export const ForenseView: React.FC<ForenseViewProps> = ({
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {guardiasConForense.map(({ parte, medicos, totalExaminados }) => (
+            {guardiasPagination.paginatedItems.map(({ parte, medicos, totalExaminados }) => (
               <div
                 key={parte.id}
                 className="bg-white rounded-xl border border-slate-200 hover:border-teal-400 p-4 transition-all space-y-3 flex flex-col justify-between"
@@ -585,6 +588,19 @@ export const ForenseView: React.FC<ForenseViewProps> = ({
               </div>
             ))}
           </div>
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <PaginationBar
+              currentPage={guardiasPagination.currentPage}
+              totalPages={guardiasPagination.totalPages}
+              totalItems={guardiasPagination.totalItems}
+              pageSize={guardiasPagination.pageSize}
+              startIndex={guardiasPagination.startIndex}
+              endIndex={guardiasPagination.endIndex}
+              onPageChange={guardiasPagination.setCurrentPage}
+              onPageSizeChange={guardiasPagination.setPageSize}
+              itemLabel="guardias con forense"
+            />
+          </div>
         </div>
       )}
 
@@ -599,7 +615,7 @@ export const ForenseView: React.FC<ForenseViewProps> = ({
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredForenses.map((f) => (
+            {directosPagination.paginatedItems.map((f) => (
               <div
                 key={f.id}
                 className="bg-white rounded-xl border border-slate-200 hover:border-blue-400 p-4 transition-all space-y-3 flex flex-col justify-between"
@@ -654,6 +670,19 @@ export const ForenseView: React.FC<ForenseViewProps> = ({
               </div>
             ))}
           </div>
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <PaginationBar
+              currentPage={directosPagination.currentPage}
+              totalPages={directosPagination.totalPages}
+              totalItems={directosPagination.totalItems}
+              pageSize={directosPagination.pageSize}
+              startIndex={directosPagination.startIndex}
+              endIndex={directosPagination.endIndex}
+              onPageChange={directosPagination.setCurrentPage}
+              onPageSizeChange={directosPagination.setPageSize}
+              itemLabel="registros directos"
+            />
+          </div>
         </div>
       )}
 
@@ -699,41 +728,18 @@ export const ForenseView: React.FC<ForenseViewProps> = ({
                 <label className="block font-semibold text-slate-700">
                   Médico de Turno *
                 </label>
-                {medicosCatalogo.length > 0 && (
-                  <select
-                    value={customMedicoMode ? '__CUSTOM__' : formData.nombreMedico}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === '__CUSTOM__') {
-                        setCustomMedicoMode(true);
-                        setFormData({ ...formData, nombreMedico: '' });
-                      } else {
-                        setCustomMedicoMode(false);
-                        setFormData({ ...formData, nombreMedico: val });
-                      }
-                    }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-semibold"
-                  >
-                    <option value="">-- Seleccionar Médico de Turno --</option>
-                    {medicosCatalogo.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                    <option value="__CUSTOM__">Otro médico (escribir nombre)...</option>
-                  </select>
-                )}
-
-                {customMedicoMode && (
-                  <input
-                    type="text"
-                    required
-                    value={formData.nombreMedico}
-                    onChange={(e) => setFormData({ ...formData, nombreMedico: e.target.value })}
-                    placeholder="Nombre del Médico de Turno..."
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold"
-                  />
-                )}
+                <SearchableSelect
+                  value={formData.nombreMedico}
+                  onChange={(val) => {
+                    setCustomMedicoMode(false);
+                    setFormData({ ...formData, nombreMedico: val });
+                  }}
+                  allowCustom
+                  required
+                  size="md"
+                  placeholder="Seleccionar o escribir nombre del Médico de Turno..."
+                  options={medicosFiltroOpciones}
+                />
               </div>
 
               <div>

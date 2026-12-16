@@ -486,10 +486,9 @@ export const InspeccionModal: React.FC<InspeccionModalProps> = ({
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Delegación Policial *</label>
                 {puedeVerTodasDelegaciones ? (
-                  <select
+                  <SearchableSelect
                     value={formData.delegacionId || ''}
-                    onChange={(e) => {
-                      const newDelId = e.target.value;
+                    onChange={(newDelId) => {
                       const firstGrupo = gruposList.find((g) => !g.delegacionId || g.delegacionId === newDelId);
                       setFormData({
                         ...formData,
@@ -498,14 +497,13 @@ export const InspeccionModal: React.FC<InspeccionModalProps> = ({
                         grupoGuardiaId: firstGrupo?.id || '',
                       });
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800"
-                  >
-                    {delegacionesList.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.nombre} ({d.siglas})
-                      </option>
-                    ))}
-                  </select>
+                    options={delegacionesList.map((d) => ({
+                      value: d.id,
+                      label: `${d.nombre} (${d.siglas})`,
+                    }))}
+                    placeholder="Buscar delegación..."
+                    allowCustom={false}
+                  />
                 ) : (
                   <div className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-100 font-bold text-slate-800 flex items-center justify-between">
                     <span>{delegacionActualObj ? `${delegacionActualObj.nombre} (${delegacionActualObj.siglas})` : formData.delegacionId}</span>
@@ -515,11 +513,10 @@ export const InspeccionModal: React.FC<InspeccionModalProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Grupo de Guardia</label>
-                <select
+                <SearchableSelect
+                  label="Grupo de Guardia"
                   value={formData.grupoGuardia || ''}
-                  onChange={(e) => {
-                    const nombreSel = e.target.value;
+                  onChange={(nombreSel) => {
                     const gObj = gruposDeDelegacion.find((g) => g.nombre === nombreSel);
                     setFormData({
                       ...formData,
@@ -527,15 +524,13 @@ export const InspeccionModal: React.FC<InspeccionModalProps> = ({
                       grupoGuardiaId: gObj?.id || '',
                     });
                   }}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-blue-950"
-                >
-                  <option value="">-- Todos los Grupos / Sin especificar --</option>
-                  {nombresGruposDisponibles.map((nombre) => (
-                    <option key={nombre} value={nombre}>
-                      {nombre}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: '', label: 'Todos los Grupos / Sin especificar' },
+                    ...nombresGruposDisponibles.map((nombre) => ({ value: nombre, label: nombre })),
+                  ]}
+                  placeholder="Buscar grupo de guardia..."
+                  allowCustom={false}
+                />
               </div>
             </div>
 
@@ -683,34 +678,28 @@ export const InspeccionModal: React.FC<InspeccionModalProps> = ({
           {/* Hecho y Dependencia */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Hecho (Tipificación / Causa) *
-              </label>
-              <input
-                type="text"
+              <SearchableSelect
+                label="Hecho (Tipificación / Causa)"
                 required
-                list="lista-hechos-io"
                 value={formData.hecho || ''}
-                onChange={(e) => setFormData({ ...formData, hecho: e.target.value })}
+                onChange={(val) => setFormData({ ...formData, hecho: val })}
+                options={Array.from(
+                  new Set([
+                    ...(config.hechosCriminalistica || []),
+                    ...(config.hechosAccidentologia || []),
+                    'Homicidio en Ocasión de Robo',
+                    'Suicidio / Muerte Dudosa',
+                    'Robo con Violencia en las Personas',
+                    'Siniestro Vial con Lesionados Graves',
+                    'Siniestro Vial con Víctima Fatal',
+                    'Hallazgo de Cadáver',
+                    'Incendio y Explosión de Inmueble',
+                    'Abuso de Arma de Fuego',
+                  ])
+                )}
                 placeholder="Seleccione o escriba el hecho (ej. Robo, Homicidio, Siniestro Vial)"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800"
+                allowCustom={true}
               />
-              <datalist id="lista-hechos-io">
-                {(config.hechosCriminalistica || []).map((h: string) => (
-                  <option key={h} value={h} />
-                ))}
-                {(config.hechosAccidentologia || []).map((h: string) => (
-                  <option key={h} value={h} />
-                ))}
-                <option value="Homicidio en Ocasión de Robo" />
-                <option value="Suicidio / Muerte Dudosa" />
-                <option value="Robo con Violencia en las Personas" />
-                <option value="Siniestro Vial con Lesionados Graves" />
-                <option value="Siniestro Vial con Víctima Fatal" />
-                <option value="Hallazgo de Cadáver" />
-                <option value="Incendio y Explosión de Inmueble" />
-                <option value="Abuso de Arma de Fuego" />
-              </datalist>
             </div>
 
             <div>

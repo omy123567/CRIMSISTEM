@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CasoFaltaOficio, ConfiguracionSistema, PersonaVinculada } from '../../types/police';
 import { X, ShieldAlert, UserPlus, Trash2, CheckCircle2 } from 'lucide-react';
 import { PersonalPolicialListEditor } from '../common/PersonalPolicialListEditor';
+import { SearchableSelect } from '../common/SearchableSelect';
 import {
   getPersonalPolicialEfectivos,
   syncPersonalPolicialFields,
@@ -153,20 +154,13 @@ export const FaltaOficioModal: React.FC<FaltaOficioModalProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Dependencia Solicitante</label>
-              <select
-                value={formData.dependenciaSolicitante}
-                onChange={(e) => setFormData({ ...formData, dependenciaSolicitante: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-              >
-                {config.dependenciasPoliciales.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SearchableSelect
+              label="Dependencia Solicitante"
+              allowCustom={true}
+              value={formData.dependenciaSolicitante}
+              onChange={(val) => setFormData({ ...formData, dependenciaSolicitante: val })}
+              options={config.dependenciasPoliciales}
+            />
           </div>
 
           <div>
@@ -183,20 +177,13 @@ export const FaltaOficioModal: React.FC<FaltaOficioModalProps> = ({
             />
           </div>
 
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Tipo de Requerimiento</label>
-            <select
-              value={formData.tipoRequerimiento}
-              onChange={(e) => setFormData({ ...formData, tipoRequerimiento: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold"
-            >
-              {config.tiposRequerimiento.map((tr) => (
-                <option key={tr} value={tr}>
-                  {tr}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SearchableSelect
+            label="Tipo de Requerimiento"
+            allowCustom={true}
+            value={formData.tipoRequerimiento}
+            onChange={(val) => setFormData({ ...formData, tipoRequerimiento: val })}
+            options={config.tiposRequerimiento}
+          />
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">

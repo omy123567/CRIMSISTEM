@@ -14,6 +14,7 @@ import {
   Copy,
   AlertCircle,
 } from 'lucide-react';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface CargaMasivaPlanillaModalProps {
   isOpen: boolean;
@@ -276,31 +277,26 @@ export const CargaMasivaPlanillaModal: React.FC<CargaMasivaPlanillaModalProps> =
         <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-end justify-between gap-3 text-xs shrink-0">
           <div className="flex flex-wrap items-end gap-2.5">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Categoría Predeterminada (para filas nuevas)
-              </label>
-              <select
+              <SearchableSelect
+                label="Categoría Predeterminada (para filas nuevas)"
+                size="sm"
                 value={defaultCategoria}
-                onChange={(e) => setDefaultCategoria(e.target.value)}
-                className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
-              >
-                {CATEGORIAS_INVENTARIO.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setDefaultCategoria(val)}
+                options={CATEGORIAS_INVENTARIO}
+                allowCustom={false}
+                className="min-w-[240px]"
+              />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Sector Predeterminado (para relevamiento por oficina)
-              </label>
-              <input
-                type="text"
-                list="planilla-sectores-list"
+              <SearchableSelect
+                label="Sector Predeterminado (para relevamiento por oficina)"
+                size="sm"
                 value={defaultSector}
-                onChange={(e) => setDefaultSector(e.target.value)}
-                className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs w-56"
+                onChange={(val) => setDefaultSector(val)}
+                options={SECTORES_SUGERIDOS}
+                placeholder="Buscar o escribir sector..."
+                allowCustom={true}
+                className="w-60"
               />
             </div>
             <button
@@ -342,24 +338,8 @@ export const CargaMasivaPlanillaModal: React.FC<CargaMasivaPlanillaModalProps> =
             </div>
           )}
 
-          <datalist id="planilla-sectores-list">
-            {SECTORES_SUGERIDOS.map((s) => (
-              <option key={s} value={s} />
-            ))}
-          </datalist>
-          <datalist id="planilla-unidades-list">
-            {UNIDADES_SUGERIDAS.map((u) => (
-              <option key={u} value={u} />
-            ))}
-          </datalist>
-          <datalist id="planilla-personal-list">
-            {personalNombres.map((nom) => (
-              <option key={nom} value={nom} />
-            ))}
-          </datalist>
-
-          <div className="border border-slate-200 rounded-xl overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs min-w-[1280px]">
+          <div className="border border-slate-200 rounded-xl overflow-x-auto pb-40 bg-white">
+            <table className="w-full text-left border-collapse text-xs min-w-[1440px]">
               <thead className="bg-slate-100 border-b border-slate-200 text-slate-700 text-[10px] uppercase font-bold sticky top-0 z-10">
                 <tr>
                   <th className="py-2 px-2 w-8 text-center">#</th>
@@ -399,17 +379,13 @@ export const CargaMasivaPlanillaModal: React.FC<CargaMasivaPlanillaModalProps> =
                         />
                       </td>
                       <td className="py-1.5 px-1.5">
-                        <select
+                        <SearchableSelect
+                          size="sm"
                           value={row.categoria}
-                          onChange={(e) => handleUpdateRow(row.tempId, { categoria: e.target.value })}
-                          className="w-full px-1.5 py-1 border border-slate-300 rounded text-[11px] bg-white"
-                        >
-                          {CATEGORIAS_INVENTARIO.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(val) => handleUpdateRow(row.tempId, { categoria: val })}
+                          options={CATEGORIAS_INVENTARIO}
+                          allowCustom={false}
+                        />
                       </td>
                       <td className="py-1.5 px-1.5">
                         <input
@@ -452,63 +428,55 @@ export const CargaMasivaPlanillaModal: React.FC<CargaMasivaPlanillaModalProps> =
                         />
                       </td>
                       <td className="py-1.5 px-1.5">
-                        <input
-                          type="text"
-                          list="planilla-unidades-list"
+                        <SearchableSelect
+                          size="sm"
                           value={row.unidad}
-                          onChange={(e) => handleUpdateRow(row.tempId, { unidad: e.target.value })}
-                          className="w-full px-2 py-1 border border-slate-300 rounded text-[11px] bg-white"
+                          onChange={(val) => handleUpdateRow(row.tempId, { unidad: val })}
+                          options={UNIDADES_SUGERIDAS}
+                          allowCustom={true}
                         />
                       </td>
                       <td className="py-1.5 px-1.5">
-                        <select
+                        <SearchableSelect
+                          size="sm"
                           value={row.estadoConservacion}
-                          onChange={(e) =>
-                            handleUpdateRow(row.tempId, { estadoConservacion: e.target.value })
+                          onChange={(val) =>
+                            handleUpdateRow(row.tempId, { estadoConservacion: val })
                           }
-                          className="w-full px-1.5 py-1 border border-slate-300 rounded text-[11px] bg-white"
-                        >
-                          {ESTADOS_CONSERVACION.map((est) => (
-                            <option key={est} value={est}>
-                              {est}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="py-1.5 px-1.5">
-                        <select
-                          value={row.situacionPatrimonial}
-                          onChange={(e) =>
-                            handleUpdateRow(row.tempId, { situacionPatrimonial: e.target.value })
-                          }
-                          className="w-full px-1.5 py-1 border border-slate-300 rounded text-[11px] bg-white"
-                        >
-                          {SITUACIONES_PATRIMONIALES.map((sit) => (
-                            <option key={sit} value={sit}>
-                              {sit}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="py-1.5 px-1.5">
-                        <input
-                          type="text"
-                          list="planilla-sectores-list"
-                          value={row.ubicacionSector}
-                          onChange={(e) => handleUpdateRow(row.tempId, { ubicacionSector: e.target.value })}
-                          className="w-full px-2 py-1 border border-slate-300 rounded text-[11px] bg-white"
+                          options={ESTADOS_CONSERVACION}
+                          allowCustom={false}
                         />
                       </td>
                       <td className="py-1.5 px-1.5">
-                        <input
-                          type="text"
-                          list="planilla-personal-list"
-                          value={row.responsableNombre}
-                          onChange={(e) =>
-                            handleUpdateRow(row.tempId, { responsableNombre: e.target.value })
+                        <SearchableSelect
+                          size="sm"
+                          value={row.situacionPatrimonial}
+                          onChange={(val) =>
+                            handleUpdateRow(row.tempId, { situacionPatrimonial: val })
                           }
+                          options={SITUACIONES_PATRIMONIALES}
+                          allowCustom={false}
+                        />
+                      </td>
+                      <td className="py-1.5 px-1.5">
+                        <SearchableSelect
+                          size="sm"
+                          value={row.ubicacionSector}
+                          onChange={(val) => handleUpdateRow(row.tempId, { ubicacionSector: val })}
+                          options={SECTORES_SUGERIDOS}
+                          allowCustom={true}
+                        />
+                      </td>
+                      <td className="py-1.5 px-1.5">
+                        <SearchableSelect
+                          size="sm"
+                          value={row.responsableNombre}
+                          onChange={(val) =>
+                            handleUpdateRow(row.tempId, { responsableNombre: val })
+                          }
+                          options={personalNombres}
                           placeholder="Opcional"
-                          className="w-full px-2 py-1 border border-slate-300 rounded text-[11px] bg-white"
+                          allowCustom={true}
                         />
                       </td>
                       <td className="py-1.5 px-1.5">

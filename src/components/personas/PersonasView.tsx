@@ -1,5 +1,9 @@
 import React, { useState, useMemo } from 'react';
-import { ParteNovedadesGuardia, ConfiguracionSistema } from '../../types/police';
+import {
+  ParteNovedadesGuardia,
+  IntervencionParte,
+  ConfiguracionSistema,
+} from '../../types/police';
 import {
   Users,
   Search,
@@ -27,7 +31,10 @@ import autoTable from 'jspdf-autotable';
 import { drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
 import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from '../../services/pdfExportBus';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { esTipoLesionADeterminar } from '../../utils/lesionesUtils';
+import { mergeIntervencionesSources } from '../../utils/accidentologiaSync';
 import { ModuleStatsPanel, StatChartConfig, StatKpiItem } from '../common/ModuleStatsPanel';
 import {
   drawExecutiveKpiStrip,
@@ -70,12 +77,14 @@ export interface PersonaAgrupada {
 
 interface PersonasViewProps {
   partesGuardiaList: ParteNovedadesGuardia[];
+  intervencionesList?: IntervencionParte[];
   config: ConfiguracionSistema;
   onNavigateToGuardias?: () => void;
 }
 
 export const PersonasView: React.FC<PersonasViewProps> = ({
   partesGuardiaList,
+  intervencionesList = [],
   config,
   onNavigateToGuardias,
 }) => {
@@ -112,62 +121,67 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
     setExpandedKeys(new Set());
   };
 
-  // Consolidar personas de todas las intervenciones
+  // Consolidar personas de todas las intervenciones (partes de guardia + intervenciones directas)
   const personasConsolidadas: PersonaRegistroConsolidado[] = useMemo(() => {
     const list: PersonaRegistroConsolidado[] = [];
+    const partesMap = new Map(partesGuardiaList.map((p) => [p.id, p]));
+    const allIntervenciones = mergeIntervencionesSources(intervencionesList, partesGuardiaList);
 
-    partesGuardiaList.forEach((parte) => {
-      (parte.intervenciones || []).forEach((interv) => {
-        // 1. Involucrados / Demorados
-        (interv.involucrados || []).forEach((inv) => {
+    allIntervenciones.forEach((interv) => {
+      const parte = interv.parteId ? partesMap.get(interv.parteId) : undefined;
+      const grupoLabel = parte
+        ? parte.tipoGuardia || parte.grupoGuardia || 'Guardia'
+        : 'Intervención Directa';
+
+      // 1. Involucrados / Demorados
+      (interv.involucrados || []).forEach((inv) => {
+        list.push({
+          id: `inv-${interv.id}-${inv.id}`,
+          apellidoYNombre: inv.apellidoYNombre || 'Sin nombre',
+          dni: inv.dni || 'S/D',
+          edad: inv.edad || 'Mayor',
+          tipoRegistro: 'Involucrado',
+          condicion: inv.condicion || inv.funcionEnHecho || 'Involucrado',
+          tipoLesion: inv.tipoLesion || 'Sin Lesiones',
+          fallecido: !!inv.fallecido,
+          intervencionCodigo: interv.codigoIntervencion,
+          intervencionTipo: interv.tipoIntervencion,
+          intervencionHecho: interv.hecho,
+          inspeccionFecha: interv.inspeccionFecha,
+          inspeccionHora: interv.inspeccionHora,
+          inspeccionLugar: interv.inspeccionLugar,
+          parteId: interv.parteId || '',
+          grupoGuardia: grupoLabel,
+        });
+      });
+
+      // 2. Testigos de Acta
+      (interv.testigos || []).forEach((testigo, idx) => {
+        if (testigo.apellidoYNombre?.trim()) {
           list.push({
-            id: `inv-${interv.id}-${inv.id}`,
-            apellidoYNombre: inv.apellidoYNombre || 'Sin nombre',
-            dni: inv.dni || 'S/D',
-            edad: inv.edad || 'Mayor',
-            tipoRegistro: 'Involucrado',
-            condicion: inv.condicion || inv.funcionEnHecho || 'Involucrado',
-            tipoLesion: inv.tipoLesion || 'Sin Lesiones',
-            fallecido: !!inv.fallecido,
+            id: `test-${interv.id}-${testigo.id || idx}`,
+            apellidoYNombre: testigo.apellidoYNombre,
+            dni: testigo.dni || 'S/D',
+            edad: testigo.edad || 'Mayor',
+            tipoRegistro: 'Testigo de Acta',
+            condicion: `Testigo de Acta Nº ${idx + 1}`,
+            tipoLesion: 'Sin Lesiones',
+            fallecido: false,
             intervencionCodigo: interv.codigoIntervencion,
             intervencionTipo: interv.tipoIntervencion,
             intervencionHecho: interv.hecho,
             inspeccionFecha: interv.inspeccionFecha,
             inspeccionHora: interv.inspeccionHora,
             inspeccionLugar: interv.inspeccionLugar,
-            parteId: parte.id,
-            grupoGuardia: parte.tipoGuardia || parte.grupoGuardia,
+            parteId: interv.parteId || '',
+            grupoGuardia: grupoLabel,
           });
-        });
-
-        // 2. Testigos de Acta
-        (interv.testigos || []).forEach((testigo, idx) => {
-          if (testigo.apellidoYNombre?.trim()) {
-            list.push({
-              id: `test-${interv.id}-${testigo.id || idx}`,
-              apellidoYNombre: testigo.apellidoYNombre,
-              dni: testigo.dni || 'S/D',
-              edad: testigo.edad || 'Mayor',
-              tipoRegistro: 'Testigo de Acta',
-              condicion: `Testigo de Acta Nº ${idx + 1}`,
-              tipoLesion: 'Sin Lesiones',
-              fallecido: false,
-              intervencionCodigo: interv.codigoIntervencion,
-              intervencionTipo: interv.tipoIntervencion,
-              intervencionHecho: interv.hecho,
-              inspeccionFecha: interv.inspeccionFecha,
-              inspeccionHora: interv.inspeccionHora,
-              inspeccionLugar: interv.inspeccionLugar,
-              parteId: parte.id,
-              grupoGuardia: parte.tipoGuardia || parte.grupoGuardia,
-            });
-          }
-        });
+        }
       });
     });
 
     return list.sort((a, b) => (b.inspeccionFecha || '').localeCompare(a.inspeccionFecha || ''));
-  }, [partesGuardiaList]);
+  }, [partesGuardiaList, intervencionesList]);
 
   // Agrupamiento por persona única (por DNI o Nombre normalizado)
   const personasAgrupadas: PersonaAgrupada[] = useMemo(() => {
@@ -332,6 +346,9 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
       return matchSearch && matchTipo && matchCond && matchLesion && matchFallecido && matchAnio;
     });
   }, [personasConsolidadas, searchTerm, filtroTipoRegistro, filtroCondicion, filtroTipoLesion, soloFallecidos, filtroAnio]);
+
+  const agrupadosPagination = usePagination(filteredAgrupados, 20);
+  const detalladaPagination = usePagination(filteredListDetallada, 20);
 
   const personasStats = useMemo(() => {
     const kpis: StatKpiItem[] = [
@@ -648,61 +665,65 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
 
           {/* Filtro Tipo de Registro */}
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
               value={filtroTipoRegistro}
-              onChange={(e) => setFiltroTipoRegistro(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              <option value="todos">Todos los Registros</option>
-              <option value="Involucrado">Involucrados / Demorados</option>
-              <option value="Testigo de Acta">Testigos de Acta</option>
-            </select>
+              onChange={setFiltroTipoRegistro}
+              options={[
+                { value: 'todos', label: 'Todos los Registros' },
+                { value: 'Involucrado', label: 'Involucrados / Demorados' },
+                { value: 'Testigo de Acta', label: 'Testigos de Acta' },
+              ]}
+              placeholder="Tipo de registro..."
+              allowCustom={false}
+            />
           </div>
 
           {/* Filtro Condición */}
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
               value={filtroCondicion}
-              onChange={(e) => setFiltroCondicion(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              <option value="todas">Todas las Condiciones</option>
-              {condicionesUnicas.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+              onChange={setFiltroCondicion}
+              options={[
+                { value: 'todas', label: 'Todas las Condiciones' },
+                ...condicionesUnicas.map((c) => ({ value: c, label: c })),
+              ]}
+              placeholder="Condición..."
+              allowCustom={false}
+            />
           </div>
 
           {/* Filtro Tipo de Lesiones */}
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
               value={filtroTipoLesion}
-              onChange={(e) => setFiltroTipoLesion(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              <option value="todas">Tipo de Lesiones: Todas</option>
-              {lesionesUnicas.map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-            </select>
+              onChange={setFiltroTipoLesion}
+              options={[
+                { value: 'todas', label: 'Tipo de Lesiones: Todas' },
+                ...lesionesUnicas.map((l) => ({ value: l, label: l })),
+              ]}
+              placeholder="Lesiones..."
+              allowCustom={false}
+            />
           </div>
 
           {/* Filtro Año */}
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
               value={filtroAnio}
-              onChange={(e) => setFiltroAnio(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              <option value="todos">Todos los Años</option>
-              <option value="2026">Año 2026</option>
-              <option value="2025">Año 2025</option>
-              <option value="2024">Año 2024</option>
-            </select>
+              onChange={setFiltroAnio}
+              options={[
+                { value: 'todos', label: 'Todos los Años' },
+                { value: '2026', label: 'Año 2026' },
+                { value: '2025', label: 'Año 2025' },
+                { value: '2024', label: 'Año 2024' },
+              ]}
+              placeholder="Año..."
+              allowCustom={false}
+            />
           </div>
         </div>
 
@@ -768,7 +789,7 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
             </div>
           ) : viewMode === 'cards' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filteredAgrupados.map((p) => {
+              {agrupadosPagination.paginatedItems.map((p) => {
                 const isExpanded = expandedKeys.has(p.key);
                 const hasMultiple = p.totalHechos > 1;
 
@@ -956,7 +977,7 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredAgrupados.map((p) => {
+                    {agrupadosPagination.paginatedItems.map((p) => {
                       const isExpanded = expandedKeys.has(p.key);
                       const hasMultiple = p.totalHechos > 1;
 
@@ -1037,6 +1058,15 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
               </div>
             </div>
           )}
+          <PaginationBar
+            totalItems={agrupadosPagination.totalItems}
+            currentPage={agrupadosPagination.currentPage}
+            pageSize={agrupadosPagination.pageSize}
+            totalPages={agrupadosPagination.totalPages}
+            onPageChange={agrupadosPagination.setCurrentPage}
+            onPageSizeChange={agrupadosPagination.setPageSize}
+            itemLabel="personas"
+          />
         </>
       )}
 
@@ -1050,7 +1080,7 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
             </div>
           ) : viewMode === 'cards' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredListDetallada.map((p) => (
+              {detalladaPagination.paginatedItems.map((p) => (
                 <div
                   key={p.id}
                   className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs hover:border-blue-400 transition-all space-y-3 flex flex-col justify-between text-xs"
@@ -1130,9 +1160,11 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredListDetallada.map((p, idx) => (
+                    {detalladaPagination.paginatedItems.map((p, idx) => (
                       <tr key={p.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="py-2.5 px-3 font-mono text-slate-400">{idx + 1}</td>
+                        <td className="py-2.5 px-3 font-mono text-slate-400">
+                          {(detalladaPagination.currentPage - 1) * detalladaPagination.pageSize + idx + 1}
+                        </td>
                         <td className="py-2.5 px-3">
                           <div className="font-bold text-slate-900">{p.apellidoYNombre}</div>
                           <div className="text-[10px] font-mono text-slate-500">DNI: {p.dni}</div>
@@ -1160,6 +1192,16 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
               </div>
             </div>
           )}
+
+          <PaginationBar
+            totalItems={detalladaPagination.totalItems}
+            currentPage={detalladaPagination.currentPage}
+            pageSize={detalladaPagination.pageSize}
+            totalPages={detalladaPagination.totalPages}
+            onPageChange={detalladaPagination.setCurrentPage}
+            onPageSizeChange={detalladaPagination.setPageSize}
+            itemLabel="registros"
+          />
         </>
       )}
     </div>

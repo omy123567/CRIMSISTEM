@@ -27,6 +27,8 @@ import {
 import { RecargoModal } from './RecargoModal';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { ModalOpcionesImpresion, OpcionesImpresion } from '../common/ModalOpcionesImpresion';
 import { ReporteRecargosModal } from './ReporteRecargosModal';
 import jsPDF from 'jspdf';
@@ -171,6 +173,8 @@ export const RecargosView: React.FC<RecargosViewProps> = ({
     personalMap,
     delegacionesMap,
   ]);
+
+  const pagination = usePagination(filteredRecargos, 20);
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
@@ -627,73 +631,79 @@ export const RecargosView: React.FC<RecargosViewProps> = ({
           </div>
 
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
+              allowCustom={false}
               value={filtroTipo}
-              onChange={(e) => setFiltroTipo(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-            >
-              <option value="todos">Todos los Tipos de Recargo</option>
-              {config.tiposRecargo.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setFiltroTipo(val || 'todos')}
+              options={[
+                { value: 'todos', label: 'Todos los Tipos de Recargo' },
+                ...config.tiposRecargo.map((t) => ({ value: t, label: t })),
+              ]}
+              placeholder="Tipo de Recargo..."
+            />
           </div>
 
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
+              allowCustom={false}
               value={filtroGuardia}
-              onChange={(e) => setFiltroGuardia(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-            >
-              <option value="todos">¿Se encuentra de guardia? (Todos)</option>
-              <option value="si">Sí (De guardia)</option>
-              <option value="no">No (Franco)</option>
-            </select>
+              onChange={(val) => setFiltroGuardia(val || 'todos')}
+              options={[
+                { value: 'todos', label: '¿Se encuentra de guardia? (Todos)' },
+                { value: 'si', label: 'Sí (De guardia)' },
+                { value: 'no', label: 'No (Franco)' },
+              ]}
+              placeholder="¿De guardia?..."
+            />
           </div>
 
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
+              allowCustom={false}
               value={filtroEstado}
-              onChange={(e) => setFiltroEstado(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-medium"
-            >
-              <option value="todos">Todos los Estados</option>
-              <option value="Vigente">Vigente</option>
-              <option value="Finalizado">Finalizado</option>
-              <option value="Suspendido">Suspendido</option>
-            </select>
+              onChange={(val) => setFiltroEstado(val || 'todos')}
+              options={[
+                { value: 'todos', label: 'Todos los Estados' },
+                { value: 'Vigente', label: 'Vigente' },
+                { value: 'Finalizado', label: 'Finalizado' },
+                { value: 'Suspendido', label: 'Suspendido' },
+              ]}
+              placeholder="Estado..."
+            />
           </div>
 
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
+              allowCustom={false}
               value={filtroDelegacion}
-              onChange={(e) => setFiltroDelegacion(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-medium"
-            >
-              <option value="todas">Todas las Delegaciones</option>
-              {delegacionesList.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.siglas || d.ciudad}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setFiltroDelegacion(val || 'todas')}
+              options={[
+                { value: 'todas', label: 'Todas las Delegaciones' },
+                ...delegacionesList.map((d) => ({
+                  value: d.id,
+                  label: d.siglas || d.ciudad || d.nombre,
+                })),
+              ]}
+              placeholder="Delegación..."
+            />
           </div>
 
           <div>
-            <select
+            <SearchableSelect
+              size="sm"
+              allowCustom={false}
               value={filtroOficina}
-              onChange={(e) => setFiltroOficina(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-medium"
-            >
-              <option value="todas">Todas las Oficinas / Grupos</option>
-              {oficinasUnicas.map((ofi) => (
-                <option key={ofi} value={ofi}>
-                  {ofi}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setFiltroOficina(val || 'todas')}
+              options={[
+                { value: 'todas', label: 'Todas las Oficinas / Grupos' },
+                ...oficinasUnicas.map((ofi) => ({ value: ofi, label: ofi })),
+              ]}
+              placeholder="Oficina / Grupo..."
+            />
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -749,7 +759,7 @@ export const RecargosView: React.FC<RecargosViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredRecargos.map((rec, index) => {
+                pagination.paginatedItems.map((rec, index) => {
                   const personalStr =
                     rec.personalDesignado ||
                     (rec.personalIds && rec.personalIds.length > 0
@@ -774,7 +784,7 @@ export const RecargosView: React.FC<RecargosViewProps> = ({
                   return (
                     <tr key={rec.id} className="hover:bg-blue-50/40 transition-colors">
                       <td className="px-3 py-2.5 text-center font-mono font-bold text-slate-400">
-                        {index + 1}
+                        {pagination.startIndex + index}
                       </td>
                       <td className="px-3 py-2.5 font-semibold text-slate-900 whitespace-nowrap">
                         {rec.fecha}
@@ -909,6 +919,20 @@ export const RecargosView: React.FC<RecargosViewProps> = ({
           </table>
         </div>
       </div>
+
+      {filteredRecargos.length > 0 && (
+        <PaginationBar
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          onPageChange={pagination.setCurrentPage}
+          onPageSizeChange={pagination.setPageSize}
+          itemLabel="recargos"
+        />
+      )}
 
       {/* Modal Recargo */}
       {isModalOpen && (

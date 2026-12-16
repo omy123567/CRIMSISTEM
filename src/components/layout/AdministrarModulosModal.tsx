@@ -43,6 +43,7 @@ import {
   Globe,
   BookOpen,
 } from 'lucide-react';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface AdministrarModulosModalProps {
   isOpen: boolean;
@@ -583,18 +584,14 @@ export const AdministrarModulosModal: React.FC<AdministrarModulosModalProps> = (
           {/* Derecha: Tonalidad + Renombrar + Mover / Sacar de carpeta + Visibilidad */}
           <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-6 lg:pl-0">
             {/* Color Tonalidad */}
-            <select
+            <SearchableSelect
+              size="sm"
               value={mod.colorTonalidad || getDefaultTonalidadForModule(mod.id)}
-              onChange={(e) => handleChangeColor(mod.id, e.target.value as TonalidadModulo)}
-              aria-label={`Color de ${mod.label}`}
-              className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:border-slate-300 focus:outline-none cursor-pointer"
-            >
-              {TONALIDADES_LIST.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => handleChangeColor(mod.id, val as TonalidadModulo)}
+              options={TONALIDADES_LIST.map((t) => ({ value: t.id, label: t.label }))}
+              allowCustom={false}
+              className="w-36"
+            />
 
             {/* Renombrar */}
             <button
@@ -621,21 +618,20 @@ export const AdministrarModulosModal: React.FC<AdministrarModulosModalProps> = (
                 <span>Sacar</span>
               </button>
             ) : customFoldersList.length > 0 ? (
-              <select
-                value="none"
-                onChange={(e) => {
-                  if (e.target.value !== 'none') handleChangePadre(mod.id, e.target.value);
+              <SearchableSelect
+                size="sm"
+                value=""
+                onChange={(val) => {
+                  if (val && val !== 'none') handleChangePadre(mod.id, val);
                 }}
-                className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:border-indigo-300 focus:outline-none cursor-pointer max-w-[155px]"
-                title="Mover este módulo dentro de una carpeta"
-              >
-                <option value="none">Mover a carpeta...</option>
-                {customFoldersList.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    📁 {f.label}
-                  </option>
-                ))}
-              </select>
+                options={customFoldersList.map((f) => ({
+                  value: f.id,
+                  label: f.label,
+                }))}
+                placeholder="Mover a carpeta..."
+                allowCustom={false}
+                className="w-44"
+              />
             ) : null}
 
             {/* Visibilidad */}
@@ -794,7 +790,7 @@ export const AdministrarModulosModal: React.FC<AdministrarModulosModalProps> = (
                         const fromId = draggedItemId || e.dataTransfer.getData('text/plain');
                         handleDropOnItem(fromId, item.id);
                       }}
-                      className={`rounded-xl border border-slate-300 bg-white shadow-xs overflow-hidden transition-all ${
+                      className={`rounded-xl border border-slate-300 bg-white shadow-xs transition-all ${
                         isDragging ? 'opacity-40' : ''
                       } ${isDragOver ? 'ring-2 ring-indigo-500 border-indigo-600' : ''} ${
                         item.visible === false ? 'opacity-60' : ''
@@ -879,19 +875,16 @@ export const AdministrarModulosModal: React.FC<AdministrarModulosModalProps> = (
 
                         {/* Controles de Carpeta */}
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-6 lg:pl-0">
-                          <select
+                          <SearchableSelect
+                            size="sm"
                             value={item.colorTonalidad || 'ambar'}
-                            onChange={(e) =>
-                              handleChangeColor(item.id, e.target.value as TonalidadModulo)
+                            onChange={(val) =>
+                              handleChangeColor(item.id, val as TonalidadModulo)
                             }
-                            className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700 cursor-pointer focus:outline-none"
-                          >
-                            {TONALIDADES_LIST.map((t) => (
-                              <option key={t.id} value={t.id}>
-                                {t.label}
-                              </option>
-                            ))}
-                          </select>
+                            options={TONALIDADES_LIST.map((t) => ({ value: t.id, label: t.label }))}
+                            allowCustom={false}
+                            className="w-36"
+                          />
 
                           <button
                             type="button"
@@ -1024,22 +1017,21 @@ export const AdministrarModulosModal: React.FC<AdministrarModulosModalProps> = (
               </div>
 
               <div className="md:col-span-3">
-                <label className="block font-bold text-slate-700 mb-1.5">
-                  Icono Visual
-                </label>
-                <select
+                <SearchableSelect
+                  label="Icono Visual"
                   value={folderIcono}
-                  onChange={(e) => setFolderIcono(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-                >
-                  <option value="folder">📁 Carpeta Clásica</option>
-                  <option value="shield">🛡️ Escudo Seguridad</option>
-                  <option value="clipboard">📋 Planilla Operativa</option>
-                  <option value="layers">📑 Capas / Secciones</option>
-                  <option value="car">🚗 Parque Automotor</option>
-                  <option value="users">👥 Personal Policial</option>
-                  <option value="book">📚 Charlas y Academias</option>
-                </select>
+                  onChange={(val) => setFolderIcono(val)}
+                  options={[
+                    { value: 'folder', label: 'Carpeta Clásica' },
+                    { value: 'shield', label: 'Escudo Seguridad' },
+                    { value: 'clipboard', label: 'Planilla Operativa' },
+                    { value: 'layers', label: 'Capas / Secciones' },
+                    { value: 'car', label: 'Parque Automotor' },
+                    { value: 'users', label: 'Personal Policial' },
+                    { value: 'book', label: 'Charlas y Academias' },
+                  ]}
+                  allowCustom={false}
+                />
               </div>
 
               <div className="md:col-span-4">

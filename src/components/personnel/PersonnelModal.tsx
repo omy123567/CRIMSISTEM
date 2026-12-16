@@ -4,6 +4,7 @@ import { X, Shield, AlertTriangle, Upload, Eye, Trash2, CheckCircle2, Printer, A
 import { generarPdfLegajoPersonal } from '../../services/pdfService';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
 import { calcularAniosAntiguedad, getDiasEscalaArt7, formatFechaDisplay } from '../../services/licenciaService';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface PersonnelModalProps {
   personal?: Personal | null;
@@ -213,20 +214,13 @@ export const PersonnelModal: React.FC<PersonnelModalProps> = ({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Jerarquía Policial</label>
-                  <select
-                    value={formData.jerarquia}
-                    onChange={(e) => setFormData({ ...formData, jerarquia: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                  >
-                    {config.jerarquias.map((j) => (
-                      <option key={j} value={j}>
-                        {j}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <SearchableSelect
+                  label="Jerarquía Policial"
+                  allowCustom={false}
+                  value={formData.jerarquia}
+                  onChange={(val) => setFormData({ ...formData, jerarquia: val })}
+                  options={config.jerarquias}
+                />
 
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Plaza / Legajo N°</label>
@@ -239,51 +233,42 @@ export const PersonnelModal: React.FC<PersonnelModalProps> = ({
                   />
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Sexo</label>
-                  <select
-                    value={formData.sexo}
-                    onChange={(e) => setFormData({ ...formData, sexo: e.target.value as any })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                  >
-                    <option value="M">Masculino (M)</option>
-                    <option value="F">Femenino (F)</option>
-                    <option value="Otro">Otro</option>
-                  </select>
-                </div>
+                <SearchableSelect
+                  label="Sexo"
+                  allowCustom={false}
+                  value={formData.sexo}
+                  onChange={(val) => setFormData({ ...formData, sexo: val as any })}
+                  options={[
+                    { value: 'M', label: 'Masculino (M)' },
+                    { value: 'F', label: 'Femenino (F)' },
+                    { value: 'Otro', label: 'Otro' },
+                  ]}
+                />
 
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Estado de Revista</label>
-                  <select
-                    value={formData.estado}
-                    onChange={(e) => setFormData({ ...formData, estado: e.target.value as any })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                  >
-                    <option value="Activo">Activo</option>
-                    <option value="Licencia Médica">Licencia Médica</option>
-                    <option value="Licencia Anual">Licencia Anual</option>
-                    <option value="Comisión">Comisión</option>
-                    <option value="Pasiva">Pasiva</option>
-                    <option value="Retirado">Retirado</option>
-                  </select>
-                </div>
+                <SearchableSelect
+                  label="Estado de Revista"
+                  allowCustom={false}
+                  value={formData.estado}
+                  onChange={(val) => setFormData({ ...formData, estado: val as any })}
+                  options={[
+                    'Activo',
+                    'Licencia Médica',
+                    'Licencia Anual',
+                    'Comisión',
+                    'Pasiva',
+                    'Retirado',
+                  ]}
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Sección / Grupo de Guardia</label>
-                  <select
-                    value={formData.seccionGrupo}
-                    onChange={(e) => setFormData({ ...formData, seccionGrupo: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                  >
-                    {config.gruposGuardia.map((g) => (
-                      <option key={g} value={g}>
-                        {g}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <SearchableSelect
+                  label="Sección / Grupo de Guardia"
+                  allowCustom={false}
+                  value={formData.seccionGrupo}
+                  onChange={(val) => setFormData({ ...formData, seccionGrupo: val })}
+                  options={config.gruposGuardia}
+                />
 
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Fecha de Nacimiento</label>
@@ -426,21 +411,20 @@ export const PersonnelModal: React.FC<PersonnelModalProps> = ({
                     />
                   </div>
 
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Categoría Habilitada</label>
-                    <select
-                      value={formData.licenciaCategoria}
-                      onChange={(e) => setFormData({ ...formData, licenciaCategoria: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                    >
-                      <option value="A1 / A2 Motovehículos">A1 / A2 Motovehículos</option>
-                      <option value="B1 Particular Autos">B1 Particular Autos</option>
-                      <option value="B2 Camionetas / Utilitarios">B2 Camionetas / Utilitarios</option>
-                      <option value="C1 / C2 Camiones">C1 / C2 Camiones</option>
-                      <option value="D1 / D2 Transporte / Móvil Policial">D1 / D2 Transporte Policial</option>
-                      <option value="E Especial">E Especial Maquinaria</option>
-                    </select>
-                  </div>
+                  <SearchableSelect
+                    label="Categoría Habilitada"
+                    allowCustom={true}
+                    value={formData.licenciaCategoria}
+                    onChange={(val) => setFormData({ ...formData, licenciaCategoria: val })}
+                    options={[
+                      'A1 / A2 Motovehículos',
+                      'B1 Particular Autos',
+                      'B2 Camionetas / Utilitarios',
+                      'C1 / C2 Camiones',
+                      { value: 'D1 / D2 Transporte / Móvil Policial', label: 'D1 / D2 Transporte Policial' },
+                      { value: 'E Especial', label: 'E Especial Maquinaria' },
+                    ]}
+                  />
 
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Fecha de Vencimiento</label>
@@ -646,25 +630,24 @@ export const PersonnelModal: React.FC<PersonnelModalProps> = ({
                     />
                   </div>
 
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Talla</label>
-                    <select
-                      value={formData.chaleco.talla}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          chaleco: { ...formData.chaleco, talla: e.target.value },
-                        })
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-                    >
-                      <option value="S">S (Small)</option>
-                      <option value="M">M (Medium)</option>
-                      <option value="L">L (Large)</option>
-                      <option value="XL">XL (Extra Large)</option>
-                      <option value="XXL">XXL</option>
-                    </select>
-                  </div>
+                  <SearchableSelect
+                    label="Talla"
+                    allowCustom={false}
+                    value={formData.chaleco.talla}
+                    onChange={(val) =>
+                      setFormData({
+                        ...formData,
+                        chaleco: { ...formData.chaleco, talla: val },
+                      })
+                    }
+                    options={[
+                      { value: 'S', label: 'S (Small)' },
+                      { value: 'M', label: 'M (Medium)' },
+                      { value: 'L', label: 'L (Large)' },
+                      { value: 'XL', label: 'XL (Extra Large)' },
+                      { value: 'XXL', label: 'XXL' },
+                    ]}
+                  />
                 </div>
 
                 {/* Retención chaleco */}

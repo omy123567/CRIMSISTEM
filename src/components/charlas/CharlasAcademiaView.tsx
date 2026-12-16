@@ -33,6 +33,8 @@ import { formatFechaDDMMAAAA } from './CharlaModal';
 import { AcademiaModal } from './AcademiaModal';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
 import { ModuleStatsPanel, StatChartConfig, StatKpiItem } from '../common/ModuleStatsPanel';
 import {
@@ -195,6 +197,8 @@ export const CharlasAcademiaView: React.FC<CharlasAcademiaViewProps> = ({
     fechaHasta,
     searchTerm,
   ]);
+
+  const pagination = usePagination(filteredAcademias, 20);
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
@@ -639,44 +643,40 @@ export const CharlasAcademiaView: React.FC<CharlasAcademiaViewProps> = ({
             />
           </div>
 
-          <select
+          <SearchableSelect
             value={filtroMes}
-            onChange={(e) => setFiltroMes(e.target.value)}
-            className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700 text-xs"
-          >
-            <option value="todos">Todos los meses</option>
-            {mesesDisponibles.map((m) => (
-              <option key={m} value={m}>
-                {m.split('-').reverse().join('/')}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroMes(val || 'todos')}
+            options={[
+              { value: 'todos', label: 'Todos los meses' },
+              ...mesesDisponibles.map((m) => ({ value: m, label: m.split('-').reverse().join('/') })),
+            ]}
+            allowCustom={false}
+            size="sm"
+          />
 
-          <select
+          <SearchableSelect
             value={filtroGrupo}
-            onChange={(e) => setFiltroGrupo(e.target.value)}
-            className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700 text-xs"
-          >
-            <option value="todos">Todos los grupos participantes</option>
-            {gruposDisponibles.map((grp) => (
-              <option key={grp} value={grp}>
-                {grp}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroGrupo(val || 'todos')}
+            options={[
+              { value: 'todos', label: 'Todos los grupos participantes' },
+              ...gruposDisponibles.map((grp) => ({ value: grp, label: grp })),
+            ]}
+            allowCustom={false}
+            size="sm"
+          />
 
-          <select
-            value={filtroDisertante}
-            onChange={(e) => setFiltroDisertante(e.target.value)}
-            className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700 text-xs lg:col-span-2"
-          >
-            <option value="todos">Todos los disertantes</option>
-            {disertantesDisponibles.map((dis) => (
-              <option key={dis} value={dis}>
-                {dis}
-              </option>
-            ))}
-          </select>
+          <div className="lg:col-span-2">
+            <SearchableSelect
+              value={filtroDisertante}
+              onChange={(val) => setFiltroDisertante(val || 'todos')}
+              options={[
+                { value: 'todos', label: 'Todos los disertantes' },
+                ...disertantesDisponibles.map((dis) => ({ value: dis, label: dis })),
+              ]}
+              allowCustom={false}
+              size="sm"
+            />
+          </div>
 
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-semibold text-slate-600 shrink-0">Desde:</span>
@@ -737,7 +737,7 @@ export const CharlasAcademiaView: React.FC<CharlasAcademiaViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filteredAcademias.map((item) => {
+                {pagination.paginatedItems.map((item) => {
                   const adjuntos = item.adjuntos || [];
                   const disertantes = item.disertantes || [];
                   const grupos = item.participantesGrupos || [];
@@ -902,6 +902,17 @@ export const CharlasAcademiaView: React.FC<CharlasAcademiaViewProps> = ({
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            pageSize={pagination.pageSize}
+            totalItems={pagination.totalItems}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setCurrentPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="academias"
+          />
         </div>
       )}
 

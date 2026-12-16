@@ -14,6 +14,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { ConfirmModal } from '../common/ConfirmModal';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { formatCodigoFolioConAnio } from '../../utils/memosCatalogUtils';
 
 interface DetalleFolioModalProps {
@@ -309,30 +310,30 @@ export const DetalleFolioModal: React.FC<DetalleFolioModalProps> = ({
                 </div>
               )}
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Categoría</label>
-                <select
-                  value={categoria}
-                  onChange={(e) => setCategoria(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-xs"
-                >
-                  <option value="Memorandum">Memorandum</option>
-                  <option value="Nota V">Nota V</option>
-                  <option value="Oficio J">Oficio J</option>
-                  <option value="Oficio V">Oficio V</option>
-                  <option value="Memorandum R">Memorandum R</option>
-                  <option value="Radiograma">Radiograma</option>
-                  <option value="Oficio Judicial">Oficio Judicial</option>
-                  <option value="Oficio Vicedirección">Oficio Vicedirección</option>
-                  <option value="Memorándum">Memorándum</option>
-                  <option value="Expediente Pericial">Expediente Pericial</option>
-                  <option value="Nota Interna">Nota Interna</option>
-                  <option value="Circular General">Circular General</option>
-                  <option value="Dictamen Pericial">Dictamen Pericial</option>
-                  <option value="Causa Penal">Causa Penal</option>
-                  <option value="Otro">Otro Trámite</option>
-                </select>
-              </div>
+              <SearchableSelect
+                label="Categoría"
+                size="sm"
+                allowCustom={true}
+                value={categoria}
+                onChange={(val) => setCategoria(val)}
+                options={[
+                  'Memorandum',
+                  'Nota V',
+                  'Oficio J',
+                  'Oficio V',
+                  'Memorandum R',
+                  'Radiograma',
+                  'Oficio Judicial',
+                  'Oficio Vicedirección',
+                  'Memorándum',
+                  'Expediente Pericial',
+                  'Nota Interna',
+                  'Circular General',
+                  'Dictamen Pericial',
+                  'Causa Penal',
+                  { value: 'Otro', label: 'Otro Trámite' },
+                ]}
+              />
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Destinatario / Organismo</label>

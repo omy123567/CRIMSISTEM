@@ -21,6 +21,8 @@ import { drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
 import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from '../../services/pdfExportBus';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { ModuleStatsPanel, StatKpiItem, StatChartConfig } from '../common/ModuleStatsPanel';
 import {
   drawExecutiveKpiStrip,
@@ -102,6 +104,8 @@ export const GruposView: React.FC<GruposViewProps> = ({
       return (matchName || matchDesc || matchJefe || matchPersonal) && matchEstado && matchJefeSelect;
     });
   }, [gruposList, searchTerm, filtroEstado, filtroJefe, personalList, canViewDetails]);
+
+  const pagination = usePagination(filteredGrupos, 20);
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
@@ -377,18 +381,19 @@ export const GruposView: React.FC<GruposViewProps> = ({
             />
           </div>
 
-          <select
-            value={filtroJefe}
-            onChange={(e) => setFiltroJefe(e.target.value)}
-            className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-700"
-          >
-            <option value="todos">Todos los Jefes a Cargo</option>
-            {jefesUnicos.map((jefe) => (
-              <option key={jefe} value={jefe}>
-                {jefe}
-              </option>
-            ))}
-          </select>
+          <div className="sm:w-64">
+            <SearchableSelect
+              size="sm"
+              allowCustom={false}
+              value={filtroJefe}
+              onChange={(val) => setFiltroJefe(val || 'todos')}
+              options={[
+                { value: 'todos', label: 'Todos los Jefes a Cargo' },
+                ...jefesUnicos.map((jefe) => ({ value: jefe, label: jefe })),
+              ]}
+              placeholder="Jefe a cargo..."
+            />
+          </div>
 
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs">
@@ -457,7 +462,7 @@ export const GruposView: React.FC<GruposViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
-              {filteredGrupos.map((grupo) => {
+              {pagination.paginatedItems.map((grupo) => {
                 const members = grupo.personalIds
                   .map((id) => personalList.find((p) => p.id === id))
                   .filter(Boolean) as Personal[];
@@ -502,7 +507,7 @@ export const GruposView: React.FC<GruposViewProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredGrupos.map((grupo) => {
+          {pagination.paginatedItems.map((grupo) => {
             const members = grupo.personalIds
               .map((id) => personalList.find((p) => p.id === id))
               .filter(Boolean) as Personal[];
@@ -660,6 +665,20 @@ export const GruposView: React.FC<GruposViewProps> = ({
             );
           })}
         </div>
+      )}
+
+      {filteredGrupos.length > 0 && (
+        <PaginationBar
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          onPageChange={pagination.setCurrentPage}
+          onPageSizeChange={pagination.setPageSize}
+          itemLabel="grupos"
+        />
       )}
 
       {/* Modal de Grupo */}

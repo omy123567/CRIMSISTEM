@@ -43,6 +43,9 @@ import {
 import {
   SECTORES_DEPENDENCIA_DEFAULT,
   TIPOS_ELEMENTO_ENTREGA_DEFAULT,
+  ELEMENTOS_SUGERIDOS_ENTREGA,
+  OFICINAS_CENTRAL_SUGERIDAS,
+  UNIDADES_ENTREGA_DEFAULT,
 } from '../utils/entregasUtils';
 
 export class SisPolDatabase extends Dexie {
@@ -215,7 +218,8 @@ export const DEFAULT_CONFIG: ConfiguracionSistema = {
     'Pericial',
     'Prevención',
     'Guardia de Prevención y Seguridad',
-    'Comando Radioeléctrico'
+    'Comando Radioeléctrico',
+    'Operativa 24 hs'
   ],
   medicosForensesCatalogo: [
     'Dr. Guillermo Navarro (Médico Legista Forense)',
@@ -345,9 +349,28 @@ export const DEFAULT_CONFIG: ConfiguracionSistema = {
     'S/ Robo Calificado',
     'S/ Hurto',
     'S/ Siniestro Vial',
+    'Despiste, Vuelco',
+    'Despiste',
+    'Vuelco',
+    'S/ Despiste y Vuelco',
+    'Colisión Vehicular',
     'S/ Averiguación de Causal de Muerte',
     'S/ Secuestro y Aprehensión',
-    'S/ Lesiones Leves en Accidente de Tránsito'
+    'S/ Lesiones Leves en Accidente de Tránsito',
+    'S/ Lesiones Graves en Accidente de Tránsito',
+    'S/ Homicidio Culposo en Siniestro Vial'
+  ],
+  hechosAccidentologia: [
+    'COLISIÓN VEHICULAR',
+    'DESPISTE',
+    'VUELCO',
+    'DESPISTE, VUELCO',
+    'ATROPELLO DE PEATÓN',
+    'COLISIÓN CON ANIMAL SUELTO',
+    'CAÍDA DE OCUPANTE EN MOTOCICLETA',
+    'CHOQUE CONTRA OBJETO FIJO',
+    'SINIESTRO VIAL CON LESIONES',
+    'SINIESTRO VIAL CON ÓBITO'
   ],
   tiposLesionCatalogo: [
     'Sin Lesiones',
@@ -372,6 +395,9 @@ export const DEFAULT_CONFIG: ConfiguracionSistema = {
   tiposMemoCatalogo: DEFAULT_TIPOS_MEMO,
   sectoresDependenciaCatalogo: SECTORES_DEPENDENCIA_DEFAULT,
   tiposElementosCatalogo: TIPOS_ELEMENTO_ENTREGA_DEFAULT,
+  elementosEntregaCatalogo: ELEMENTOS_SUGERIDOS_ENTREGA,
+  oficinasInternasCatalogo: OFICINAS_CENTRAL_SUGERIDAS,
+  unidadesMedidaCatalogo: UNIDADES_ENTREGA_DEFAULT,
   estructuraModulos: getDefaultEstructuraModulos(),
 };
 

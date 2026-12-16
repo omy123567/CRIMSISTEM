@@ -26,6 +26,8 @@ import { drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
 import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from '../../services/pdfExportBus';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { ModuleStatsPanel, StatKpiItem, StatChartConfig } from '../common/ModuleStatsPanel';
 import {
   drawExecutiveKpiStrip,
@@ -189,6 +191,8 @@ export const AuditoriaView: React.FC<AuditoriaViewProps> = ({
     fechaDesde,
     fechaHasta,
   ]);
+
+  const pagination = usePagination(filteredRegistros, 20);
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
@@ -554,20 +558,24 @@ export const AuditoriaView: React.FC<AuditoriaViewProps> = ({
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              <div className="flex items-center gap-1.5 bg-slate-800/80 px-2.5 py-1.5 rounded-lg border border-slate-700">
-                <Clock className="w-3.5 h-3.5 text-purple-400" />
-                <span className="text-[11px] text-slate-300 font-semibold">Retención:</span>
-                <select
-                  value={retencionDias}
-                  onChange={(e) => handleSavePoliticaRetencion(Number(e.target.value))}
-                  className="bg-slate-900 text-white text-xs font-bold rounded px-2 py-1 border border-purple-500/50 focus:outline-none focus:ring-1 focus:ring-purple-400 cursor-pointer"
-                >
-                  <option value={30}>30 días (1 mes)</option>
-                  <option value={60}>60 días (2 meses)</option>
-                  <option value={90}>90 días (3 meses - Recomendado)</option>
-                  <option value={180}>180 días (6 meses)</option>
-                  <option value={365}>365 días (1 año)</option>
-                </select>
+              <div className="flex items-center gap-1.5 bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-700">
+                <Clock className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                <span className="text-[11px] text-slate-300 font-semibold whitespace-nowrap">Retención:</span>
+                <div className="w-48 text-slate-900">
+                  <SearchableSelect
+                    value={String(retencionDias)}
+                    onChange={(val) => handleSavePoliticaRetencion(Number(val) || 90)}
+                    options={[
+                      { value: '30', label: '30 días (1 mes)' },
+                      { value: '60', label: '60 días (2 meses)' },
+                      { value: '90', label: '90 días (3 meses - Recomendado)' },
+                      { value: '180', label: '180 días (6 meses)' },
+                      { value: '365', label: '365 días (1 año)' },
+                    ]}
+                    allowCustom={false}
+                    size="sm"
+                  />
+                </div>
               </div>
 
               <button
@@ -695,80 +703,68 @@ export const AuditoriaView: React.FC<AuditoriaViewProps> = ({
 
             {/* Filtro Acción */}
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Tipo de Acción
-              </label>
-              <select
+              <SearchableSelect
+                label="Tipo de Acción"
                 value={filtroAccion}
-                onChange={(e) => setFiltroAccion(e.target.value)}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white font-medium"
-              >
-                <option value="TODAS">Todas las Acciones</option>
-                <option value="CREAR">CREAR</option>
-                <option value="MODIFICAR">MODIFICAR</option>
-                <option value="ELIMINAR">ELIMINAR</option>
-                <option value="RESETEO_CONTADOR">RESETEO_CONTADOR</option>
-                <option value="LOGIN">LOGIN</option>
-                <option value="TRASLADO">TRASLADO</option>
-                <option value="CAMBIO_PASSWORD">CAMBIO_PASSWORD</option>
-              </select>
+                onChange={(val) => setFiltroAccion(val || 'TODAS')}
+                options={[
+                  { value: 'TODAS', label: 'Todas las Acciones' },
+                  { value: 'CREAR', label: 'CREAR' },
+                  { value: 'MODIFICAR', label: 'MODIFICAR' },
+                  { value: 'ELIMINAR', label: 'ELIMINAR' },
+                  { value: 'RESETEO_CONTADOR', label: 'RESETEO_CONTADOR' },
+                  { value: 'LOGIN', label: 'LOGIN' },
+                  { value: 'TRASLADO', label: 'TRASLADO' },
+                  { value: 'CAMBIO_PASSWORD', label: 'CAMBIO_PASSWORD' },
+                ]}
+                allowCustom={false}
+                size="sm"
+              />
             </div>
 
             {/* Filtro Módulo */}
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Módulo
-              </label>
-              <select
+              <SearchableSelect
+                label="Módulo"
                 value={filtroModulo}
-                onChange={(e) => setFiltroModulo(e.target.value)}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white font-medium"
-              >
-                <option value="TODOS">Todos los Módulos</option>
-                {modulosUnicos.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setFiltroModulo(val || 'TODOS')}
+                options={[
+                  { value: 'TODOS', label: 'Todos los Módulos' },
+                  ...modulosUnicos.map((m) => ({ value: m, label: m })),
+                ]}
+                allowCustom={false}
+                size="sm"
+              />
             </div>
 
             {/* Filtro Usuario */}
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Usuario
-              </label>
-              <select
+              <SearchableSelect
+                label="Usuario"
                 value={filtroUsuario}
-                onChange={(e) => setFiltroUsuario(e.target.value)}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white font-medium"
-              >
-                <option value="TODOS">Todos los Usuarios</option>
-                {usuariosUnicos.map((u) => (
-                  <option key={u} value={u}>
-                    @{u}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setFiltroUsuario(val || 'TODOS')}
+                options={[
+                  { value: 'TODOS', label: 'Todos los Usuarios' },
+                  ...usuariosUnicos.map((u) => ({ value: u, label: `@${u}` })),
+                ]}
+                allowCustom={false}
+                size="sm"
+              />
             </div>
 
             {/* Filtro Delegación */}
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Delegación
-              </label>
-              <select
+              <SearchableSelect
+                label="Delegación"
                 value={filtroDelegacion}
-                onChange={(e) => setFiltroDelegacion(e.target.value)}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white font-medium"
-              >
-                <option value="TODAS">Todas las Delegaciones</option>
-                {delegacionesList.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.siglas || d.ciudad}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setFiltroDelegacion(val || 'TODAS')}
+                options={[
+                  { value: 'TODAS', label: 'Todas las Delegaciones' },
+                  ...delegacionesList.map((d) => ({ value: d.id, label: d.siglas || d.ciudad })),
+                ]}
+                allowCustom={false}
+                size="sm"
+              />
             </div>
           </div>
 
@@ -828,7 +824,7 @@ export const AuditoriaView: React.FC<AuditoriaViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredRegistros.map((reg, index) => {
+                pagination.paginatedItems.map((reg, index) => {
                   const fechaObj = new Date(reg.fechaHora);
                   const fechaStr = fechaObj.toLocaleDateString('es-AR', {
                     day: '2-digit',
@@ -851,8 +847,8 @@ export const AuditoriaView: React.FC<AuditoriaViewProps> = ({
                       className="hover:bg-slate-50 transition-colors cursor-pointer"
                       onClick={() => setSelectedRegistro(reg)}
                     >
-                      <td className="py-2.5 px-3 text-center font-mono text-slate-400 text-[10px]">
-                        {index + 1}
+                      <td className="py-2.5 px-3 text-center font-mono tabular-nums text-slate-400 text-[10px]">
+                        {pagination.startIndex + index}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <div className="font-mono font-semibold text-slate-900">{fechaStr}</div>
@@ -912,6 +908,17 @@ export const AuditoriaView: React.FC<AuditoriaViewProps> = ({
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          onPageChange={pagination.setCurrentPage}
+          onPageSizeChange={pagination.setPageSize}
+          itemLabel="eventos"
+        />
       </div>
 
       {/* Modal de Detalle Completo de Auditoría */}

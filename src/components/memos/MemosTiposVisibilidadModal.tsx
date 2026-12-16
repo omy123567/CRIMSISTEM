@@ -30,6 +30,7 @@ import {
   Check,
   Shield,
 } from 'lucide-react';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface MemosTiposVisibilidadModalProps {
   isOpen: boolean;
@@ -570,18 +571,16 @@ export const MemosTiposVisibilidadModal: React.FC<MemosTiposVisibilidadModalProp
                       <Users className="w-4 h-4 text-blue-800" />
                       <span>Seleccionar Usuario</span>
                     </label>
-                    <select
+                    <SearchableSelect
+                      allowCustom={false}
                       value={selectedUserId}
-                      onChange={(e) => handleSelectUser(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900"
-                    >
-                      {editableUsers.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.apellidoYNombre} (@{u.username}) — {u.rol} [Perfil:{' '}
-                          {getPerfilFolioLabel(resolveUserFolioPerfil(u))}]
-                        </option>
-                      ))}
-                    </select>
+                      onChange={handleSelectUser}
+                      options={editableUsers.map((u) => ({
+                        value: u.id,
+                        label: `${u.apellidoYNombre} (@${u.username}) — ${u.rol} [Perfil: ${getPerfilFolioLabel(resolveUserFolioPerfil(u))}]`,
+                      }))}
+                      placeholder="Buscar usuario..."
+                    />
                     {selectedUserObj && (
                       <div className="flex items-center gap-1.5 text-[11px] text-blue-900 pt-1">
                         <Shield className="w-3.5 h-3.5 text-blue-700 shrink-0" />

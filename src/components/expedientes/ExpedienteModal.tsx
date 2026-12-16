@@ -844,23 +844,25 @@ export const ExpedienteModal: React.FC<ExpedienteModalProps> = ({
           <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
             <h3 className="font-bold text-slate-800">Estado de Elevación y Entrega</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Estado de Entrega</label>
-                <select
-                  value={formData.estadoEntrega}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      estadoEntrega: e.target.value as any,
-                      fechaElevacion: e.target.value === 'Entregado' && !formData.fechaElevacion ? new Date().toISOString().slice(0, 10) : formData.fechaElevacion,
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold"
-                >
-                  <option value="No entregado">No entregado (En trámite)</option>
-                  <option value="Entregado">Entregado / Elevado</option>
-                </select>
-              </div>
+              <SearchableSelect
+                label="Estado de Entrega"
+                allowCustom={false}
+                value={formData.estadoEntrega}
+                onChange={(val) =>
+                  setFormData({
+                    ...formData,
+                    estadoEntrega: val as any,
+                    fechaElevacion:
+                      val === 'Entregado' && !formData.fechaElevacion
+                        ? new Date().toISOString().slice(0, 10)
+                        : formData.fechaElevacion,
+                  })
+                }
+                options={[
+                  { value: 'No entregado', label: 'No entregado (En trámite)' },
+                  { value: 'Entregado', label: 'Entregado / Elevado' },
+                ]}
+              />
 
               {formData.estadoEntrega === 'Entregado' && (
                 <>

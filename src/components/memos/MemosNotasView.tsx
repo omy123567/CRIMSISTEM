@@ -29,6 +29,8 @@ import {
 import { drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
 import { ConfirmModal } from '../common/ConfirmModal';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
 import { MemoNotaModal } from './MemoNotaModal';
 import { MemosTiposVisibilidadModal } from './MemosTiposVisibilidadModal';
@@ -249,6 +251,8 @@ export const MemosNotasView: React.FC<MemosNotasViewProps> = ({
     filtroEstado,
     filtroSoloConAdjunto,
   ]);
+
+  const pagination = usePagination(filteredMemos, 20);
 
   const activeFiltersCount = useMemo(() => {
     let c = 0;
@@ -728,35 +732,31 @@ export const MemosNotasView: React.FC<MemosNotasViewProps> = ({
           </div>
 
           <div>
-            <label className="font-bold text-slate-700 block mb-1">Tipo / Serie de Folio</label>
-            <select
+            <SearchableSelect
+              label="Tipo / Serie de Folio"
               value={filtroTipo}
-              onChange={(e) => setFiltroTipo(e.target.value)}
-              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              <option value="todos">Todos los tipos visibles</option>
-              {visibleTiposOptions.map((opt) => (
-                <option key={opt.key} value={opt.nombre}>
-                  {opt.nombre}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setFiltroTipo(val || 'todos')}
+              options={[
+                { value: 'todos', label: 'Todos los tipos visibles' },
+                ...visibleTiposOptions.map((opt) => ({ value: opt.nombre, label: opt.nombre })),
+              ]}
+              allowCustom={false}
+              size="sm"
+            />
           </div>
 
           <div>
-            <label className="font-bold text-slate-700 block mb-1">Año</label>
-            <select
+            <SearchableSelect
+              label="Año"
               value={filtroAnio}
-              onChange={(e) => setFiltroAnio(e.target.value)}
-              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              <option value="todos">Todos los años</option>
-              {availableYears.map((y) => (
-                <option key={y} value={String(y)}>
-                  {y}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setFiltroAnio(val || 'todos')}
+              options={[
+                { value: 'todos', label: 'Todos los años' },
+                ...availableYears.map((y) => ({ value: String(y), label: String(y) })),
+              ]}
+              allowCustom={false}
+              size="sm"
+            />
           </div>
 
           <div>
@@ -780,19 +780,21 @@ export const MemosNotasView: React.FC<MemosNotasViewProps> = ({
           </div>
 
           <div>
-            <label className="font-bold text-slate-700 block mb-1">Estado</label>
-            <select
+            <SearchableSelect
+              label="Estado"
               value={filtroEstado}
-              onChange={(e) => setFiltroEstado(e.target.value)}
-              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold"
-            >
-              <option value="todos">Todos los estados</option>
-              <option value="Borrador">Borrador</option>
-              <option value="Emitido">Emitido</option>
-              <option value="Enviado">Enviado</option>
-              <option value="Recepcionado">Recepcionado</option>
-              <option value="Archivado">Archivado</option>
-            </select>
+              onChange={(val) => setFiltroEstado(val || 'todos')}
+              options={[
+                { value: 'todos', label: 'Todos los estados' },
+                { value: 'Borrador', label: 'Borrador' },
+                { value: 'Emitido', label: 'Emitido' },
+                { value: 'Enviado', label: 'Enviado' },
+                { value: 'Recepcionado', label: 'Recepcionado' },
+                { value: 'Archivado', label: 'Archivado' },
+              ]}
+              allowCustom={false}
+              size="sm"
+            />
           </div>
 
           <div className="flex items-end pb-1">
@@ -865,7 +867,7 @@ export const MemosNotasView: React.FC<MemosNotasViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filteredMemos.map((memo) => {
+                {pagination.paginatedItems.map((memo) => {
                   const gallery = buildGalleryForMemo(memo);
                   const primaryFile = gallery[0] || null;
                   const contentSnippet = filtroContenido.trim()
@@ -1037,6 +1039,17 @@ export const MemosNotasView: React.FC<MemosNotasViewProps> = ({
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            pageSize={pagination.pageSize}
+            totalItems={pagination.totalItems}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setCurrentPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="documentos"
+          />
         </div>
       )}
 

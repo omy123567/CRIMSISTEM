@@ -50,6 +50,8 @@ import { LibroFoliosModal } from './LibroFoliosModal';
 import { ReinicioSerieModal } from './ReinicioSerieModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
 import { ConfirmModal } from '../common/ConfirmModal';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { ModuleStatsPanel, StatChartConfig, StatKpiItem } from '../common/ModuleStatsPanel';
 import {
   isSerieHiddenForUser,
@@ -396,14 +398,27 @@ export const NumerarioView: React.FC<NumerarioViewProps> = ({
     return true;
   };
 
-  const matchedFoliosCount = useMemo(() => {
-    if (activeFolioFiltersCount === 0) return totalFolios;
-    let count = 0;
-    for (let i = 1; i <= totalFolios; i++) {
-      if (isCellMatchingFilter(i, folioMap.get(i))) count++;
+  const matchedFoliosList = useMemo(() => {
+    const effectiveOrder = isJefeUser ? gridOrder : 'asc';
+    const arr: number[] = [];
+    if (effectiveOrder === 'desc') {
+      for (let i = totalFolios; i >= 1; i--) {
+        if (activeFolioFiltersCount === 0 || isCellMatchingFilter(i, folioMap.get(i))) {
+          arr.push(i);
+        }
+      }
+    } else {
+      for (let i = 1; i <= totalFolios; i++) {
+        if (activeFolioFiltersCount === 0 || isCellMatchingFilter(i, folioMap.get(i))) {
+          arr.push(i);
+        }
+      }
     }
-    return count;
-  }, [activeFolioFiltersCount, totalFolios, folioMap, folioSearch, filtroEstadoFolio, fechaDesdeFolio, fechaHastaFolio]);
+    return arr;
+  }, [activeFolioFiltersCount, totalFolios, folioMap, folioSearch, filtroEstadoFolio, fechaDesdeFolio, fechaHastaFolio, isJefeUser, gridOrder]);
+
+  const matchedFoliosCount = matchedFoliosList.length;
+  const gridPagination = usePagination(matchedFoliosList, 100);
 
   // Selección visual por arrastre (Drag-to-select) y con Shift + Clic
   const [lastClickedNumber, setLastClickedNumber] = useState<number | null>(null);
@@ -911,15 +926,17 @@ export const NumerarioView: React.FC<NumerarioViewProps> = ({
             />
           </div>
 
-          <select
+          <SearchableSelect
             value={filtroEstadoFolio}
-            onChange={(e) => setFiltroEstadoFolio(e.target.value as any)}
-            className="px-3 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700"
-          >
-            <option value="todos">Estado: Todos los folios</option>
-            <option value="ocupado">Solo Ocupados ({totalOcupados})</option>
-            <option value="libre">Solo Libres ({totalLibres})</option>
-          </select>
+            onChange={(val) => setFiltroEstadoFolio((val || 'todos') as any)}
+            options={[
+              { value: 'todos', label: 'Estado: Todos los folios' },
+              { value: 'ocupado', label: `Solo Ocupados (${totalOcupados})` },
+              { value: 'libre', label: `Solo Libres (${totalLibres})` },
+            ]}
+            allowCustom={false}
+            size="sm"
+          />
 
           <div className="flex items-center gap-1.5">
             <span className="text-[11px] font-semibold text-slate-600 shrink-0">Asig. Desde:</span>
@@ -1115,18 +1132,13 @@ export const NumerarioView: React.FC<NumerarioViewProps> = ({
           <table className="w-full border-collapse text-center">
             {/* Filas continuas de 20 casillas numéricas puras sin encabezados */}
             <tbody className="divide-y divide-slate-200">
-              {Array.from({ length: Math.ceil(limiteDinamico / 20) }).map((_, filaIdx) => {
-                const effectiveOrder = isJefeUser ? gridOrder : 'asc';
+              {Array.from({ length: Math.ceil(gridPagination.paginatedItems.length / 20) }).map((_, filaIdx) => {
                 return (
                   <tr key={filaIdx} className="hover:bg-slate-50/50">
                     {/* 20 Columnas Numéricas Puras */}
                     {Array.from({ length: 20 }).map((__, colIdx) => {
-                      const offset = filaIdx * 20 + colIdx;
-                      const num =
-                        effectiveOrder === 'desc'
-                          ? limiteDinamico - offset
-                          : offset + 1;
-                      if (num < 1 || num > limiteDinamico) {
+                      const num = gridPagination.paginatedItems[filaIdx * 20 + colIdx];
+                      if (num === undefined) {
                         return (
                           <td
                             key={colIdx}
@@ -1219,6 +1231,17 @@ export const NumerarioView: React.FC<NumerarioViewProps> = ({
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          currentPage={gridPagination.currentPage}
+          totalPages={gridPagination.totalPages}
+          pageSize={gridPagination.pageSize}
+          totalItems={gridPagination.totalItems}
+          startIndex={gridPagination.startIndex}
+          endIndex={gridPagination.endIndex}
+          onPageChange={gridPagination.setCurrentPage}
+          onPageSizeChange={gridPagination.setPageSize}
+          itemLabel="folios"
+        />
 
         {/* 7. Pie de la Cuadrícula: Botón de Ampliación Dinámica (+100 Números) */}
         <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">

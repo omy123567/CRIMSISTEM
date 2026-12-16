@@ -18,6 +18,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { esTipoLesionADeterminar } from '../../utils/lesionesUtils';
+import { SearchableSelect } from '../common/SearchableSelect';
 import {
   getPersonalPolicialEfectivos,
   mapInvolucradoToEfectivo,
@@ -608,17 +609,18 @@ export const TipoLesionesCell: React.FC<TipoLesionesCellProps> = ({
                           <label className="block text-[11px] font-bold text-slate-700 mb-1">
                             Asistencia Médica
                           </label>
-                          <select
+                          <SearchableSelect
+                            size="sm"
+                            allowCustom={false}
                             value={editAsistencia}
-                            onChange={(e) =>
-                              setEditAsistencia(e.target.value as TipoAsistenciaMedica | '')
-                            }
-                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
-                          >
-                            <option value="">-- Sin especificar --</option>
-                            <option value="Asistido en el lugar">Asistido en el lugar</option>
-                            <option value="Trasladado a nosocomio">Trasladado a nosocomio</option>
-                          </select>
+                            onChange={(v) => setEditAsistencia(v as TipoAsistenciaMedica | '')}
+                            options={[
+                              { value: '', label: '-- Sin especificar --' },
+                              { value: 'Asistido en el lugar', label: 'Asistido en el lugar' },
+                              { value: 'Trasladado a nosocomio', label: 'Trasladado a nosocomio' },
+                            ]}
+                            placeholder="Asistencia..."
+                          />
                         </div>
 
                         {editAsistencia === 'Trasladado a nosocomio' && (
@@ -793,17 +795,14 @@ export const TipoLesionesCell: React.FC<TipoLesionesCellProps> = ({
                         <label className="block text-[11px] font-bold text-slate-700 mb-1">
                           Condición
                         </label>
-                        <select
+                        <SearchableSelect
+                          size="sm"
+                          allowCustom={true}
                           value={newCondicion}
-                          onChange={(e) => setNewCondicion(e.target.value)}
-                          className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
-                        >
-                          {condicionesList.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={setNewCondicion}
+                          options={condicionesList}
+                          placeholder="Condición..."
+                        />
                       </div>
                     </div>
 
@@ -858,17 +857,18 @@ export const TipoLesionesCell: React.FC<TipoLesionesCellProps> = ({
                           <label className="block text-[11px] font-bold text-slate-700 mb-1">
                             Asistencia Médica
                           </label>
-                          <select
+                          <SearchableSelect
+                            size="sm"
+                            allowCustom={false}
                             value={newAsistencia}
-                            onChange={(e) =>
-                              setNewAsistencia(e.target.value as TipoAsistenciaMedica | '')
-                            }
-                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
-                          >
-                            <option value="">-- Sin especificar --</option>
-                            <option value="Asistido en el lugar">Asistido en el lugar</option>
-                            <option value="Trasladado a nosocomio">Trasladado a nosocomio</option>
-                          </select>
+                            onChange={(v) => setNewAsistencia(v as TipoAsistenciaMedica | '')}
+                            options={[
+                              { value: '', label: '-- Sin especificar --' },
+                              { value: 'Asistido en el lugar', label: 'Asistido en el lugar' },
+                              { value: 'Trasladado a nosocomio', label: 'Trasladado a nosocomio' },
+                            ]}
+                            placeholder="Asistencia..."
+                          />
                         </div>
 
                         {newAsistencia === 'Trasladado a nosocomio' && (
@@ -956,23 +956,23 @@ export const TipoLesionesCell: React.FC<TipoLesionesCellProps> = ({
                       <label className="block text-[11px] font-bold text-slate-700 mb-1">
                         Vehículo del Siniestro
                       </label>
-                      <select
-                        value={newVehiculoIndex}
-                        onChange={(e) => {
-                          const idx = Number(e.target.value);
+                      <SearchableSelect
+                        size="sm"
+                        allowCustom={false}
+                        value={String(newVehiculoIndex)}
+                        onChange={(v) => {
+                          const idx = Number(v);
                           setNewVehiculoIndex(idx);
                           setNewVehiculoLesion(
                             intervencion.vehiculosSiniestro?.[idx]?.lesiones || 'Leves'
                           );
                         }}
-                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
-                      >
-                        {(intervencion.vehiculosSiniestro || []).map((v, idx) => (
-                          <option key={v.id || idx} value={idx}>
-                            {v.identificador} — {v.marca || ''} {v.modelo || ''} ({v.dominio || 's/p'})
-                          </option>
-                        ))}
-                      </select>
+                        options={(intervencion.vehiculosSiniestro || []).map((v, idx) => ({
+                          value: String(idx),
+                          label: `${v.identificador} — ${v.marca || ''} ${v.modelo || ''} (${v.dominio || 's/p'})`,
+                        }))}
+                        placeholder="Seleccionar vehículo..."
+                      />
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold text-slate-700 mb-1">

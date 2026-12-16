@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ReparacionMecanica, MovilPolicial } from '../../types/police';
-import { X, Wrench, CheckCircle2, Upload } from 'lucide-react';
+import { X, Wrench, CheckCircle2 } from 'lucide-react';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface ReparacionModalProps {
   movil: MovilPolicial;
@@ -90,20 +91,22 @@ export const ReparacionModal: React.FC<ReparacionModalProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Tipo de Intervención</label>
-              <select
+              <SearchableSelect
+                label="Tipo de Intervención"
                 value={formData.tipoIntervencion}
-                onChange={(e) => setFormData({ ...formData, tipoIntervencion: e.target.value as any })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold"
-              >
-                <option value="Mecánica">Mecánica General</option>
-                <option value="Frenos">Frenos y Suspensión</option>
-                <option value="Eléctrica">Electricidad / Batería</option>
-                <option value="Neumáticos">Neumáticos / Alineación</option>
-                <option value="Chapa y Pintura">Chapa y Pintura</option>
-                <option value="Service Programado">Service Programado Oficial</option>
-                <option value="Otro">Otro</option>
-              </select>
+                onChange={(val) => setFormData({ ...formData, tipoIntervencion: val as any })}
+                options={[
+                  { value: 'Mecánica', label: 'Mecánica General' },
+                  { value: 'Frenos', label: 'Frenos y Suspensión' },
+                  { value: 'Eléctrica', label: 'Electricidad / Batería' },
+                  { value: 'Neumáticos', label: 'Neumáticos / Alineación' },
+                  { value: 'Chapa y Pintura', label: 'Chapa y Pintura' },
+                  { value: 'Service Programado', label: 'Service Programado Oficial' },
+                  { value: 'Otro', label: 'Otro' },
+                ]}
+                placeholder="Buscar tipo..."
+                allowCustom={false}
+              />
             </div>
 
             <div>

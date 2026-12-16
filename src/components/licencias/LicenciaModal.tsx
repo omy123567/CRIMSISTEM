@@ -15,6 +15,7 @@ import {
   Lock,
   BookOpen,
 } from 'lucide-react';
+import { SearchableSelect } from '../common/SearchableSelect';
 import {
   ConfiguracionSistema,
   DelegacionPolicial,
@@ -94,7 +95,6 @@ export const LicenciaModal: React.FC<LicenciaModalProps> = ({
   const [delegacionModalId, setDelegacionModalId] = useState<string>(initialDelegacionId);
   const effectiveDelegacionModalId = puedeCambiarDelegacion ? delegacionModalId : defaultDelegacionId;
 
-  const [personalSearch, setPersonalSearch] = useState('');
   const [personalId, setPersonalId] = useState<string>(
     licencia?.personalId ||
       preselectedPersonalId ||
@@ -220,17 +220,6 @@ export const LicenciaModal: React.FC<LicenciaModalProps> = ({
       (p) => (p.delegacionId || 'del-laguna-blanca') === effectiveDelegacionModalId
     );
   }, [personalList, effectiveDelegacionModalId]);
-
-  const filteredPersonalList = useMemo(() => {
-    const q = personalSearch.trim().toLowerCase();
-    if (!q) return personalDeDelegacion;
-    return personalDeDelegacion.filter(
-      (p) =>
-        p.apellidoYNombre.toLowerCase().includes(q) ||
-        p.dni.includes(q) ||
-        p.jerarquia.toLowerCase().includes(q)
-    );
-  }, [personalDeDelegacion, personalSearch]);
 
   useEffect(() => {
     if (isEditing) return;
@@ -838,40 +827,26 @@ export const LicenciaModal: React.FC<LicenciaModalProps> = ({
         <form onSubmit={handleSubmit} className="p-5 sm:p-6 overflow-y-auto space-y-5 flex-1 text-xs">
           {/* 1. SELECCIÓN DE DELEGACIÓN Y PERSONAL POLICIAL */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wide">
-                1. Delegación y Personal Policial (Datos Heredados de Personal)
-              </h3>
-              <input
-                type="text"
-                value={personalSearch}
-                onChange={(e) => setPersonalSearch(e.target.value)}
-                placeholder="Buscar personal por Apellido, DNI o Jerarquía..."
-                className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs sm:w-64 focus:ring-2 focus:ring-blue-600 focus:outline-none"
-              />
-            </div>
+            <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wide">
+              1. Delegación y Personal Policial (Datos Heredados de Personal)
+            </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Delegación *</label>
                 {puedeCambiarDelegacion && !isEditing ? (
-                  <div className="relative">
-                    <Building2 className="w-4 h-4 text-blue-900 absolute left-3 top-2.5 pointer-events-none" />
-                    <select
-                      value={effectiveDelegacionModalId}
-                      onChange={(e) => {
-                        setDelegacionModalId(e.target.value);
-                        setPersonalSearch('');
-                      }}
-                      className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-900 focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                    >
-                      {delegacionesPermitidas.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.nombre}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <SearchableSelect
+                    value={effectiveDelegacionModalId}
+                    onChange={(val) => setDelegacionModalId(val)}
+                    options={delegacionesPermitidas.map((d) => ({
+                      value: d.id,
+                      label: d.nombre,
+                      sublabel: d.siglas,
+                    }))}
+                    placeholder="Buscar delegación..."
+                    allowCustom={false}
+                    icon={<Building2 className="w-3.5 h-3.5 text-blue-900" />}
+                  />
                 ) : (
                   <div className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-100 font-semibold text-slate-700 flex items-center gap-2">
                     <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
@@ -883,22 +858,19 @@ export const LicenciaModal: React.FC<LicenciaModalProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Efectivo Policial ({filteredPersonalList.length}) *
-                </label>
-                <select
-                  value={personalId}
-                  onChange={(e) => setPersonalId(e.target.value)}
+                <SearchableSelect
+                  label={`Efectivo Policial (${personalDeDelegacion.length})`}
                   required
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-900 focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                >
-                  <option value="">-- Seleccione Efectivo Policial --</option>
-                  {filteredPersonalList.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.jerarquia} — {p.apellidoYNombre} (DNI {p.dni})
-                    </option>
-                  ))}
-                </select>
+                  value={personalId}
+                  onChange={(val) => setPersonalId(val)}
+                  options={personalDeDelegacion.map((p) => ({
+                    value: p.id,
+                    label: `${p.jerarquia} — ${p.apellidoYNombre}`,
+                    sublabel: `DNI ${p.dni}`,
+                  }))}
+                  placeholder="Buscar por apellido, jerarquía o DNI..."
+                  allowCustom={false}
+                />
               </div>
             </div>
 
@@ -961,31 +933,33 @@ export const LicenciaModal: React.FC<LicenciaModalProps> = ({
                     <span>Agregar otro tipo</span>
                   </button>
                 </div>
-                <select
+                <SearchableSelect
                   value={tipoLicencia}
-                  onChange={(e) => handleSelectTipoLicencia(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                >
-                  {tiposLicencia
-                    .filter((t) => t.activo !== false)
-                    .map((t) => (
-                      <option key={t.id} value={t.nombre}>
-                        {t.nombre}
-                        {t.nombre.toLowerCase() === 'anual'
-                          ? ' (Imputa saldo Art. 7 — Establecer días)'
-                          : t.nombre.toLowerCase() === 'invernal'
-                          ? ' (5 días hábiles — No descuenta Anual)'
-                          : t.nombre.toLowerCase() === 'extraordinaria'
-                          ? ' (Arts. 41 al 53 — No descuenta Anual)'
-                          : t.nombre.toLowerCase() === 'excepcional'
-                          ? ' (Arts. 54 al 62 — No descuenta Anual)'
-                          : t.descuentaSaldoAnual
-                          ? ' (Imputa saldo Art. 7)'
-                          : ''}
-                      </option>
-                    ))}
-                  <option value="__ADD_NEW__">+ Agregar otro tipo de licencia...</option>
-                </select>
+                  onChange={(val) => handleSelectTipoLicencia(val)}
+                  options={[
+                    ...tiposLicencia
+                      .filter((t) => t.activo !== false)
+                      .map((t) => ({
+                        value: t.nombre,
+                        label: t.nombre,
+                        sublabel:
+                          t.nombre.toLowerCase() === 'anual'
+                            ? 'Imputa saldo Art. 7 — Establecer días'
+                            : t.nombre.toLowerCase() === 'invernal'
+                            ? '5 días hábiles — No descuenta Anual'
+                            : t.nombre.toLowerCase() === 'extraordinaria'
+                            ? 'Arts. 41 al 53 — No descuenta Anual'
+                            : t.nombre.toLowerCase() === 'excepcional'
+                            ? 'Arts. 54 al 62 — No descuenta Anual'
+                            : t.descuentaSaldoAnual
+                            ? 'Imputa saldo Art. 7'
+                            : undefined,
+                      })),
+                    { value: '__ADD_NEW__', label: '+ Agregar otro tipo de licencia...' },
+                  ]}
+                  placeholder="Buscar tipo de licencia..."
+                  allowCustom={false}
+                />
               </div>
 
               <div>
@@ -1065,15 +1039,17 @@ export const LicenciaModal: React.FC<LicenciaModalProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-blue-950 mb-1">Cómputo de Días</label>
-                    <select
+                    <SearchableSelect
+                      label="Cómputo de Días"
+                      size="sm"
                       value={newTipoModoComputo}
-                      onChange={(e) => setNewTipoModoComputo(e.target.value as 'habiles' | 'corridos')}
-                      className="w-full px-3 py-1.5 rounded-lg border border-blue-300 bg-white"
-                    >
-                      <option value="habiles">Días Hábiles Administrativos</option>
-                      <option value="corridos">Días Corridos</option>
-                    </select>
+                      onChange={(val) => setNewTipoModoComputo(val as 'habiles' | 'corridos')}
+                      options={[
+                        { value: 'habiles', label: 'Días Hábiles Administrativos' },
+                        { value: 'corridos', label: 'Días Corridos' },
+                      ]}
+                      allowCustom={false}
+                    />
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1121,13 +1097,11 @@ export const LicenciaModal: React.FC<LicenciaModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-indigo-950 mb-1">
-                      Causal / Inciso Extraordinario (Art. 41) *
-                    </label>
-                    <select
+                    <SearchableSelect
+                      label="Causal / Inciso Extraordinario (Art. 41)"
+                      required
                       value={subtipoId}
-                      onChange={(e) => {
-                        const nextId = e.target.value;
+                      onChange={(nextId) => {
                         setSubtipoId(nextId);
                         const obj = SUBTIPOS_EXTRAORDINARIA.find((s) => s.id === nextId);
                         if (obj) {
@@ -1138,119 +1112,99 @@ export const LicenciaModal: React.FC<LicenciaModalProps> = ({
                           }
                         }
                       }}
-                      className="w-full px-3 py-2 rounded-lg border border-indigo-300 bg-white font-semibold text-slate-900"
-                    >
-                      {SUBTIPOS_EXTRAORDINARIA.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.nombre}
-                        </option>
-                      ))}
-                    </select>
+                      options={SUBTIPOS_EXTRAORDINARIA.map((s) => ({
+                        value: s.id,
+                        label: s.nombre,
+                        sublabel: s.articulo,
+                      }))}
+                      placeholder="Buscar causal..."
+                      allowCustom={false}
+                    />
                   </div>
 
                   {/* Controles específicos según inciso Extraordinario */}
                   {subtipoId === 'fallecimiento' && (
                     <div>
-                      <label className="block font-semibold text-indigo-950 mb-1">
-                        Parentesco del Familiar Fallecido (Art. 47) *
-                      </label>
-                      <select
+                      <SearchableSelect
+                        label="Parentesco del Familiar Fallecido (Art. 47)"
+                        required
                         value={parentescoId}
-                        onChange={(e) => {
-                          setParentescoId(e.target.value);
-                          const found = PARENTESCO_FALLECIMIENTO_ART_47.find((p) => p.id === e.target.value);
+                        onChange={(val) => {
+                          setParentescoId(val);
+                          const found = PARENTESCO_FALLECIMIENTO_ART_47.find((p) => p.id === val);
                           if (found) setDiasInput(String(found.diasCorridos));
                         }}
-                        className="w-full px-3 py-2 rounded-lg border border-indigo-300 bg-white font-bold text-slate-900"
-                      >
-                        <optgroup label="Inc. a) — 10 días corridos desde el deceso">
-                          {PARENTESCO_FALLECIMIENTO_ART_47.filter((p) => p.inciso === 'a').map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.label} (10 días corridos)
-                            </option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="Inc. b) — 6 días corridos desde el deceso">
-                          {PARENTESCO_FALLECIMIENTO_ART_47.filter((p) => p.inciso === 'b').map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.label} (6 días corridos)
-                            </option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="Inc. c) — 2 días corridos desde el deceso">
-                          {PARENTESCO_FALLECIMIENTO_ART_47.filter((p) => p.inciso === 'c').map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.label} (2 días corridos)
-                            </option>
-                          ))}
-                        </optgroup>
-                      </select>
+                        options={PARENTESCO_FALLECIMIENTO_ART_47.map((p) => ({
+                          value: p.id,
+                          label: `${p.label} (${p.diasCorridos} días corridos)`,
+                          badge: `Inc. ${p.inciso})`,
+                        }))}
+                        placeholder="Buscar parentesco..."
+                        allowCustom={false}
+                      />
                     </div>
                   )}
 
                   {subtipoId === 'enfermedad_familiar' && (
                     <div>
-                      <label className="block font-semibold text-indigo-950 mb-1">
-                        Término / Etapa (Arts. 43–45)
-                      </label>
-                      <select
+                      <SearchableSelect
+                        label="Término / Etapa (Arts. 43–45)"
                         value={enfermedadEtapa}
-                        onChange={(e) => {
-                          const val = e.target.value as 'inicial' | 'prorroga' | 'disponibilidad';
-                          setEnfermedadEtapa(val);
-                          setDiasInput(val === 'disponibilidad' ? '180' : '30');
+                        onChange={(val) => {
+                          const nextVal = val as 'inicial' | 'prorroga' | 'disponibilidad';
+                          setEnfermedadEtapa(nextVal);
+                          setDiasInput(nextVal === 'disponibilidad' ? '180' : '30');
                         }}
-                        className="w-full px-3 py-2 rounded-lg border border-indigo-300 bg-white font-semibold"
-                      >
-                        <option value="inicial">Art. 43: Inicial hasta 30 días corridos (Sanidad Policial)</option>
-                        <option value="prorroga">Art. 43: Prórroga hasta 30 días corridos (Junta Médica)</option>
-                        <option value="disponibilidad">Art. 44–45: Disponibilidad hasta 6 meses (Junta Médica)</option>
-                      </select>
+                        options={[
+                          { value: 'inicial', label: 'Art. 43: Inicial hasta 30 días corridos (Sanidad Policial)' },
+                          { value: 'prorroga', label: 'Art. 43: Prórroga hasta 30 días corridos (Junta Médica)' },
+                          { value: 'disponibilidad', label: 'Art. 44–45: Disponibilidad hasta 6 meses (Junta Médica)' },
+                        ]}
+                        allowCustom={false}
+                      />
                     </div>
                   )}
 
                   {subtipoId === 'estudios' && (
                     <div>
-                      <label className="block font-semibold text-indigo-950 mb-1">
-                        Modalidad de Estudios (Art. 48)
-                      </label>
-                      <select
+                      <SearchableSelect
+                        label="Modalidad de Estudios (Art. 48)"
                         value={estudiosModalidad}
-                        onChange={(e) => {
-                          const val = e.target.value as 'no_policial' | 'policial';
-                          setEstudiosModalidad(val);
-                          setDiasInput(val === 'no_policial' ? '7' : '10');
+                        onChange={(val) => {
+                          const nextVal = val as 'no_policial' | 'policial';
+                          setEstudiosModalidad(nextVal);
+                          setDiasInput(nextVal === 'no_policial' ? '7' : '10');
                         }}
-                        className="w-full px-3 py-2 rounded-lg border border-indigo-300 bg-white font-semibold"
-                      >
-                        <option value="no_policial">Inc. a) Cursos no policiales (máx. 7 d. corridos/turno — 28 d./año)</option>
-                        <option value="policial">Inc. b) Estudios / Exámenes de cursos policiales (Jefatura)</option>
-                      </select>
+                        options={[
+                          { value: 'no_policial', label: 'Inc. a) Cursos no policiales (máx. 7 d. corridos/turno — 28 d./año)' },
+                          { value: 'policial', label: 'Inc. b) Estudios / Exámenes de cursos policiales (Jefatura)' },
+                        ]}
+                        allowCustom={false}
+                      />
                     </div>
                   )}
 
                   {subtipoId === 'maternidad' && (
                     <div className="space-y-2">
                       <div>
-                        <label className="block font-semibold text-indigo-950 mb-1">
-                          Modalidad de Maternidad (Art. 51)
-                        </label>
-                        <select
+                        <SearchableSelect
+                          label="Modalidad de Maternidad (Art. 51)"
                           value={maternidadModalidad}
-                          onChange={(e) => {
-                            const val = e.target.value as any;
-                            setMaternidadModalidad(val);
-                            if (val === 'nino_muerto') setDiasInput('30');
+                          onChange={(val) => {
+                            const nextVal = val as any;
+                            setMaternidadModalidad(nextVal);
+                            if (nextVal === 'nino_muerto') setDiasInput('30');
                           }}
-                          className="w-full px-3 py-2 rounded-lg border border-indigo-300 bg-white font-semibold"
-                        >
-                          <option value="45_105">150 d. corridos (45 pre-parto + 105 post-parto)</option>
-                          <option value="30_120">150 d. corridos (30 pre-parto + 120 post-parto)</option>
-                          <option value="multiple">Inc. a) Nacimiento múltiple (+15 d. por hijo adicional)</option>
-                          <option value="nino_muerto">Inc. b) Parto c/ niño muerto (pre + 30 d. post)</option>
-                          <option value="pretermino">Inc. c) Pre-término (completa 150 d. corridos)</option>
-                          <option value="diferido">Inc. d) Parto diferido (reajuste hasta +20 d.)</option>
-                        </select>
+                          options={[
+                            { value: '45_105', label: '150 d. corridos (45 pre-parto + 105 post-parto)' },
+                            { value: '30_120', label: '150 d. corridos (30 pre-parto + 120 post-parto)' },
+                            { value: 'multiple', label: 'Inc. a) Nacimiento múltiple (+15 d. por hijo adicional)' },
+                            { value: 'nino_muerto', label: 'Inc. b) Parto c/ niño muerto (pre + 30 d. post)' },
+                            { value: 'pretermino', label: 'Inc. c) Pre-término (completa 150 d. corridos)' },
+                            { value: 'diferido', label: 'Inc. d) Parto diferido (reajuste hasta +20 d.)' },
+                          ]}
+                          allowCustom={false}
+                        />
                       </div>
                       {maternidadModalidad === 'multiple' && (
                         <div>
@@ -1272,34 +1226,31 @@ export const LicenciaModal: React.FC<LicenciaModalProps> = ({
 
                   {subtipoId === 'adopcion' && (
                     <div>
-                      <label className="block font-semibold text-indigo-950 mb-1">
-                        Edad del Menor (Art. 52)
-                      </label>
-                      <select
+                      <SearchableSelect
+                        label="Edad del Menor (Art. 52)"
                         value={adopcionEdad}
-                        onChange={(e) => setAdopcionEdad(e.target.value as 'hasta_12m' | '12m_a_5a')}
-                        className="w-full px-3 py-2 rounded-lg border border-indigo-300 bg-white font-semibold"
-                      >
-                        <option value="hasta_12m">Inc. a) Hasta 12 meses — 90 días corridos</option>
-                        <option value="12m_a_5a">Inc. b) Más de 12 meses y hasta 5 años — 60 días corridos</option>
-                      </select>
+                        onChange={(val) => setAdopcionEdad(val as 'hasta_12m' | '12m_a_5a')}
+                        options={[
+                          { value: 'hasta_12m', label: 'Inc. a) Hasta 12 meses — 90 días corridos' },
+                          { value: '12m_a_5a', label: 'Inc. b) Más de 12 meses y hasta 5 años — 60 días corridos' },
+                        ]}
+                        allowCustom={false}
+                      />
                     </div>
                   )}
 
                   {subtipoId === 'antiguedad_ext' && (
                     <div>
-                      <label className="block font-semibold text-indigo-950 mb-1">
-                        Duración (Art. 53 — hasta 3 meses, única vez)
-                      </label>
-                      <select
-                        value={mesesSeleccionados}
-                        onChange={(e) => setMesesSeleccionados(Math.min(3, Math.max(1, Number(e.target.value) || 1)))}
-                        className="w-full px-3 py-2 rounded-lg border border-indigo-300 bg-white font-semibold"
-                      >
-                        <option value={1}>1 mes ({calcularDiasCorridosDesdeMeses(fechaSalida, 1)} días corridos)</option>
-                        <option value={2}>2 meses ({calcularDiasCorridosDesdeMeses(fechaSalida, 2)} días corridos)</option>
-                        <option value={3}>3 meses ({calcularDiasCorridosDesdeMeses(fechaSalida, 3)} días corridos)</option>
-                      </select>
+                      <SearchableSelect
+                        label="Duración (Art. 53 — hasta 3 meses, única vez)"
+                        value={String(mesesSeleccionados)}
+                        onChange={(val) => setMesesSeleccionados(Math.min(3, Math.max(1, Number(val) || 1)))}
+                        options={[1, 2, 3].map((m) => ({
+                          value: String(m),
+                          label: `${m} ${m === 1 ? 'mes' : 'meses'} (${calcularDiasCorridosDesdeMeses(fechaSalida, m)} días corridos)`,
+                        }))}
+                        allowCustom={false}
+                      />
                     </div>
                   )}
                 </div>
@@ -1330,13 +1281,11 @@ export const LicenciaModal: React.FC<LicenciaModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-amber-950 mb-1">
-                      Tipo de Licencia Excepcional (Art. 55) *
-                    </label>
-                    <select
+                    <SearchableSelect
+                      label="Tipo de Licencia Excepcional (Art. 55)"
+                      required
                       value={subtipoId}
-                      onChange={(e) => {
-                        const nextId = e.target.value;
+                      onChange={(nextId) => {
                         setSubtipoId(nextId);
                         if (nextId === 'asuntos_personales') {
                           setDiasInput('30');
@@ -1347,31 +1296,30 @@ export const LicenciaModal: React.FC<LicenciaModalProps> = ({
                           setDiasInput(String(calcularDiasCorridosDesdeMeses(fechaSalida, 6)));
                         }
                       }}
-                      className="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white font-semibold text-slate-900"
-                    >
-                      {SUBTIPOS_EXCEPCIONAL.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.nombre}
-                        </option>
-                      ))}
-                    </select>
+                      options={SUBTIPOS_EXCEPCIONAL.map((s) => ({
+                        value: s.id,
+                        label: s.nombre,
+                        sublabel: s.articulo,
+                      }))}
+                      placeholder="Buscar tipo excepcional..."
+                      allowCustom={false}
+                    />
                   </div>
 
                   {subtipoId === 'asuntos_personales' && (
                     <div className="space-y-2">
                       <div>
-                        <label className="block font-semibold text-amber-950 mb-1">
-                          Clasificación (Art. 56)
-                        </label>
-                        <select
+                        <SearchableSelect
+                          label="Clasificación (Art. 56)"
                           value={asuntosClasificacion}
-                          onChange={(e) => setAsuntosClasificacion(e.target.value as any)}
-                          className="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white font-semibold"
-                        >
-                          <option value="familia">Inc. a) Asuntos de familia (incluye Art. 43)</option>
-                          <option value="deportiva">Inc. b) Actividades deportivas en representación</option>
-                          <option value="cultural">Inc. c) Culturales / Sociales / Científicas</option>
-                        </select>
+                          onChange={(val) => setAsuntosClasificacion(val as any)}
+                          options={[
+                            { value: 'familia', label: 'Inc. a) Asuntos de familia (incluye Art. 43)' },
+                            { value: 'deportiva', label: 'Inc. b) Actividades deportivas en representación' },
+                            { value: 'cultural', label: 'Inc. c) Culturales / Sociales / Científicas' },
+                          ]}
+                          allowCustom={false}
+                        />
                       </div>
                       <label className="flex items-center gap-2 text-[11px] font-semibold text-amber-950 cursor-pointer">
                         <input
@@ -1387,20 +1335,16 @@ export const LicenciaModal: React.FC<LicenciaModalProps> = ({
 
                   {subtipoId === 'antiguedad_retiro' && (
                     <div>
-                      <label className="block font-semibold text-amber-950 mb-1">
-                        Plazo hasta 6 meses (Art. 61 — c/ solicitud retiro voluntario)
-                      </label>
-                      <select
-                        value={mesesSeleccionados}
-                        onChange={(e) => setMesesSeleccionados(Math.min(6, Math.max(1, Number(e.target.value) || 1)))}
-                        className="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white font-semibold"
-                      >
-                        {[1, 2, 3, 4, 5, 6].map((m) => (
-                          <option key={m} value={m}>
-                            {m} {m === 1 ? 'mes' : 'meses'} ({calcularDiasCorridosDesdeMeses(fechaSalida, m)} días corridos)
-                          </option>
-                        ))}
-                      </select>
+                      <SearchableSelect
+                        label="Plazo hasta 6 meses (Art. 61 — c/ solicitud retiro voluntario)"
+                        value={String(mesesSeleccionados)}
+                        onChange={(val) => setMesesSeleccionados(Math.min(6, Math.max(1, Number(val) || 1)))}
+                        options={[1, 2, 3, 4, 5, 6].map((m) => ({
+                          value: String(m),
+                          label: `${m} ${m === 1 ? 'mes' : 'meses'} (${calcularDiasCorridosDesdeMeses(fechaSalida, m)} días corridos)`,
+                        }))}
+                        allowCustom={false}
+                      />
                     </div>
                   )}
 
@@ -1463,23 +1407,21 @@ export const LicenciaModal: React.FC<LicenciaModalProps> = ({
               {incluyeViajeTerrestre && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Tramo Oficial (Art. 11)</label>
-                    <select
-                      value={diasViajeArt11}
-                      onChange={(e) => {
-                        const d = Number(e.target.value) || 0;
+                    <SearchableSelect
+                      label="Tramo Oficial (Art. 11)"
+                      value={String(diasViajeArt11)}
+                      onChange={(val) => {
+                        const d = Number(val) || 0;
                         setDiasViajeArt11(d);
                         const preset = ESCALA_VIAJE_ART_11.find((p) => p.dias === d);
                         if (preset) setDistanciaKm(preset.kmEjemplo);
                       }}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-                    >
-                      {ESCALA_VIAJE_ART_11.map((item) => (
-                        <option key={item.dias} value={item.dias}>
-                          {item.label}
-                        </option>
-                      ))}
-                    </select>
+                      options={ESCALA_VIAJE_ART_11.map((item) => ({
+                        value: String(item.dias),
+                        label: item.label,
+                      }))}
+                      allowCustom={false}
+                    />
                   </div>
 
                   <div>

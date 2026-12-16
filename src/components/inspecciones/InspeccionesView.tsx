@@ -47,6 +47,8 @@ import { ControlNumeradorModal } from '../guardias/ControlNumeradorModal';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { ModuleStatsPanel } from '../common/ModuleStatsPanel';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { generarPdfInspeccionOcular, generarPdfReporteInspeccionesOcularesPorTipo } from '../../services/pdfService';
 import {
   extractIoNumber,
@@ -410,6 +412,8 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
     filtroEstadoFotos,
     soloPolicial,
   ]);
+
+  const pagination = usePagination(filteredList, 20);
 
   const totalFotografias = useMemo(() => {
     return listaConsolidada.reduce((acc, io) => acc + (io.cantidadFotografias || 0), 0);
@@ -929,15 +933,18 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <SearchableSelect
               value={filtroOrigen}
-              onChange={(e) => setFiltroOrigen(e.target.value as any)}
-              className="px-3 py-2 border border-slate-300 bg-slate-50 rounded-lg font-semibold text-xs text-slate-700"
-            >
-              <option value="todos">Todos los Orígenes ({listaConsolidada.length})</option>
-              <option value="guardias">Intervenciones de Guardia ({listaConsolidada.filter(i => i.origenGuardia).length})</option>
-              <option value="directas">Cargadas en Módulo ({listaConsolidada.filter(i => !i.origenGuardia).length})</option>
-            </select>
+              onChange={(val) => setFiltroOrigen((val || 'todos') as any)}
+              allowCustom={false}
+              size="sm"
+              className="min-w-[230px]"
+              options={[
+                { value: 'todos', label: `Todos los Orígenes (${listaConsolidada.length})` },
+                { value: 'guardias', label: `Intervenciones de Guardia (${listaConsolidada.filter((i) => i.origenGuardia).length})` },
+                { value: 'directas', label: `Cargadas en Módulo (${listaConsolidada.filter((i) => !i.origenGuardia).length})` },
+              ]}
+            />
 
             <label className="inline-flex items-center gap-1.5 px-3 py-2 border border-amber-300 bg-amber-50/70 rounded-lg text-xs font-bold text-amber-950 cursor-pointer select-none">
               <input
@@ -975,33 +982,37 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
 
           <div className="flex items-center gap-1.5">
             <span className="text-slate-500 font-semibold whitespace-nowrap">Tipo:</span>
-            <select
+            <SearchableSelect
               value={filtroTipo}
-              onChange={(e) => setFiltroTipo(e.target.value)}
-              className="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-md text-xs text-slate-700"
-            >
-              <option value="todos">Todos los Tipos</option>
-              <option value="Criminalística">Criminalística</option>
-              <option value="Accidentológica Vial">Accidentológica Vial</option>
-              <option value="Balística">Balística</option>
-              <option value="Incendio">Incendio</option>
-              <option value="Homicidio">Homicidio</option>
-              <option value="Otro">Otro</option>
-            </select>
+              onChange={(val) => setFiltroTipo(val || 'todos')}
+              allowCustom={false}
+              size="sm"
+              className="w-full"
+              options={[
+                { value: 'todos', label: 'Todos los Tipos' },
+                { value: 'Criminalística', label: 'Criminalística' },
+                { value: 'Accidentológica Vial', label: 'Accidentológica Vial' },
+                { value: 'Balística', label: 'Balística' },
+                { value: 'Incendio', label: 'Incendio' },
+                { value: 'Homicidio', label: 'Homicidio' },
+                { value: 'Otro', label: 'Otro' },
+              ]}
+            />
           </div>
 
           <div className="flex items-center gap-1.5">
             <span className="text-slate-500 font-semibold whitespace-nowrap">Dependencia:</span>
-            <select
+            <SearchableSelect
               value={filtroDependencia}
-              onChange={(e) => setFiltroDependencia(e.target.value)}
-              className="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-md text-xs text-slate-700"
-            >
-              <option value="todas">Todas las dependencias</option>
-              {config.dependenciasPoliciales.map((d) => (
-                <option key={d} value={d}>{d}</option>
-              ))}
-            </select>
+              onChange={(val) => setFiltroDependencia(val || 'todas')}
+              allowCustom={false}
+              size="sm"
+              className="w-full"
+              options={[
+                { value: 'todas', label: 'Todas las dependencias' },
+                ...config.dependenciasPoliciales.map((d) => ({ value: d, label: d })),
+              ]}
+            />
           </div>
 
           <div>
@@ -1016,32 +1027,38 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
 
           <div className="flex items-center gap-1.5">
             <span className="text-slate-500 font-semibold whitespace-nowrap">Guardia:</span>
-            <select
+            <SearchableSelect
               value={filtroGrupoGuardia}
-              onChange={(e) => setFiltroGrupoGuardia(e.target.value)}
-              className="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-md text-xs text-slate-700"
-            >
-              <option value="todos">Todos los Grupos</option>
-              {gruposList.map((g) => (
-                <option key={g.id} value={g.nombre}>{g.nombre}</option>
-              ))}
-              {config.gruposGuardia.map((g) => (
-                <option key={g} value={g}>{g}</option>
-              ))}
-            </select>
+              onChange={(val) => setFiltroGrupoGuardia(val || 'todos')}
+              allowCustom={false}
+              size="sm"
+              className="w-full"
+              options={[
+                { value: 'todos', label: 'Todos los Grupos' },
+                ...Array.from(
+                  new Set([
+                    ...gruposList.map((g) => g.nombre),
+                    ...config.gruposGuardia,
+                  ])
+                ).map((g) => ({ value: g, label: g })),
+              ]}
+            />
           </div>
 
           <div className="flex items-center gap-1.5 sm:col-span-2">
             <span className="text-slate-500 font-semibold whitespace-nowrap">Estado Fotos:</span>
-            <select
+            <SearchableSelect
               value={filtroEstadoFotos}
-              onChange={(e) => setFiltroEstadoFotos(e.target.value as any)}
-              className="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-md text-xs text-slate-700"
-            >
-              <option value="todos">Todas (Confirmadas y Pendientes)</option>
-              <option value="confirmadas">Solo Fotos Confirmadas por Usuario</option>
-              <option value="pendientes">Solo Pendientes de Confirmación</option>
-            </select>
+              onChange={(val) => setFiltroEstadoFotos((val || 'todos') as any)}
+              allowCustom={false}
+              size="sm"
+              className="w-full"
+              options={[
+                { value: 'todos', label: 'Todas (Confirmadas y Pendientes)' },
+                { value: 'confirmadas', label: 'Solo Fotos Confirmadas por Usuario' },
+                { value: 'pendientes', label: 'Solo Pendientes de Confirmación' },
+              ]}
+            />
           </div>
         </div>
       </CollapsibleFilterBar>
@@ -1073,7 +1090,7 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  filteredList.map((io, idx) => {
+                  pagination.paginatedItems.map((io, idx) => {
                     const isEditingThis = editingRowId === io.id;
 
                     if (isEditingThis && editingRowData) {
@@ -1148,31 +1165,31 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
                             />
                           </td>
                           {/* Tipo */}
-                          <td className="border border-slate-300 p-2">
-                            <select
+                          <td className="border border-slate-300 p-2 min-w-[140px]">
+                            <SearchableSelect
                               value={editingRowData.tipo}
-                              onChange={(e) => setEditingRowData({ ...editingRowData, tipo: e.target.value })}
-                              className="w-full px-1 py-1 bg-white border border-slate-300 rounded text-xs"
-                            >
-                              <option value="Criminalística">Criminalística</option>
-                              <option value="Accidentológica Vial">Accidentológica Vial</option>
-                              <option value="Balística">Balística</option>
-                              <option value="Incendio">Incendio</option>
-                              <option value="Homicidio">Homicidio</option>
-                              <option value="Otro">Otro</option>
-                            </select>
+                              onChange={(val) => setEditingRowData({ ...editingRowData, tipo: val })}
+                              allowCustom
+                              size="sm"
+                              options={[
+                                'Criminalística',
+                                'Accidentológica Vial',
+                                'Balística',
+                                'Incendio',
+                                'Homicidio',
+                                'Otro',
+                              ]}
+                            />
                           </td>
                           {/* Dependencia */}
-                          <td className="border border-slate-300 p-2">
-                            <select
+                          <td className="border border-slate-300 p-2 min-w-[170px]">
+                            <SearchableSelect
                               value={editingRowData.dependenciaSolicitante}
-                              onChange={(e) => setEditingRowData({ ...editingRowData, dependenciaSolicitante: e.target.value })}
-                              className="w-full px-1 py-1 bg-white border border-slate-300 rounded text-xs"
-                            >
-                              {config.dependenciasPoliciales.map((d) => (
-                                <option key={d} value={d}>{d}</option>
-                              ))}
-                            </select>
+                              onChange={(val) => setEditingRowData({ ...editingRowData, dependenciaSolicitante: val })}
+                              allowCustom
+                              size="sm"
+                              options={config.dependenciasPoliciales}
+                            />
                           </td>
                           {/* Perito / Fotógrafo con autocompletado de guardia y general */}
                           <td className="border border-slate-300 p-2 space-y-1">
@@ -1481,11 +1498,23 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            totalItems={pagination.totalItems}
+            pageSize={pagination.pageSize}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setCurrentPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="inspecciones"
+          />
         </div>
       ) : (
         /* VISTA ESTILO 2: CUADRÍCULA DE TARJETAS */
+        <div className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredList.map((io) => (
+          {pagination.paginatedItems.map((io) => (
             <div
               key={io.id}
               className="bg-white rounded-xl border border-slate-200 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between overflow-hidden"
@@ -1680,6 +1709,22 @@ export const InspeccionesView: React.FC<InspeccionesViewProps> = ({
               </div>
             </div>
           ))}
+        </div>
+        {filteredList.length > 0 && (
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <PaginationBar
+              currentPage={pagination.currentPage}
+              totalPages={pagination.totalPages}
+              totalItems={pagination.totalItems}
+              pageSize={pagination.pageSize}
+              startIndex={pagination.startIndex}
+              endIndex={pagination.endIndex}
+              onPageChange={pagination.setCurrentPage}
+              onPageSizeChange={pagination.setPageSize}
+              itemLabel="inspecciones"
+            />
+          </div>
+        )}
         </div>
       )}
 

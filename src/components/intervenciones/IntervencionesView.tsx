@@ -37,6 +37,8 @@ import {
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
 import { ModuleStatsPanel } from '../common/ModuleStatsPanel';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { IntervencionModal } from '../guardias/IntervencionModal';
 import { TipoLesionesCell } from '../guardias/TipoLesionesCell';
 import { generarPdfReporteIntervenciones } from '../../services/pdfService';
@@ -305,6 +307,8 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
     soloFallecidos,
     soloPolicial,
   ]);
+
+  const pagination = usePagination(currentList, 20);
 
   const showNotice = (msg: string) => {
     setFeedbackMsg(msg);
@@ -831,44 +835,38 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
             />
           </div>
 
-          <select
+          <SearchableSelect
             value={filtroDependencia}
-            onChange={(e) => setFiltroDependencia(e.target.value)}
-            className="text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-700"
-          >
-            <option value="todas">Todas las Dependencias</option>
-            {dependenciasUnicas.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroDependencia(val || 'todas')}
+            allowCustom={false}
+            size="sm"
+            options={[
+              { value: 'todas', label: 'Todas las Dependencias' },
+              ...dependenciasUnicas.map((d) => ({ value: d, label: d })),
+            ]}
+          />
 
-          <select
+          <SearchableSelect
             value={filtroHecho}
-            onChange={(e) => setFiltroHecho(e.target.value)}
-            className="text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-700"
-          >
-            <option value="todos">Todos los Hechos / Causas</option>
-            {hechosUnicos.map((h) => (
-              <option key={h} value={h}>
-                {h}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroHecho(val || 'todos')}
+            allowCustom={false}
+            size="sm"
+            options={[
+              { value: 'todos', label: 'Todos los Hechos / Causas' },
+              ...hechosUnicos.map((h) => ({ value: h, label: h })),
+            ]}
+          />
 
-          <select
+          <SearchableSelect
             value={filtroTipoLesion}
-            onChange={(e) => setFiltroTipoLesion(e.target.value)}
-            className="text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-700"
-          >
-            <option value="todas">Tipo de Lesiones: Todas</option>
-            {lesionesUnicas.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroTipoLesion(val || 'todas')}
+            allowCustom={false}
+            size="sm"
+            options={[
+              { value: 'todas', label: 'Tipo de Lesiones: Todas' },
+              ...lesionesUnicas.map((l) => ({ value: l, label: l })),
+            ]}
+          />
 
           <div className="flex items-center gap-1.5">
             <input
@@ -963,6 +961,7 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
             </p>
           </div>
         ) : (
+          <div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
@@ -984,7 +983,7 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {currentList.map((int) => {
+                {pagination.paginatedItems.map((int) => {
                   const resumenLesion = getResumenLesionADeterminarIntervencion(int);
 
                   return (
@@ -1195,6 +1194,19 @@ export const IntervencionesView: React.FC<IntervencionesViewProps> = ({
                 })}
               </tbody>
             </table>
+          </div>
+          <PaginationBar
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            totalItems={pagination.totalItems}
+            pageSize={pagination.pageSize}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setCurrentPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel={activeTab === 'criminalistica' ? 'labores (LC)' : 'siniestros'}
+            className="border-0 border-t border-slate-200 rounded-t-none"
+          />
           </div>
         )}
       </div>

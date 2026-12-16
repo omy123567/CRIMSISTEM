@@ -33,6 +33,8 @@ import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from '.
 import { CharlaModal, formatFechaDDMMAAAA } from './CharlaModal';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
 import { ModuleStatsPanel, StatChartConfig, StatKpiItem } from '../common/ModuleStatsPanel';
 import {
@@ -177,6 +179,8 @@ export const CharlasPrevencionView: React.FC<CharlasPrevencionViewProps> = ({
       })
       .sort((a, b) => `${b.fecha} ${b.hora}`.localeCompare(`${a.fecha} ${a.hora}`));
   }, [charlasList, filtroEstado, filtroMes, filtroLocalidad, filtroDisertante, fechaDesde, fechaHasta, soloProximas, searchTerm]);
+
+  const pagination = usePagination(filteredCharlas, 20);
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
@@ -535,56 +539,52 @@ export const CharlasPrevencionView: React.FC<CharlasPrevencionViewProps> = ({
             />
           </div>
 
-          <select
+          <SearchableSelect
             value={filtroEstado}
-            onChange={(e) => setFiltroEstado(e.target.value)}
-            className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700 text-xs"
-          >
-            <option value="todos">Todos los estados</option>
-            <option value="Programada">Programada</option>
-            <option value="Reprogramada">Reprogramada</option>
-            <option value="Realizada">Realizada</option>
-            <option value="Suspendida">Suspendida</option>
-          </select>
+            onChange={(val) => setFiltroEstado(val || 'todos')}
+            options={[
+              { value: 'todos', label: 'Todos los estados' },
+              { value: 'Programada', label: 'Programada' },
+              { value: 'Reprogramada', label: 'Reprogramada' },
+              { value: 'Realizada', label: 'Realizada' },
+              { value: 'Suspendida', label: 'Suspendida' },
+            ]}
+            allowCustom={false}
+            size="sm"
+          />
 
-          <select
+          <SearchableSelect
             value={filtroMes}
-            onChange={(e) => setFiltroMes(e.target.value)}
-            className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700 text-xs"
-          >
-            <option value="todos">Todos los meses</option>
-            {mesesDisponibles.map((m) => (
-              <option key={m} value={m}>
-                {m.split('-').reverse().join('/')}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroMes(val || 'todos')}
+            options={[
+              { value: 'todos', label: 'Todos los meses' },
+              ...mesesDisponibles.map((m) => ({ value: m, label: m.split('-').reverse().join('/') })),
+            ]}
+            allowCustom={false}
+            size="sm"
+          />
 
-          <select
+          <SearchableSelect
             value={filtroLocalidad}
-            onChange={(e) => setFiltroLocalidad(e.target.value)}
-            className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700 text-xs"
-          >
-            <option value="todas">Todas las localidades</option>
-            {localidadesDisponibles.map((loc) => (
-              <option key={loc} value={loc}>
-                {loc}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroLocalidad(val || 'todas')}
+            options={[
+              { value: 'todas', label: 'Todas las localidades' },
+              ...localidadesDisponibles.map((loc) => ({ value: loc, label: loc })),
+            ]}
+            allowCustom={false}
+            size="sm"
+          />
 
-          <select
+          <SearchableSelect
             value={filtroDisertante}
-            onChange={(e) => setFiltroDisertante(e.target.value)}
-            className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700 text-xs"
-          >
-            <option value="todos">Todos los disertantes</option>
-            {disertantesDisponibles.map((dis) => (
-              <option key={dis} value={dis}>
-                {dis}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroDisertante(val || 'todos')}
+            options={[
+              { value: 'todos', label: 'Todos los disertantes' },
+              ...disertantesDisponibles.map((dis) => ({ value: dis, label: dis })),
+            ]}
+            allowCustom={false}
+            size="sm"
+          />
 
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-semibold text-slate-600 shrink-0">Desde:</span>
@@ -656,7 +656,7 @@ export const CharlasPrevencionView: React.FC<CharlasPrevencionViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filteredCharlas.map((c) => {
+                {pagination.paginatedItems.map((c) => {
                   const diffDias = getDiasHastaCharla(c.fecha);
                   const esProxima =
                     c.estado !== 'Realizada' &&
@@ -818,6 +818,17 @@ export const CharlasPrevencionView: React.FC<CharlasPrevencionViewProps> = ({
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            pageSize={pagination.pageSize}
+            totalItems={pagination.totalItems}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setCurrentPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="charlas"
+          />
         </div>
       )}
 

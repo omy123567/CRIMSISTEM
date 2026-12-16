@@ -31,6 +31,8 @@ import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
 import { ModuleStatsPanel, StatChartConfig, StatKpiItem } from '../common/ModuleStatsPanel';
+import { SearchableSelect } from '../common/SearchableSelect';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
 import {
   CATEGORIAS_INVENTARIO,
   ESTADOS_CONSERVACION,
@@ -87,48 +89,48 @@ function formatFechaAr(ymd?: string): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
-function getEstadoConservacionBadge(estado: string): string {
+function getEstadoConservacionTone(estado: string): string {
   switch (estado) {
     case 'Muy Bueno':
     case 'Bueno':
-      return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+      return 'text-emerald-700';
     case 'Regular':
     case 'En Reparación':
-      return 'bg-amber-50 text-amber-800 border-amber-200';
+      return 'text-amber-700';
     case 'Malo / Deteriorado':
     case 'Fuera de Servicio':
-      return 'bg-red-50 text-red-800 border-red-200';
+      return 'text-red-700';
     default:
-      return 'bg-slate-50 text-slate-700 border-slate-200';
+      return 'text-slate-700';
   }
 }
 
-function getSituacionBadge(situacion: string): string {
+function getSituacionTone(situacion: string): string {
   switch (situacion) {
     case 'En Uso / Operativo':
     case 'Asignado a Personal':
-      return 'bg-blue-50 text-blue-800 border-blue-200';
+      return 'text-blue-800';
     case 'En Depósito / Resguardo':
-      return 'bg-slate-100 text-slate-700 border-slate-200';
+      return 'text-slate-700';
     case 'En Reparación / Taller':
-      return 'bg-amber-50 text-amber-800 border-amber-200';
+      return 'text-amber-700';
     case 'Baja Patrimonial':
-      return 'bg-red-50 text-red-800 border-red-200';
+      return 'text-red-700';
     default:
-      return 'bg-slate-50 text-slate-700 border-slate-200';
+      return 'text-slate-700';
   }
 }
 
-function getActaEstadoBadge(estado: string): string {
+function getActaEstadoTone(estado: string): string {
   switch (estado) {
     case 'Cerrada y Firmada':
-      return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+      return 'text-emerald-700';
     case 'Borrador / En Preparación':
-      return 'bg-amber-50 text-amber-800 border-amber-200';
+      return 'text-amber-700';
     case 'Anulada':
-      return 'bg-red-50 text-red-800 border-red-200';
+      return 'text-red-700';
     default:
-      return 'bg-slate-50 text-slate-700 border-slate-200';
+      return 'text-slate-600';
   }
 }
 
@@ -280,6 +282,9 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
           (b.createdAt || '').localeCompare(a.createdAt || '')
       );
   }, [actasList, actaSearch, actaEstadoFilter]);
+
+  const bienesPagination = usePagination(filteredBienes, 20);
+  const actasPagination = usePagination(filteredActas, 20);
 
   // KPIs ejecutivos
   const inventarioStats = useMemo(() => {
@@ -1151,121 +1156,178 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Encabezado del Módulo */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
-            <PackageCheck className="w-5 h-5" />
+      {/* Encabezado Ejecutivo del Módulo en 2 Filas (sin compresión ni desbordamiento) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+        {/* Fila 1: Título + Acciones Principales */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3 flex-1 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+              <PackageCheck className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-snug">
+                Inventario Patrimonial y Actas de Cambio de Jefe
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                Control integral de bienes de la dependencia y actas formales de entrega y recepción de jefatura
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
-              Inventario Patrimonial y Actas de Cambio de Jefe
-            </h1>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Control integral de bienes de la dependencia y confección formal de actas de entrega y recepción de jefatura
-            </p>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMostrarStats((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                mostrarStats
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>{mostrarStats ? 'Ocultar Estadísticas' : 'Estadísticas'}</span>
+            </button>
+
+            {canCreate && subTab === 'bienes' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingBien(null);
+                  setIsBienModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-blue-950 text-white text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Nuevo Bien</span>
+              </button>
+            )}
+
+            {canCreate && subTab === 'actas' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingActa(null);
+                  setIsActaModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-blue-950 text-white text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+              >
+                <FileSignature className="w-3.5 h-3.5" />
+                <span>Nueva Acta de Cambio de Jefe</span>
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setMostrarStats((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-              mostrarStats
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>{mostrarStats ? 'Ocultar Estadísticas' : 'Estadísticas'}</span>
-          </button>
-
-          {subTab === 'bienes' && canExportPdf && (
+        {/* Fila 2: Sub-navegación y Barra de Herramientas Secundarias */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pt-3.5 border-t border-slate-100">
+          <div className="inline-flex flex-wrap rounded-lg bg-slate-100 p-1 gap-1 self-start">
             <button
               type="button"
-              onClick={handleExportPlanillaManualPdf}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
-              title="Generar planilla en blanco para imprimir y completar a mano"
+              onClick={() => setSubTab('bienes')}
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                subTab === 'bienes'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
-              <FileText className="w-3.5 h-3.5 text-slate-700" />
-              <span>Planilla Manual (PDF)</span>
+              <PackageCheck className="w-3.5 h-3.5" />
+              <span>Inventario General de Bienes</span>
+              <span className="font-mono tabular-nums text-[11px] text-slate-500">
+                ({bienesList.length})
+              </span>
             </button>
-          )}
 
-          {subTab === 'bienes' && canCreate && (
             <button
               type="button"
-              onClick={() => setIsPlanillaModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-900 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
-              title="Cargar rápidamente múltiples bienes relevados desde la planilla manual"
-            >
-              <ClipboardList className="w-3.5 h-3.5 text-blue-800" />
-              <span>Cargar desde Planilla</span>
-            </button>
-          )}
-
-          {subTab === 'bienes' && canCreate && (
-            <button
-              type="button"
-              onClick={handleImportarDesdeSistema}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
-              title="Importa Móviles, Armamento/Chalecos del Personal y Libros de Folios sin duplicar"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-blue-800" />
-              <span>Importar desde Sistema</span>
-            </button>
-          )}
-
-          {subTab === 'bienes' && canExportPdf && (
-            <button
-              type="button"
-              onClick={handleExportInventarioPdf}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
-            >
-              <Download className="w-3.5 h-3.5 text-blue-900" />
-              <span>Exportar PDF</span>
-            </button>
-          )}
-
-          {subTab === 'bienes' && (
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
-              <span>CSV</span>
-            </button>
-          )}
-
-          {canCreate && subTab === 'bienes' && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditingBien(null);
-                setIsBienModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-blue-950 text-white text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Nuevo Bien</span>
-            </button>
-          )}
-
-          {canCreate && subTab === 'actas' && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditingActa(null);
-                setIsActaModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-blue-950 text-white text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+              onClick={() => setSubTab('actas')}
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                subTab === 'actas'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
               <FileSignature className="w-3.5 h-3.5" />
-              <span>Nueva Acta de Cambio de Jefe</span>
+              <span>Actas de Cambio de Jefe</span>
+              <span className="font-mono tabular-nums text-[11px] text-slate-500">
+                ({actasList.length})
+              </span>
             </button>
-          )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {subTab === 'bienes' && canExportPdf && (
+              <button
+                type="button"
+                onClick={handleExportPlanillaManualPdf}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                title="Generar planilla en blanco para imprimir y completar a mano"
+              >
+                <FileText className="w-3.5 h-3.5 text-slate-600" />
+                <span>Planilla Manual (PDF)</span>
+              </button>
+            )}
+
+            {subTab === 'bienes' && canCreate && (
+              <button
+                type="button"
+                onClick={() => setIsPlanillaModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-900 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                title="Cargar rápidamente múltiples bienes relevados desde la planilla manual"
+              >
+                <ClipboardList className="w-3.5 h-3.5 text-blue-800" />
+                <span>Cargar desde Planilla</span>
+              </button>
+            )}
+
+            {subTab === 'bienes' && canCreate && (
+              <button
+                type="button"
+                onClick={handleImportarDesdeSistema}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                title="Importa Móviles, Armamento/Chalecos del Personal y Libros de Folios sin duplicar"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-blue-800" />
+                <span>Importar desde Sistema</span>
+              </button>
+            )}
+
+            {subTab === 'bienes' && canExportPdf && (
+              <button
+                type="button"
+                onClick={handleExportInventarioPdf}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5 text-blue-900" />
+                <span>Exportar PDF</span>
+              </button>
+            )}
+
+            {subTab === 'bienes' && (
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+                <span>CSV</span>
+              </button>
+            )}
+
+            {subTab === 'bienes' && bienesList.length > 0 && canCreate && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSubTab('actas');
+                  setEditingActa(null);
+                  setIsActaModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+              >
+                <FileSignature className="w-3.5 h-3.5 text-slate-700" />
+                <span>Preparar Acta de Relevo</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -1295,54 +1357,6 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
           onClose={() => setMostrarStats(false)}
         />
       )}
-
-      {/* Pestañas principales del módulo */}
-      <div className="bg-white border border-slate-200 rounded-xl p-1.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setSubTab('bienes')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
-              subTab === 'bienes'
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <PackageCheck className="w-4 h-4" />
-            <span>Inventario General de Bienes</span>
-            <span className="font-mono tabular-nums text-[11px] opacity-80">({bienesList.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSubTab('actas')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
-              subTab === 'actas'
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <FileSignature className="w-4 h-4" />
-            <span>Actas de Cambio de Jefe / Entrega y Recepción</span>
-            <span className="font-mono tabular-nums text-[11px] opacity-80">({actasList.length})</span>
-          </button>
-        </div>
-
-        {subTab === 'bienes' && bienesList.length > 0 && canCreate && (
-          <button
-            type="button"
-            onClick={() => {
-              setSubTab('actas');
-              setEditingActa(null);
-              setIsActaModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap"
-          >
-            <FileSignature className="w-3.5 h-3.5" />
-            <span>Preparar Acta de Relevo con este Inventario</span>
-          </button>
-        )}
-      </div>
 
       {/* TAB 1: INVENTARIO GENERAL DE BIENES */}
       {subTab === 'bienes' && (
@@ -1417,71 +1431,74 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
               </span>
             }
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              <div className="relative lg:col-span-2">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar por N° inventario, bien, marca, serie, sector o responsable..."
-                  className="w-full pl-8 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs"
-                />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Búsqueda rápida
+                </label>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar por N° inventario, bien, marca, serie, sector o responsable..."
+                    className="w-full pl-8 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-800/20 focus:border-blue-800"
+                  />
+                </div>
               </div>
 
-              <select
+              <SearchableSelect
+                label="Categoría"
+                size="sm"
+                allowCustom={false}
                 value={filtroCategoria}
-                onChange={(e) => setFiltroCategoria(e.target.value)}
-                className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs"
-              >
-                <option value="todas">Todas las Categorías</option>
-                {CATEGORIAS_INVENTARIO.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                onChange={setFiltroCategoria}
+                placeholder="Todas las Categorías"
+                options={[
+                  { value: 'todas', label: 'Todas las Categorías' },
+                  ...CATEGORIAS_INVENTARIO.map((c) => ({ value: c, label: c })),
+                ]}
+              />
 
-              <select
+              <SearchableSelect
+                label="Estado de Conservación"
+                size="sm"
+                allowCustom={false}
                 value={filtroConservacion}
-                onChange={(e) => setFiltroConservacion(e.target.value)}
-                className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs"
-              >
-                <option value="todos">Estado Conservación (Todos)</option>
-                {ESTADOS_CONSERVACION.map((est) => (
-                  <option key={est} value={est}>
-                    {est}
-                  </option>
-                ))}
-              </select>
+                onChange={setFiltroConservacion}
+                placeholder="Conservación (Todos)"
+                options={[
+                  { value: 'todos', label: 'Estado Conservación (Todos)' },
+                  ...ESTADOS_CONSERVACION.map((est) => ({ value: est, label: est })),
+                ]}
+              />
 
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={filtroSituacion}
-                  onChange={(e) => setFiltroSituacion(e.target.value)}
-                  className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs"
-                >
-                  <option value="todas">Situación (Todas)</option>
-                  {SITUACIONES_PATRIMONIALES.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
+              <SearchableSelect
+                label="Situación Patrimonial"
+                size="sm"
+                allowCustom={false}
+                value={filtroSituacion}
+                onChange={setFiltroSituacion}
+                placeholder="Situación (Todas)"
+                options={[
+                  { value: 'todas', label: 'Situación (Todas)' },
+                  ...SITUACIONES_PATRIMONIALES.map((s) => ({ value: s, label: s })),
+                ]}
+              />
 
-                <select
-                  value={filtroSector}
-                  onChange={(e) => setFiltroSector(e.target.value)}
-                  className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs"
-                >
-                  <option value="todos">Sector (Todos)</option>
-                  {sectoresUnicos.map((sec) => (
-                    <option key={sec} value={sec}>
-                      {sec}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <SearchableSelect
+                label="Sector / Ubicación"
+                size="sm"
+                allowCustom={false}
+                value={filtroSector}
+                onChange={setFiltroSector}
+                placeholder="Sector (Todos)"
+                options={[
+                  { value: 'todos', label: 'Sector (Todos)' },
+                  ...sectoresUnicos.map((sec) => ({ value: sec, label: sec })),
+                ]}
+              />
             </div>
           </CollapsibleFilterBar>
 
@@ -1571,12 +1588,12 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredBienes.map((bien) => (
+                    {bienesPagination.paginatedItems.map((bien) => (
                       <tr key={bien.id} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="py-2.5 px-3.5 font-mono font-bold text-slate-900 whitespace-nowrap align-top">
+                        <td className="py-3 px-3.5 font-mono tabular-nums font-bold text-slate-900 whitespace-nowrap align-top">
                           <div>{bien.nroInventario}</div>
                         </td>
-                        <td className="py-2.5 px-3.5 align-top">
+                        <td className="py-3 px-3.5 align-top">
                           <div className="font-semibold text-slate-900">{bien.denominacion}</div>
                           {(bien.marcaModelo || bien.nroSerie) && (
                             <div className="text-[11px] text-slate-600 mt-0.5">
@@ -1588,45 +1605,41 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
                             </div>
                           )}
                           {bien.observaciones && (
-                            <div className="text-[10px] text-slate-500 mt-0.5 line-clamp-1">
+                            <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">
                               {bien.observaciones}
                             </div>
                           )}
                         </td>
-                        <td className="py-2.5 px-3.5 align-top">
+                        <td className="py-3 px-3.5 align-top">
                           <div className="font-medium text-slate-800">{bien.categoria}</div>
                           <div className="text-[11px] text-slate-500 mt-0.5">{bien.ubicacionSector}</div>
                         </td>
-                        <td className="py-2.5 px-2.5 text-center font-mono tabular-nums font-bold text-slate-900 whitespace-nowrap align-top">
+                        <td className="py-3 px-2.5 text-center font-mono tabular-nums font-bold text-slate-900 whitespace-nowrap align-top">
                           {bien.cantidad} <span className="font-sans font-normal text-[10px] text-slate-500">{bien.unidad || 'Un.'}</span>
                         </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap align-top">
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded-md border text-[11px] font-medium ${getEstadoConservacionBadge(
-                              bien.estadoConservacion
-                            )}`}
-                          >
+                        <td className="py-3 px-3 whitespace-nowrap align-top">
+                          <span className={`font-semibold text-xs ${getEstadoConservacionTone(bien.estadoConservacion)}`}>
                             {bien.estadoConservacion}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap align-top">
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded-md border text-[11px] font-medium ${getSituacionBadge(
-                              bien.situacionPatrimonial
-                            )}`}
-                          >
+                        <td className="py-3 px-3 whitespace-nowrap align-top">
+                          <span className={`font-semibold text-xs ${getSituacionTone(bien.situacionPatrimonial)}`}>
                             {bien.situacionPatrimonial}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3.5 align-top">
+                        <td className="py-3 px-3.5 align-top">
                           <div className="text-slate-800 font-medium">
                             {bien.responsableNombre || 'Jefatura / Dependencia'}
                           </div>
-                          <div className="text-[10px] mt-0.5 font-mono tabular-nums text-slate-500">
+                          <div
+                            className={`text-[11px] mt-0.5 font-medium ${
+                              bien.verificadoOk ? 'text-emerald-700' : 'text-slate-500'
+                            }`}
+                          >
                             {bien.verificadoOk ? 'Verificado' : 'Pendiente verificación'}
                           </div>
                         </td>
-                        <td className="py-2.5 px-3.5 text-right whitespace-nowrap align-top">
+                        <td className="py-3 px-3.5 text-right whitespace-nowrap align-top">
                           <div className="inline-flex items-center gap-1">
                             {canEdit && (
                               <button
@@ -1696,6 +1709,20 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
               </div>
             </div>
           )}
+
+          {filteredBienes.length > 0 && (
+            <PaginationBar
+              currentPage={bienesPagination.currentPage}
+              totalPages={bienesPagination.totalPages}
+              pageSize={bienesPagination.pageSize}
+              totalItems={bienesPagination.totalItems}
+              startIndex={bienesPagination.startIndex}
+              endIndex={bienesPagination.endIndex}
+              onPageChange={bienesPagination.setCurrentPage}
+              onPageSizeChange={bienesPagination.setPageSize}
+              itemLabel="bienes"
+            />
+          )}
         </div>
       )}
 
@@ -1703,28 +1730,37 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
       {subTab === 'actas' && (
         <div className="space-y-4">
           {/* Filtro rápido de Actas */}
-          <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={actaSearch}
-                onChange={(e) => setActaSearch(e.target.value)}
-                placeholder="Buscar acta por número, jefe saliente, jefe entrante o motivo..."
-                className="w-full pl-8 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs"
-              />
+          <div className="bg-white border border-slate-200 rounded-xl p-4 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+            <div className="md:col-span-2">
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Buscar acta de relevo
+              </label>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={actaSearch}
+                  onChange={(e) => setActaSearch(e.target.value)}
+                  placeholder="Buscar acta por número, jefe saliente, jefe entrante o motivo..."
+                  className="w-full pl-8 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-800/20 focus:border-blue-800"
+                />
+              </div>
             </div>
 
-            <select
+            <SearchableSelect
+              label="Estado del Acta"
+              size="sm"
+              allowCustom={false}
               value={actaEstadoFilter}
-              onChange={(e) => setActaEstadoFilter(e.target.value)}
-              className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium"
-            >
-              <option value="todos">Todos los estados de acta</option>
-              <option value="Borrador / En Preparación">Borrador / En Preparación</option>
-              <option value="Cerrada y Firmada">Cerrada y Firmada</option>
-              <option value="Anulada">Anulada</option>
-            </select>
+              onChange={setActaEstadoFilter}
+              placeholder="Todos los estados"
+              options={[
+                { value: 'todos', label: 'Todos los estados de acta' },
+                { value: 'Borrador / En Preparación', label: 'Borrador / En Preparación' },
+                { value: 'Cerrada y Firmada', label: 'Cerrada y Firmada' },
+                { value: 'Anulada', label: 'Anulada' },
+              ]}
+            />
           </div>
 
           {actasList.length === 0 ? (
@@ -1773,30 +1809,29 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
               </button>
             </div>
           ) : (
-            <div className="space-y-3">
-              {filteredActas.map((acta) => (
-                <div
+            <div className="space-y-3.5">
+              {actasPagination.paginatedItems.map((acta) => (
+                <article
                   key={acta.id}
-                  className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3"
+                  className="bg-white border border-slate-200 rounded-xl overflow-hidden"
                 >
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                  {/* Encabezado limpio de Acta con metadata unboxed */}
+                  <div className="px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100">
                     <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono font-bold text-sm text-slate-900">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                        <span className="font-mono tabular-nums font-bold text-sm text-slate-900">
                           {acta.nroActa}
                         </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${getActaEstadoBadge(
-                            acta.estado
-                          )}`}
-                        >
+                        <span aria-hidden="true" className="text-slate-300">·</span>
+                        <span className={`font-semibold ${getActaEstadoTone(acta.estado)}`}>
                           {acta.estado}
                         </span>
-                        <span className="text-xs text-slate-500 font-mono tabular-nums">
+                        <span aria-hidden="true" className="text-slate-300">·</span>
+                        <span className="text-slate-500 font-mono tabular-nums">
                           {formatFechaAr(acta.fecha)} · {acta.hora || '08:00'} hs
                         </span>
                       </div>
-                      <div className="text-xs font-semibold text-slate-700">
+                      <div className="text-xs font-medium text-slate-700">
                         {acta.tipoCambio} — {acta.dependenciaNombre}
                       </div>
                     </div>
@@ -1806,10 +1841,10 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
                         <button
                           type="button"
                           onClick={() => handleExportActaOficialPdf(acta)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-blue-950 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-blue-950 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors"
                         >
                           <Printer className="w-3.5 h-3.5" />
-                          <span>Generar Acta Oficial PDF</span>
+                          <span>Acta Oficial PDF</span>
                         </button>
                       )}
                       {acta.adjuntos && acta.adjuntos.length > 0 && (
@@ -1826,7 +1861,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
                               })),
                             })
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
                         >
                           <Eye className="w-3.5 h-3.5 text-blue-800" />
                           <span>Adjuntos ({acta.adjuntos.length})</span>
@@ -1839,7 +1874,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
                             setEditingActa(acta);
                             setIsActaModalOpen(true);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                           <span>Editar</span>
@@ -1855,7 +1890,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
                               label: `${acta.nroActa} (${formatFechaAr(acta.fecha)})`,
                             })
                           }
-                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-red-50 text-red-600 cursor-pointer"
+                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-red-50 text-red-600 cursor-pointer shrink-0 transition-colors"
                           title="Eliminar acta"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1864,61 +1899,90 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Detalle de partes y resumen de verificación */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                    <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                      <span className="text-[10px] font-bold text-slate-500 uppercase block">
+                  {/* Grilla de Relevo y Contralor con divisores hairline (sin tarjetas anidadas) */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 text-xs">
+                    <div className="lg:col-span-4 px-5 py-3.5">
+                      <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide block">
                         Jefe Saliente (Entrega)
                       </span>
-                      <div className="font-semibold text-slate-900 mt-0.5">
+                      <div className="font-semibold text-slate-900 mt-1 text-[13px]">
                         {acta.jefeSaliente.jerarquia ? `${acta.jefeSaliente.jerarquia} ` : ''}
                         {acta.jefeSaliente.apellidoYNombre}
                       </div>
                       {acta.jefeSaliente.dni && (
-                        <div className="text-[11px] font-mono text-slate-500">
+                        <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
                           DNI {acta.jefeSaliente.dni}
                         </div>
                       )}
                     </div>
 
-                    <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                      <span className="text-[10px] font-bold text-slate-500 uppercase block">
+                    <div className="lg:col-span-4 px-5 py-3.5">
+                      <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide block">
                         Jefe Entrante (Recibe)
                       </span>
-                      <div className="font-semibold text-slate-900 mt-0.5">
+                      <div className="font-semibold text-slate-900 mt-1 text-[13px]">
                         {acta.jefeEntrante.jerarquia ? `${acta.jefeEntrante.jerarquia} ` : ''}
                         {acta.jefeEntrante.apellidoYNombre}
                       </div>
                       {acta.jefeEntrante.dni && (
-                        <div className="text-[11px] font-mono text-slate-500">
+                        <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
                           DNI {acta.jefeEntrante.dni}
                         </div>
                       )}
                     </div>
 
-                    <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                      <span className="text-[10px] font-bold text-slate-500 uppercase block">
-                        Contralor de Inventario ({acta.totalBienesActa} ítems)
+                    <div className="lg:col-span-4 px-5 py-3.5">
+                      <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide block">
+                        Contralor Patrimonial · {acta.totalBienesActa} ítems
                       </span>
-                      <div className="mt-1 flex flex-wrap items-center gap-3 font-mono tabular-nums font-semibold">
-                        <span className="text-emerald-700">Conformes: {acta.totalConformes}</span>
-                        <span className={acta.totalObservados > 0 ? 'text-amber-700' : 'text-slate-500'}>
-                          Obs: {acta.totalObservados}
-                        </span>
-                        <span className={acta.totalFaltantes > 0 ? 'text-red-700' : 'text-slate-500'}>
-                          Faltantes: {acta.totalFaltantes}
-                        </span>
+                      <div className="mt-1.5 grid grid-cols-3 gap-2 font-mono tabular-nums">
+                        <div>
+                          <span className="text-[10px] font-sans text-slate-500 block">Conformes</span>
+                          <span className="text-sm font-bold text-emerald-700">{acta.totalConformes}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-sans text-slate-500 block">Observados</span>
+                          <span
+                            className={`text-sm font-bold ${
+                              acta.totalObservados > 0 ? 'text-amber-700' : 'text-slate-600'
+                            }`}
+                          >
+                            {acta.totalObservados}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-sans text-slate-500 block">Faltantes</span>
+                          <span
+                            className={`text-sm font-bold ${
+                              acta.totalFaltantes > 0 ? 'text-red-700' : 'text-slate-600'
+                            }`}
+                          >
+                            {acta.totalFaltantes}
+                          </span>
+                        </div>
                       </div>
                       {(acta.totalFaltantes > 0 || acta.totalObservados > 0) && (
-                        <div className="text-[10px] text-amber-800 flex items-center gap-1 mt-1">
+                        <div className="text-[11px] text-amber-800 flex items-center gap-1 mt-1.5">
                           <AlertTriangle className="w-3 h-3 shrink-0" />
                           <span>Revisar observaciones consignadas en el anexo del acta</span>
                         </div>
                       )}
                     </div>
                   </div>
-                </div>
+                </article>
               ))}
+
+              <PaginationBar
+                currentPage={actasPagination.currentPage}
+                totalPages={actasPagination.totalPages}
+                pageSize={actasPagination.pageSize}
+                totalItems={actasPagination.totalItems}
+                startIndex={actasPagination.startIndex}
+                endIndex={actasPagination.endIndex}
+                onPageChange={actasPagination.setCurrentPage}
+                onPageSizeChange={actasPagination.setPageSize}
+                itemLabel="actas"
+              />
             </div>
           )}
         </div>

@@ -532,32 +532,22 @@ export const ActaCambioJefeModal: React.FC<ActaCambioJefeModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Tipo de Relevo</label>
-                  <select
+                  <SearchableSelect
+                    label="Tipo de Relevo"
                     value={tipoCambio}
-                    onChange={(e) => setTipoCambio(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800/30"
-                  >
-                    {TIPOS_CAMBIO_JEFE.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setTipoCambio(val)}
+                    options={TIPOS_CAMBIO_JEFE}
+                    allowCustom={true}
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Estado del Acta</label>
-                  <select
+                  <SearchableSelect
+                    label="Estado del Acta"
                     value={estado}
-                    onChange={(e) => setEstado(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800/30"
-                  >
-                    {ESTADOS_ACTA.map((est) => (
-                      <option key={est} value={est}>
-                        {est}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setEstado(val)}
+                    options={ESTADOS_ACTA}
+                    allowCustom={false}
+                  />
                 </div>
               </div>
 
@@ -741,7 +731,7 @@ export const ActaCambioJefeModal: React.FC<ActaCambioJefeModalProps> = ({
             </section>
 
             {/* 4. Checklist Físico de Bienes */}
-            <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+            <section className="rounded-xl border border-slate-200 bg-white">
               <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
                 <div>
                   <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
@@ -785,16 +775,19 @@ export const ActaCambioJefeModal: React.FC<ActaCambioJefeModalProps> = ({
                     className="w-full pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs"
                   />
                 </div>
-                <select
+                <SearchableSelect
+                  size="sm"
                   value={itemEstadoFilter}
-                  onChange={(e) => setItemEstadoFilter(e.target.value as any)}
-                  className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-medium bg-white"
-                >
-                  <option value="todos">Todos los estados de recepción</option>
-                  <option value="Conforme">Solo Conformes</option>
-                  <option value="Con Observación">Solo Con Observación</option>
-                  <option value="Faltante">Solo Faltantes</option>
-                </select>
+                  onChange={(val) => setItemEstadoFilter(val as any)}
+                  options={[
+                    { value: 'todos', label: 'Todos los estados de recepción' },
+                    { value: 'Conforme', label: 'Solo Conformes' },
+                    { value: 'Con Observación', label: 'Solo Con Observación' },
+                    { value: 'Faltante', label: 'Solo Faltantes' },
+                  ]}
+                  allowCustom={false}
+                  className="w-full sm:w-64"
+                />
               </div>
 
               {itemsVerificados.length === 0 ? (

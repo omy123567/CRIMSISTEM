@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { MovilPolicial, ConfiguracionSistema } from '../../types/police';
 import { X, Car, CheckCircle2 } from 'lucide-react';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface MovilModalProps {
   movil?: MovilPolicial | null;
@@ -108,17 +109,19 @@ export const MovilModal: React.FC<MovilModalProps> = ({
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Tipo de Vehículo</label>
-              <select
+              <SearchableSelect
+                label="Tipo de Vehículo"
                 value={formData.tipo}
-                onChange={(e) => setFormData({ ...formData, tipo: e.target.value as any })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-medium"
-              >
-                <option value="Patrullero">Patrullero (Auto Sedán)</option>
-                <option value="Camioneta">Camioneta (Pick-up 4x4/4x2)</option>
-                <option value="Utilitario">Utilitario / Furgón</option>
-                <option value="Motovehículo">Motovehículo</option>
-              </select>
+                onChange={(val) => setFormData({ ...formData, tipo: val as any })}
+                options={[
+                  { value: 'Patrullero', label: 'Patrullero (Auto Sedán)' },
+                  { value: 'Camioneta', label: 'Camioneta (Pick-up 4x4/4x2)' },
+                  { value: 'Utilitario', label: 'Utilitario / Furgón' },
+                  { value: 'Motovehículo', label: 'Motovehículo' },
+                ]}
+                placeholder="Buscar tipo de vehículo..."
+                allowCustom={false}
+              />
             </div>
           </div>
 
@@ -149,18 +152,14 @@ export const MovilModal: React.FC<MovilModalProps> = ({
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Dependencia Asignada</label>
-              <select
+              <SearchableSelect
+                label="Dependencia Asignada"
                 value={formData.dependenciaAsignada}
-                onChange={(e) => setFormData({ ...formData, dependenciaAsignada: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-              >
-                {config.dependenciasPoliciales.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setFormData({ ...formData, dependenciaAsignada: val })}
+                options={config.dependenciasPoliciales}
+                placeholder="Buscar dependencia..."
+                allowCustom={true}
+              />
             </div>
           </div>
 
@@ -177,30 +176,28 @@ export const MovilModal: React.FC<MovilModalProps> = ({
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Condición General</label>
-              <select
+              <SearchableSelect
+                label="Condición General"
                 value={formData.condicionGeneral}
-                onChange={(e) => setFormData({ ...formData, condicionGeneral: e.target.value as any })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold"
-              >
-                <option value="Bueno">Bueno</option>
-                <option value="Regular">Regular</option>
-                <option value="Malo">Malo</option>
-              </select>
+                onChange={(val) => setFormData({ ...formData, condicionGeneral: val as any })}
+                options={['Bueno', 'Regular', 'Malo']}
+                allowCustom={false}
+              />
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Estado Operativo</label>
-              <select
+              <SearchableSelect
+                label="Estado Operativo"
                 value={formData.estadoOperativo}
-                onChange={(e) => setFormData({ ...formData, estadoOperativo: e.target.value as any })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-bold text-slate-900"
-              >
-                <option value="En Servicio">En Servicio (Operativo)</option>
-                <option value="En Taller Mecánico">En Taller Mecánico</option>
-                <option value="Fuera de Servicio">Fuera de Servicio</option>
-                <option value="Baja definitiva">Baja definitiva</option>
-              </select>
+                onChange={(val) => setFormData({ ...formData, estadoOperativo: val as any })}
+                options={[
+                  { value: 'En Servicio', label: 'En Servicio (Operativo)' },
+                  { value: 'En Taller Mecánico', label: 'En Taller Mecánico' },
+                  { value: 'Fuera de Servicio', label: 'Fuera de Servicio' },
+                  { value: 'Baja definitiva', label: 'Baja definitiva' },
+                ]}
+                allowCustom={false}
+              />
             </div>
           </div>
 

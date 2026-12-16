@@ -30,6 +30,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { db } from '../../db/database';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface ParteGuardiaModalProps {
   parte?: ParteNovedadesGuardia | null;
@@ -312,7 +313,6 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
   };
 
   // Forenses de turno (Carga simple: únicamente Médico de Turno)
-  const [customForenseRows, setCustomForenseRows] = useState<Record<number, boolean>>({});
 
   const handleAddForense = () => {
     const item: ForenseEnGuardia = {
@@ -460,24 +460,22 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Tipo de Guardia *</label>
-                <select
-                  value={formData.tipoGuardia}
-                  onChange={(e) => setFormData({ ...formData, tipoGuardia: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-blue-900"
-                >
-                  {(config.tiposGuardia || [
-                    'Brigada',
-                    'Servicios - Técnicos',
-                    'Administrativa',
-                    'Pericial',
-                    'Prevención',
-                    'Guardia de Prevención y Seguridad',
-                  ]).map((tg) => (
-                    <option key={tg} value={tg}>
-                      {tg}
-                    </option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  allowCustom={true}
+                  value={formData.tipoGuardia || ''}
+                  onChange={(val) => setFormData({ ...formData, tipoGuardia: val })}
+                  options={
+                    config.tiposGuardia || [
+                      'Brigada',
+                      'Servicios - Técnicos',
+                      'Administrativa',
+                      'Pericial',
+                      'Prevención',
+                      'Guardia de Prevención y Seguridad',
+                    ]
+                  }
+                  placeholder="Tipo de guardia..."
+                />
               </div>
 
               {/* Cambiado por Delegación: única o marcada para el usuario */}
@@ -496,17 +494,16 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
                 </label>
 
                 {puedeCambiarDelegacion ? (
-                  <select
+                  <SearchableSelect
+                    allowCustom={false}
                     value={selectedDelegacionId}
-                    onChange={(e) => setFormData({ ...formData, dependencia: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-bold text-slate-900"
-                  >
-                    {delegaciones.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.nombre} ({d.ciudad})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, dependencia: val })}
+                    options={delegaciones.map((d) => ({
+                      value: d.id,
+                      label: `${d.nombre} (${d.ciudad})`,
+                    }))}
+                    placeholder="Seleccionar delegación..."
+                  />
                 ) : (
                   <div className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-100 font-bold text-slate-800 flex items-center justify-between">
                     <span>{currentDelegacionObj?.nombre || selectedDelegacionId}</span>
@@ -518,25 +515,23 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
               {/* Grupo / Sección */}
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Grupo / Sección *</label>
-                <select
+                <SearchableSelect
+                  allowCustom={true}
                   value={formData.grupoGuardia}
-                  onChange={(e) => handleCambiarGrupo(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800"
-                >
-                  {gruposDeEstaDelegacion.length > 0 ? (
-                    gruposDeEstaDelegacion.map((g) => (
-                      <option key={g.id} value={g.nombre}>
-                        {g.nombre} ({g.personalIds?.length || 0} efectivos)
-                      </option>
-                    ))
-                  ) : (
-                    (config.gruposGuardia || ['Guardia A', 'Guardia B', 'Guardia C']).map((g) => (
-                      <option key={g} value={g}>
-                        {g}
-                      </option>
-                    ))
-                  )}
-                </select>
+                  onChange={handleCambiarGrupo}
+                  options={
+                    gruposDeEstaDelegacion.length > 0
+                      ? gruposDeEstaDelegacion.map((g) => ({
+                          value: g.nombre,
+                          label: `${g.nombre} (${g.personalIds?.length || 0} efectivos)`,
+                        }))
+                      : (config.gruposGuardia || ['Guardia A', 'Guardia B', 'Guardia C']).map((g) => ({
+                          value: g,
+                          label: g,
+                        }))
+                  }
+                  placeholder="Grupo / Sección..."
+                />
               </div>
             </div>
 
@@ -758,27 +753,30 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
               {habilitarAsignarExclusivo && (
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 animate-in fade-in">
                   <div className="sm:col-span-6">
-                    <select
+                    <SearchableSelect
+                      size="sm"
+                      allowCustom={true}
                       value={nuevaFuncion.personalNombre}
-                      onChange={(e) => setNuevaFuncion({ ...nuevaFuncion, personalNombre: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
-                    >
-                      <option value="">-- Seleccionar efectivo policial --</option>
-                      {(agregarDeOtroGrupo ? personalOtrosGrupos : personalDelegacionYGrupo).map((p) => {
-                        const condOpt = getLicenciaActivaPersonal(
-                          p.id,
-                          formData.fechaInicio,
-                          licenciasPoliciales,
-                          personalList
-                        );
-                        return (
-                          <option key={p.id} value={`${p.jerarquia} ${p.apellidoYNombre}`}>
-                            {p.jerarquia} {p.apellidoYNombre} ({p.seccionGrupo || 'Sin grupo'}) - {p.plaza || 's/p'}
-                            {condOpt ? ` [DE LICENCIA: ${condOpt.tipoLicencia}]` : ''}
-                          </option>
-                        );
-                      })}
-                    </select>
+                      onChange={(val) => setNuevaFuncion({ ...nuevaFuncion, personalNombre: val })}
+                      options={[
+                        { value: '', label: '-- Seleccionar efectivo policial --' },
+                        ...(agregarDeOtroGrupo ? personalOtrosGrupos : personalDelegacionYGrupo).map((p) => {
+                          const condOpt = getLicenciaActivaPersonal(
+                            p.id,
+                            formData.fechaInicio,
+                            licenciasPoliciales,
+                            personalList
+                          );
+                          return {
+                            value: `${p.jerarquia} ${p.apellidoYNombre}`,
+                            label: `${p.jerarquia} ${p.apellidoYNombre} (${p.seccionGrupo || 'Sin grupo'}) - ${p.plaza || 's/p'}${
+                              condOpt ? ` [DE LICENCIA: ${condOpt.tipoLicencia}]` : ''
+                            }`,
+                          };
+                        }),
+                      ]}
+                      placeholder="Buscar efectivo policial..."
+                    />
                   </div>
                   <div className="sm:col-span-5">
                     <input
@@ -887,12 +885,6 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
               <div className="space-y-2.5 animate-in fade-in">
                 {(formData.forensesTurno || []).map((f, idx) => {
                   const catalogo = config.medicosForensesCatalogo || [];
-                  const isInCatalog = catalogo.includes(f.medicoNombre);
-                  const showCustomInput =
-                    customForenseRows[idx] ||
-                    catalogo.length === 0 ||
-                    (f.medicoNombre.trim() !== '' && !isInCatalog);
-
                   return (
                     <div
                       key={f.id || idx}
@@ -902,39 +894,14 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
                         <label className="block text-[11px] font-bold text-slate-700">
                           Médico de Turno {formData.forensesTurno && formData.forensesTurno.length > 1 ? `#${idx + 1}` : ''}
                         </label>
-                        {catalogo.length > 0 && (
-                          <select
-                            value={showCustomInput ? '__CUSTOM__' : f.medicoNombre}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              if (val === '__CUSTOM__') {
-                                setCustomForenseRows((prev) => ({ ...prev, [idx]: true }));
-                                if (isInCatalog) handleUpdateForense(idx, 'medicoNombre', '');
-                              } else {
-                                setCustomForenseRows((prev) => ({ ...prev, [idx]: false }));
-                                handleUpdateForense(idx, 'medicoNombre', val);
-                              }
-                            }}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-900 text-xs"
-                          >
-                            <option value="">-- Seleccionar Médico de Turno --</option>
-                            {catalogo.map((m) => (
-                              <option key={m} value={m}>
-                                {m}
-                              </option>
-                            ))}
-                            <option value="__CUSTOM__">Otro médico (escribir nombre)...</option>
-                          </select>
-                        )}
-                        {showCustomInput && (
-                          <input
-                            type="text"
-                            placeholder="Escriba el nombre del Médico de Turno..."
-                            value={f.medicoNombre}
-                            onChange={(e) => handleUpdateForense(idx, 'medicoNombre', e.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-semibold text-slate-900 text-xs"
-                          />
-                        )}
+                        <SearchableSelect
+                          size="sm"
+                          allowCustom={true}
+                          value={f.medicoNombre}
+                          onChange={(val) => handleUpdateForense(idx, 'medicoNombre', val)}
+                          options={catalogo}
+                          placeholder="Seleccionar o escribir Médico de Turno..."
+                        />
                       </div>
 
                       <button
@@ -995,25 +962,20 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
 
                       <div className="flex items-center gap-2">
                         {/* Estado */}
-                        <select
-                          value={m.estado}
-                          onChange={(e) => {
-                            const updated = [...formData.movilesAfectados];
-                            updated[idx] = { ...updated[idx], estado: e.target.value as any };
-                            setFormData({ ...formData, movilesAfectados: updated });
-                          }}
-                          className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
-                            m.estado === 'En servicio'
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                              : m.estado === 'En taller'
-                              ? 'bg-amber-50 text-amber-800 border-amber-300'
-                              : 'bg-red-50 text-red-800 border-red-300'
-                          }`}
-                        >
-                          <option value="En servicio">En servicio</option>
-                          <option value="Fuera de servicio">Fuera de servicio</option>
-                          <option value="En taller">En taller</option>
-                        </select>
+                        <div className="w-36">
+                          <SearchableSelect
+                            size="sm"
+                            allowCustom={false}
+                            value={m.estado}
+                            onChange={(val) => {
+                              const updated = [...formData.movilesAfectados];
+                              updated[idx] = { ...updated[idx], estado: val as any };
+                              setFormData({ ...formData, movilesAfectados: updated });
+                            }}
+                            options={['En servicio', 'Fuera de servicio', 'En taller']}
+                            placeholder="Estado..."
+                          />
+                        </div>
 
                         <button
                           type="button"

@@ -24,6 +24,7 @@ import {
 import { formatFechaDDMMAAAA } from '../charlas/CharlaModal';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
 import { SECTORES_DEPENDENCIA_DEFAULT } from '../../utils/entregasUtils';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface ReparacionDependenciaModalProps {
   isOpen: boolean;
@@ -362,33 +363,25 @@ export const ReparacionDependenciaModal: React.FC<ReparacionDependenciaModalProp
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Tipo de Trabajo *</label>
-              <select
+              <SearchableSelect
+                label="Tipo de Trabajo *"
                 value={tipoTrabajo}
-                onChange={(e) => setTipoTrabajo(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-              >
-                {TIPOS_TRABAJO.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setTipoTrabajo(val)}
+                options={TIPOS_TRABAJO}
+                placeholder="Buscar tipo de trabajo..."
+                allowCustom={false}
+              />
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Estado Actual *</label>
-              <select
+              <SearchableSelect
+                label="Estado Actual *"
                 value={estado}
-                onChange={(e) => setEstado(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-              >
-                {ESTADOS_TRABAJO.map((est) => (
-                  <option key={est} value={est}>
-                    {est}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setEstado(val)}
+                options={ESTADOS_TRABAJO}
+                placeholder="Buscar estado..."
+                allowCustom={false}
+              />
             </div>
           </div>
 
@@ -435,39 +428,16 @@ export const ReparacionDependenciaModal: React.FC<ReparacionDependenciaModalProp
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="sm:col-span-2">
-                <input
-                  type="text"
-                  list="sectores-dependencia-list"
-                  value={sectorArea}
-                  onChange={(e) => setSectorArea(e.target.value)}
-                  placeholder="Seleccione o escriba el sector / área (ej: Guardia de Prevención, Sanitarios, Archivo...)"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
-                <datalist id="sectores-dependencia-list">
-                  {sectoresDisponibles.map((sec) => (
-                    <option key={sec} value={sec} />
-                  ))}
-                </datalist>
-              </div>
-              <div>
-                <select
-                  value={sectoresDisponibles.includes(sectorArea) ? sectorArea : ''}
-                  onChange={(e) => {
-                    if (e.target.value) setSectorArea(e.target.value);
-                  }}
-                  aria-label="Seleccionar sector del catálogo"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                >
-                  <option value="">-- Elegir sector guardado --</option>
-                  {sectoresDisponibles.map((sec) => (
-                    <option key={sec} value={sec}>
-                      {sec}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div>
+              <SearchableSelect
+                value={sectorArea}
+                onChange={(val) => setSectorArea(val)}
+                options={sectoresDisponibles}
+                placeholder="Buscar o escribir el sector / área (ej: Guardia de Prevención, Sanitarios...)"
+                allowCustom={true}
+                onAddOption={onAddSector}
+                addOptionLabel="Guardar sector en catálogo"
+              />
             </div>
 
             <div className="flex flex-wrap gap-1 pt-0.5">

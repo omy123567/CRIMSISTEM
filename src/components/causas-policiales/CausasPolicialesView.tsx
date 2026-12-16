@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import {
   IntervencionParte,
+  ParteNovedadesGuardia,
+  AccidentologiaRegistro,
   InspeccionOcular,
   ExpedienteJudicial,
   CasoFaltaOficio,
@@ -37,13 +39,17 @@ import {
 import {
   formatEfectivoDetallado,
   formatResumenPersonalPolicialReporte,
+  getAccidentologiaEfectivos,
   getPersonalPolicialEfectivos,
 } from '../../utils/personalPolicialUtils';
+import { mergeIntervencionesSources } from '../../utils/accidentologiaSync';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
 import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from '../../services/pdfExportBus';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { ModuleStatsPanel, StatChartConfig, StatKpiItem } from '../common/ModuleStatsPanel';
 import {
   drawExecutiveKpiStrip,
@@ -82,6 +88,8 @@ export interface ItemCausaPolicial {
 
 interface CausasPolicialesViewProps {
   intervencionesList: IntervencionParte[];
+  partesGuardiaList?: ParteNovedadesGuardia[];
+  accidentologiaList?: AccidentologiaRegistro[];
   inspeccionesList: InspeccionOcular[];
   expedientesList: ExpedienteJudicial[];
   casosFaltaOficioList: CasoFaltaOficio[];
@@ -92,6 +100,8 @@ interface CausasPolicialesViewProps {
 
 export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
   intervencionesList = [],
+  partesGuardiaList = [],
+  accidentologiaList = [],
   inspeccionesList = [],
   expedientesList = [],
   casosFaltaOficioList = [],
@@ -114,11 +124,16 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
   // Consolidar todas las fuentes que involucran Personal Policial
   const todosLosCasos: ItemCausaPolicial[] = useMemo(() => {
     const items: ItemCausaPolicial[] = [];
+    const allIntervenciones = mergeIntervencionesSources(intervencionesList, partesGuardiaList);
+    const coveredIntervIds = new Set<string>();
 
     // 1. Intervenciones: LC y Viales (combina involucrados policiales y personalPolicialList)
-    intervencionesList.forEach((int) => {
+    allIntervenciones.forEach((int) => {
       const esLC = int.tipoIntervencion === 'Criminalística';
       const efectivos = getPersonalPolicialEfectivos(int);
+      if (efectivos.length > 0) {
+        coveredIntervIds.add(int.id);
+      }
       const polInvolucrados = (int.involucrados || []).filter((i) => i.esPersonalPolicial);
 
       efectivos.forEach((ef, idx) => {
@@ -149,6 +164,38 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
           fallecido: !!matchedInv?.fallecido,
           detallesExtra: int.sintesisHecho || int.laborCriminalistica,
           rawItem: int,
+        });
+      });
+    });
+
+    // 1b. Siniestros de Accidentología cargados manualmente con Personal Policial
+    accidentologiaList.forEach((acc) => {
+      if (acc.situacionLaboral === 'CIVIL / PARTICULAR') return;
+      if (acc.intervencionId && coveredIntervIds.has(acc.intervencionId)) return;
+      const efectivos = getAccidentologiaEfectivos(acc);
+      efectivos.forEach((ef, idx) => {
+        items.push({
+          id: `acc-${acc.id}-pol-${idx}`,
+          origen: 'intervencion-vial',
+          origenLabel: 'Accidentología Vial',
+          codigoRef: acc.codigo,
+          fecha: acc.fecha,
+          hora: acc.horarioOcurrido,
+          caratulaOHecho: acc.tipoSiniestro || 'Siniestro Vial con Personal Policial',
+          lugar: `${acc.lugarOcurrido || ''} (${acc.localidad || ''})`.trim(),
+          dependenciaInterviniente: acc.dependenciaInterviniente || 'Delegación Accidentológica',
+          personalPolicial: {
+            ...ef,
+            plaza: ef.plaza || 'S/D',
+            rol: ef.rol || acc.resultadoPolicial || 'Involucrado',
+            dependenciaRevista: ef.dependenciaRevista || ef.destino || acc.destino,
+          },
+          efectivosCausa: efectivos,
+          totalEfectivosEnCausa: efectivos.length,
+          tipoLesion: ef.tipoLesion || acc.tipoLesiones || 'Sin Lesiones',
+          fallecido: (ef.tipoLesion || acc.tipoLesiones || '').toLowerCase().includes('óbito'),
+          detallesExtra: acc.observacionesSiniestro || acc.evidencias,
+          rawItem: acc,
         });
       });
     });
@@ -257,6 +304,8 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
     return items.sort((a, b) => (b.fecha > a.fecha ? 1 : -1));
   }, [
     intervencionesList,
+    partesGuardiaList,
+    accidentologiaList,
     inspeccionesList,
     expedientesList,
     casosFaltaOficioList,
@@ -373,6 +422,8 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
     fechaDesde,
     fechaHasta,
   ]);
+
+  const causasPagination = usePagination(filteredCasos, 20);
 
   // Métricas y Contadores KPI
   const metricas = useMemo(() => {
@@ -862,76 +913,79 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
             />
           </div>
 
-          <select
+          <SearchableSelect
+            size="sm"
             value={filtroOrigen}
-            onChange={(e) => setFiltroOrigen(e.target.value)}
-            className="text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-700"
-          >
-            <option value="todos">Todos los Orígenes</option>
-            <option value="intervencion-lc">Intervenciones LC</option>
-            <option value="intervencion-vial">Siniestros Viales</option>
-            <option value="inspeccion-ocular">Inspecciones Oculares</option>
-            <option value="expediente">Expedientes Judiciales</option>
-            <option value="falta-oficio">Falta de Oficio</option>
-            <option value="informe-tecnico">Informes Técnicos</option>
-          </select>
+            onChange={setFiltroOrigen}
+            options={[
+              { value: 'todos', label: 'Todos los Orígenes' },
+              { value: 'intervencion-lc', label: 'Intervenciones LC' },
+              { value: 'intervencion-vial', label: 'Siniestros Viales' },
+              { value: 'inspeccion-ocular', label: 'Inspecciones Oculares' },
+              { value: 'expediente', label: 'Expedientes Judiciales' },
+              { value: 'falta-oficio', label: 'Falta de Oficio' },
+              { value: 'informe-tecnico', label: 'Informes Técnicos' },
+            ]}
+            placeholder="Origen..."
+            allowCustom={false}
+          />
 
-          <select
+          <SearchableSelect
+            size="sm"
             value={filtroRol}
-            onChange={(e) => setFiltroRol(e.target.value)}
-            className="text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-700"
-          >
-            <option value="todos">Todas las Condiciones / Roles</option>
-            <option value="imputado">Imputado</option>
-            <option value="damnificado">Damnificado / Víctima</option>
-            <option value="conductor">Conductor</option>
-            <option value="testigo">Testigo</option>
-            <option value="aprehendido">Aprehendido / Demorado</option>
-            <option value="denunciante">Denunciante</option>
-            <option value="franco">Franco de Servicio</option>
-            <option value="sumariado">Sumariado Administrativo</option>
-            <option value="disponibilidad">Disponibilidad / Pasiva</option>
-            <option value="retirado">Retirado</option>
-          </select>
+            onChange={setFiltroRol}
+            options={[
+              { value: 'todos', label: 'Todas las Condiciones / Roles' },
+              { value: 'imputado', label: 'Imputado' },
+              { value: 'damnificado', label: 'Damnificado / Víctima' },
+              { value: 'conductor', label: 'Conductor' },
+              { value: 'testigo', label: 'Testigo' },
+              { value: 'aprehendido', label: 'Aprehendido / Demorado' },
+              { value: 'denunciante', label: 'Denunciante' },
+              { value: 'franco', label: 'Franco de Servicio' },
+              { value: 'sumariado', label: 'Sumariado Administrativo' },
+              { value: 'disponibilidad', label: 'Disponibilidad / Pasiva' },
+              { value: 'retirado', label: 'Retirado' },
+            ]}
+            placeholder="Condición / Rol..."
+            allowCustom={false}
+          />
 
-          <select
+          <SearchableSelect
+            size="sm"
             value={filtroJerarquia}
-            onChange={(e) => setFiltroJerarquia(e.target.value)}
-            className="text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-700"
-          >
-            <option value="todas">Todas las Jerarquías</option>
-            {config.jerarquias.map((j) => (
-              <option key={j} value={j}>
-                {j}
-              </option>
-            ))}
-          </select>
+            onChange={setFiltroJerarquia}
+            options={[
+              { value: 'todas', label: 'Todas las Jerarquías' },
+              ...config.jerarquias.map((j) => ({ value: j, label: j })),
+            ]}
+            placeholder="Jerarquía..."
+            allowCustom={false}
+          />
 
-          <select
+          <SearchableSelect
+            size="sm"
             value={filtroDependencia}
-            onChange={(e) => setFiltroDependencia(e.target.value)}
-            className="text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-700"
-          >
-            <option value="todas">Todas las Dependencias</option>
-            {dependenciasUnicas.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
+            onChange={setFiltroDependencia}
+            options={[
+              { value: 'todas', label: 'Todas las Dependencias' },
+              ...dependenciasUnicas.map((d) => ({ value: d, label: d })),
+            ]}
+            placeholder="Dependencia..."
+            allowCustom={false}
+          />
 
-          <select
+          <SearchableSelect
+            size="sm"
             value={filtroTipoLesion}
-            onChange={(e) => setFiltroTipoLesion(e.target.value)}
-            className="text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-700"
-          >
-            <option value="todas">Tipo de Lesiones: Todas</option>
-            {lesionesUnicas.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
+            onChange={setFiltroTipoLesion}
+            options={[
+              { value: 'todas', label: 'Tipo de Lesiones: Todas' },
+              ...lesionesUnicas.map((l) => ({ value: l, label: l })),
+            ]}
+            placeholder="Lesiones..."
+            allowCustom={false}
+          />
 
           <div className="flex items-center gap-1.5">
             <input
@@ -996,7 +1050,7 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {filteredCasos.map((item) => {
+                {causasPagination.paginatedItems.map((item) => {
                   const badge = getOrigenBadge(item.origen);
                   const Icon = badge.icon;
                   const esImputado =
@@ -1137,6 +1191,16 @@ export const CausasPolicialesView: React.FC<CausasPolicialesViewProps> = ({
           </div>
         )}
       </div>
+
+      <PaginationBar
+        totalItems={causasPagination.totalItems}
+        currentPage={causasPagination.currentPage}
+        pageSize={causasPagination.pageSize}
+        totalPages={causasPagination.totalPages}
+        onPageChange={causasPagination.setCurrentPage}
+        onPageSizeChange={causasPagination.setPageSize}
+        itemLabel="causas policiales"
+      />
 
       {/* Modal Ficha Completa de la Causa con Personal Policial */}
       {selectedItem && (

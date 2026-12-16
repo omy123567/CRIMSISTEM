@@ -526,6 +526,7 @@ export interface IntervencionParte {
 
   sintesisHecho: string;
   laborCriminalistica: string;
+  delegacionId?: string;
   createdAt: string;
 }
 
@@ -683,6 +684,9 @@ export interface ConfiguracionSistema {
   tiposMemoCatalogo?: TipoMemoCatalogoItem[]; // Catálogo de tipos de Memos y Notas (Memorándum, Nota V, Nota, personalizados)
   sectoresDependenciaCatalogo?: string[]; // Catálogo de sectores edilicios para Reparaciones y Mantenimiento
   tiposElementosCatalogo?: string[]; // Catálogo de tipos de elementos para Entrega de Elementos
+  elementosEntregaCatalogo?: string[]; // Catálogo de elementos/insumos frecuentes para Entrega de Elementos
+  oficinasInternasCatalogo?: string[]; // Catálogo de oficinas/secciones internas para Entrega de Elementos
+  unidadesMedidaCatalogo?: string[]; // Catálogo de unidades de medida para Entrega de Elementos
 
   // Supabase Sync opcional
   supabaseUrl?: string;

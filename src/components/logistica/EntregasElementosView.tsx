@@ -42,6 +42,8 @@ import {
 } from '../../utils/pdfChartUtils';
 import { puedeUsuarioEmitirEntregas } from '../../utils/entregasUtils';
 import { getCrudPermissions } from '../../utils/permisosUtils';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface EntregasElementosViewProps {
   entregasList: EntregaElemento[];
@@ -136,6 +138,20 @@ export const EntregasElementosView: React.FC<EntregasElementosViewProps> = ({
     });
   };
 
+  const handleAddStringCatalog = async (
+    key: 'elementosEntregaCatalogo' | 'oficinasInternasCatalogo' | 'unidadesMedidaCatalogo',
+    nuevoValor: string
+  ) => {
+    const clean = nuevoValor.trim();
+    if (!clean || !onSaveConfig) return;
+    const prev = Array.isArray(config[key]) ? (config[key] as string[]) : [];
+    if (prev.some((t) => t.trim().toLowerCase() === clean.toLowerCase())) return;
+    await onSaveConfig({
+      ...config,
+      [key]: [...prev, clean],
+    });
+  };
+
   const mesesDisponibles = useMemo(() => {
     const set = new Set<string>();
     entregasList.forEach((e) => {
@@ -185,6 +201,8 @@ export const EntregasElementosView: React.FC<EntregasElementosViewProps> = ({
     fechaDesde,
     fechaHasta,
   ]);
+
+  const entregasPagination = usePagination(filteredList, 20);
 
   const activeFiltersCount = useMemo(() => {
     let c = 0;
@@ -590,54 +608,54 @@ export const EntregasElementosView: React.FC<EntregasElementosViewProps> = ({
             />
           </div>
 
-          <select
+          <SearchableSelect
+            size="sm"
             value={filtroTipo}
-            onChange={(e) => setFiltroTipo(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-          >
-            <option value="todos">Todos los Tipos</option>
-            {tiposDisponibles.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
+            onChange={setFiltroTipo}
+            options={[
+              { value: 'todos', label: 'Todos los Tipos' },
+              ...tiposDisponibles.map((t) => ({ value: t, label: t })),
+            ]}
+            placeholder="Tipo de elemento..."
+            allowCustom={false}
+          />
 
-          <select
+          <SearchableSelect
+            size="sm"
             value={filtroDestinoTipo}
-            onChange={(e) => setFiltroDestinoTipo(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-          >
-            <option value="todos">Todos los Destinos</option>
-            <option value="Delegación Policial">Delegación Policial</option>
-            <option value="Oficina / Sección Interna">Oficina / Sección Interna</option>
-          </select>
+            onChange={setFiltroDestinoTipo}
+            options={[
+              { value: 'todos', label: 'Todos los Destinos' },
+              { value: 'Delegación Policial', label: 'Delegación Policial' },
+              { value: 'Oficina / Sección Interna', label: 'Oficina / Sección Interna' },
+            ]}
+            placeholder="Tipo de destino..."
+            allowCustom={false}
+          />
 
-          <select
+          <SearchableSelect
+            size="sm"
             value={filtroDestinoDelegacion}
-            onChange={(e) => setFiltroDestinoDelegacion(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-          >
-            <option value="todos">Todas las Delegaciones</option>
-            {delegacionesList.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.nombre}
-              </option>
-            ))}
-          </select>
+            onChange={setFiltroDestinoDelegacion}
+            options={[
+              { value: 'todos', label: 'Todas las Delegaciones' },
+              ...delegacionesList.map((d) => ({ value: d.id, label: d.nombre })),
+            ]}
+            placeholder="Delegación destino..."
+            allowCustom={false}
+          />
 
-          <select
+          <SearchableSelect
+            size="sm"
             value={filtroMes}
-            onChange={(e) => setFiltroMes(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono"
-          >
-            <option value="todos">Todos los Meses</option>
-            {mesesDisponibles.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
+            onChange={setFiltroMes}
+            options={[
+              { value: 'todos', label: 'Todos los Meses' },
+              ...mesesDisponibles.map((m) => ({ value: m, label: m })),
+            ]}
+            placeholder="Mes..."
+            allowCustom={false}
+          />
 
           <div className="flex items-center gap-1.5 lg:col-span-2">
             <input
@@ -690,7 +708,7 @@ export const EntregasElementosView: React.FC<EntregasElementosViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filteredList.map((item) => (
+                {entregasPagination.paginatedItems.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-50/80 transition-colors align-top">
                     <td className="py-3 px-4 whitespace-nowrap">
                       <div className="font-mono tabular-nums font-semibold text-slate-900">
@@ -801,6 +819,18 @@ export const EntregasElementosView: React.FC<EntregasElementosViewProps> = ({
         )}
       </div>
 
+      <PaginationBar
+        currentPage={entregasPagination.currentPage}
+        totalPages={entregasPagination.totalPages}
+        pageSize={entregasPagination.pageSize}
+        totalItems={entregasPagination.totalItems}
+        startIndex={entregasPagination.startIndex}
+        endIndex={entregasPagination.endIndex}
+        onPageChange={entregasPagination.setCurrentPage}
+        onPageSizeChange={entregasPagination.setPageSize}
+        itemLabel="entregas"
+      />
+
       {/* Modal de Alta / Edición */}
       <EntregaElementoModal
         isOpen={isModalOpen}
@@ -813,7 +843,13 @@ export const EntregasElementosView: React.FC<EntregasElementosViewProps> = ({
         personalList={personalList}
         delegacionesList={delegacionesList}
         tiposCatalogo={tiposDisponibles}
+        elementosCatalogo={config.elementosEntregaCatalogo || []}
+        oficinasCatalogo={config.oficinasInternasCatalogo || []}
+        unidadesCatalogo={config.unidadesMedidaCatalogo || []}
         onAddTipo={handleAddTipoCatalogo}
+        onAddElemento={(v) => handleAddStringCatalog('elementosEntregaCatalogo', v)}
+        onAddOficina={(v) => handleAddStringCatalog('oficinasInternasCatalogo', v)}
+        onAddUnidad={(v) => handleAddStringCatalog('unidadesMedidaCatalogo', v)}
         activeDelegacionId={activeDelegacionId}
         activeDelegacionNombre={activeDelegacionNombre}
         currentUsername={currentUser?.apellidoYNombre || currentUser?.username}

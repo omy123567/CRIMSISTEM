@@ -19,6 +19,7 @@ import {
   ChevronUp,
   AlertTriangle,
 } from 'lucide-react';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface GestionMovilesGuardiaModalProps {
   parte: ParteNovedadesGuardia;
@@ -241,21 +242,16 @@ export const GestionMovilesGuardiaModal: React.FC<GestionMovilesGuardiaModalProp
 
                         {/* Controles de Estado y Acciones */}
                         <div className="flex items-center gap-2 shrink-0">
-                          <select
-                            value={m.estado}
-                            onChange={(e) => handleUpdateItem(m.id, 'estado', e.target.value)}
-                            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                              m.estado === 'En servicio'
-                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                                : m.estado === 'En taller'
-                                ? 'bg-amber-50 text-amber-800 border-amber-300'
-                                : 'bg-red-50 text-red-800 border-red-300'
-                            }`}
-                          >
-                            <option value="En servicio">En servicio</option>
-                            <option value="Fuera de servicio">Fuera de servicio</option>
-                            <option value="En taller">En taller</option>
-                          </select>
+                          <div className="w-40">
+                            <SearchableSelect
+                              size="sm"
+                              allowCustom={false}
+                              value={m.estado}
+                              onChange={(val) => handleUpdateItem(m.id, 'estado', val)}
+                              options={['En servicio', 'Fuera de servicio', 'En taller']}
+                              placeholder="Estado..."
+                            />
+                          </div>
 
                           <button
                             type="button"
@@ -312,18 +308,16 @@ export const GestionMovilesGuardiaModal: React.FC<GestionMovilesGuardiaModalProp
                               <label className="block text-slate-700 font-bold mb-1 text-[11px]">
                                 Condición General
                               </label>
-                              <select
+                              <SearchableSelect
+                                size="sm"
+                                allowCustom={false}
                                 value={m.condicionGeneral || 'Bueno'}
-                                onChange={(e) =>
-                                  handleUpdateItem(m.id, 'condicionGeneral', e.target.value as CondicionVehiculo)
+                                onChange={(val) =>
+                                  handleUpdateItem(m.id, 'condicionGeneral', val as CondicionVehiculo)
                                 }
-                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium"
-                              >
-                                <option value="Excelente">Excelente</option>
-                                <option value="Bueno">Bueno</option>
-                                <option value="Regular">Regular</option>
-                                <option value="Malo">Malo</option>
-                              </select>
+                                options={['Excelente', 'Bueno', 'Regular', 'Malo']}
+                                placeholder="Condición..."
+                              />
                             </div>
 
                             <div className="flex items-end pb-1">
@@ -354,21 +348,22 @@ export const GestionMovilesGuardiaModal: React.FC<GestionMovilesGuardiaModalProp
                                   <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
                                     Tipo de Reparación / Tarea
                                   </label>
-                                  <select
+                                  <SearchableSelect
+                                    size="sm"
+                                    allowCustom={true}
                                     value={m.tipoReparacion || 'Mecánica'}
-                                    onChange={(e) =>
-                                      handleUpdateItem(m.id, 'tipoReparacion', e.target.value)
-                                    }
-                                    className="w-full px-2 py-1 rounded-md border border-slate-300 bg-white text-xs font-semibold"
-                                  >
-                                    <option value="Mecánica">Mecánica</option>
-                                    <option value="Chapa y Pintura">Chapa y Pintura</option>
-                                    <option value="Eléctrica">Eléctrica</option>
-                                    <option value="Neumáticos">Neumáticos</option>
-                                    <option value="Frenos">Frenos</option>
-                                    <option value="Service Programado">Service Programado</option>
-                                    <option value="Otro">Otro</option>
-                                  </select>
+                                    onChange={(val) => handleUpdateItem(m.id, 'tipoReparacion', val)}
+                                    options={[
+                                      'Mecánica',
+                                      'Chapa y Pintura',
+                                      'Eléctrica',
+                                      'Neumáticos',
+                                      'Frenos',
+                                      'Service Programado',
+                                      'Otro',
+                                    ]}
+                                    placeholder="Tipo..."
+                                  />
                                 </div>
 
                                 <div>
@@ -455,25 +450,26 @@ export const GestionMovilesGuardiaModal: React.FC<GestionMovilesGuardiaModalProp
                 <label className="block text-slate-600 font-semibold mb-1 text-[11px]">
                   Seleccionar del Parque Automotor:
                 </label>
-                <select
+                <SearchableSelect
+                  allowCustom={false}
                   value={selectedMovilId}
-                  onChange={(e) => {
-                    setSelectedMovilId(e.target.value);
-                    if (e.target.value) {
+                  onChange={(val) => {
+                    setSelectedMovilId(val);
+                    if (val) {
                       setCustomDescripcion('');
-                      const f = movilesList.find((mv) => mv.id === e.target.value);
+                      const f = movilesList.find((mv) => mv.id === val);
                       if (f) setKmInput(f.kilometrajeActual);
                     }
                   }}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white text-slate-800 font-semibold text-xs"
-                >
-                  <option value="">-- Seleccionar móvil registrado --</option>
-                  {movilesList.map((mv) => (
-                    <option key={mv.id} value={mv.id}>
-                      {mv.nroMovilInterno} - {mv.marca} {mv.modelo} ({mv.dominioPatente}) [{mv.kilometrajeActual} km - {mv.estadoOperativo}]
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: '', label: '-- Seleccionar móvil registrado --' },
+                    ...movilesList.map((mv) => ({
+                      value: mv.id,
+                      label: `${mv.nroMovilInterno} - ${mv.marca} ${mv.modelo} (${mv.dominioPatente}) [${mv.kilometrajeActual} km - ${mv.estadoOperativo}]`,
+                    })),
+                  ]}
+                  placeholder="Buscar móvil del parque automotor..."
+                />
               </div>
 
               <div className="sm:col-span-3">
@@ -494,15 +490,13 @@ export const GestionMovilesGuardiaModal: React.FC<GestionMovilesGuardiaModalProp
                 <label className="block text-slate-600 font-semibold mb-1 text-[11px]">
                   Estado Operativo:
                 </label>
-                <select
+                <SearchableSelect
+                  allowCustom={false}
                   value={estadoMovil}
-                  onChange={(e) => setEstadoMovil(e.target.value as any)}
-                  className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white text-slate-800 font-bold text-xs"
-                >
-                  <option value="En servicio">En servicio</option>
-                  <option value="Fuera de servicio">Fuera de servicio</option>
-                  <option value="En taller">En taller</option>
-                </select>
+                  onChange={(val) => setEstadoMovil(val as any)}
+                  options={['En servicio', 'Fuera de servicio', 'En taller']}
+                  placeholder="Estado..."
+                />
               </div>
             </div>
 

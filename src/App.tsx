@@ -69,9 +69,20 @@ import { ReparacionesDependenciaView } from './components/reparaciones/Reparacio
 import { EntregasElementosView } from './components/logistica/EntregasElementosView';
 import { ReporteGeneralDelegacionesModal } from './components/common/ReporteGeneralDelegacionesModal';
 import { ReporteGeneralDataset } from './services/reportesGeneralesService';
-import { puedeUsuarioEmitirEntregas } from './utils/entregasUtils';
+import {
+  puedeUsuarioEmitirEntregas,
+  SECTORES_DEPENDENCIA_DEFAULT,
+  TIPOS_ELEMENTO_ENTREGA_DEFAULT,
+  ELEMENTOS_SUGERIDOS_ENTREGA,
+  OFICINAS_CENTRAL_SUGERIDAS,
+  UNIDADES_ENTREGA_DEFAULT,
+} from './utils/entregasUtils';
 import { esTipoLesionADeterminar, getResumenLesionADeterminarIntervencion } from './utils/lesionesUtils';
 import { getPersonalPolicialEfectivos } from './utils/personalPolicialUtils';
+import {
+  esIntervencionVial,
+  buildAccidentologiaFromIntervencion,
+} from './utils/accidentologiaSync';
 import {
   extractNumeroFolioFromText,
   findMemoForFolio,
@@ -119,12 +130,66 @@ import {
 } from './utils/permisosUtils';
 import { getPrincipalDelegacionId } from './utils/delegacionesUtils';
 
+const mergeCatalogWithRequired = (
+  existing: string[] | undefined,
+  defaults: string[],
+  requiredExtras: string[] = []
+): string[] => {
+  const base = existing && existing.length > 0 ? [...existing] : [...defaults];
+  const seen = new Set(base.map((item) => item.trim().toLowerCase()));
+  for (const extra of requiredExtras) {
+    const clean = extra.trim();
+    if (clean && !seen.has(clean.toLowerCase())) {
+      base.push(clean);
+      seen.add(clean.toLowerCase());
+    }
+  }
+  return base;
+};
+
 const ensureConfigLicencias = (conf: ConfiguracionSistema): ConfiguracionSistema => {
   const { estructuraModulos } = standardizeModulosFolders(conf.estructuraModulos);
   return {
     ...conf,
     tiposLicenciaCatalogo: normalizeTiposLicenciaCatalogo(conf.tiposLicenciaCatalogo),
     tiposMemoCatalogo: normalizeTiposMemoCatalogo(conf.tiposMemoCatalogo),
+    causasReferencia: mergeCatalogWithRequired(
+      conf.causasReferencia,
+      DEFAULT_CONFIG.causasReferencia || [],
+      ['Despiste, Vuelco', 'Despiste', 'Vuelco']
+    ),
+    hechosAccidentologia:
+      conf.hechosAccidentologia && conf.hechosAccidentologia.length > 0
+        ? conf.hechosAccidentologia
+        : DEFAULT_CONFIG.hechosAccidentologia,
+    tiposGuardia:
+      conf.tiposGuardia && conf.tiposGuardia.length > 0
+        ? conf.tiposGuardia
+        : DEFAULT_CONFIG.tiposGuardia,
+    medicosForensesCatalogo:
+      conf.medicosForensesCatalogo && conf.medicosForensesCatalogo.length > 0
+        ? conf.medicosForensesCatalogo
+        : DEFAULT_CONFIG.medicosForensesCatalogo,
+    sectoresDependenciaCatalogo:
+      conf.sectoresDependenciaCatalogo && conf.sectoresDependenciaCatalogo.length > 0
+        ? conf.sectoresDependenciaCatalogo
+        : SECTORES_DEPENDENCIA_DEFAULT,
+    tiposElementosCatalogo:
+      conf.tiposElementosCatalogo && conf.tiposElementosCatalogo.length > 0
+        ? conf.tiposElementosCatalogo
+        : TIPOS_ELEMENTO_ENTREGA_DEFAULT,
+    elementosEntregaCatalogo:
+      conf.elementosEntregaCatalogo && conf.elementosEntregaCatalogo.length > 0
+        ? conf.elementosEntregaCatalogo
+        : ELEMENTOS_SUGERIDOS_ENTREGA,
+    oficinasInternasCatalogo:
+      conf.oficinasInternasCatalogo && conf.oficinasInternasCatalogo.length > 0
+        ? conf.oficinasInternasCatalogo
+        : OFICINAS_CENTRAL_SUGERIDAS,
+    unidadesMedidaCatalogo:
+      conf.unidadesMedidaCatalogo && conf.unidadesMedidaCatalogo.length > 0
+        ? conf.unidadesMedidaCatalogo
+        : UNIDADES_ENTREGA_DEFAULT,
     estructuraModulos,
   };
 };
@@ -1309,6 +1374,47 @@ export default function App() {
       return [entity, ...prev];
     });
 
+    // Sincronizar intervenciones embebidas del parte hacia la tabla directa y hacia Accidentología Vial
+    if (entity.intervenciones && entity.intervenciones.length > 0) {
+      let workingAccList = [...accidentologiaList];
+      const syncedIntervList: IntervencionParte[] = [];
+
+      for (const iv of entity.intervenciones) {
+        const ivConDel: IntervencionParte = {
+          ...iv,
+          parteId: iv.parteId || entity.id,
+          delegacionId: iv.delegacionId || entity.delegacionId || activeDelegacionId,
+        };
+        syncedIntervList.push(ivConDel);
+        await db.intervenciones.put(ivConDel);
+        saveItemToServer('intervenciones', ivConDel);
+
+        if (esIntervencionVial(ivConDel)) {
+          const accReg = buildAccidentologiaFromIntervencion(
+            ivConDel,
+            workingAccList,
+            config,
+            entity.delegacionId || activeDelegacionId
+          );
+          if (accReg) {
+            const idxAcc = workingAccList.findIndex((a) => a.id === accReg.id);
+            if (idxAcc >= 0) {
+              workingAccList[idxAcc] = accReg;
+            } else {
+              workingAccList = [accReg, ...workingAccList];
+            }
+            await handleSaveAccidentologia(accReg, { internalBypass: true });
+          }
+        }
+      }
+
+      setIntervencionesList((prev) => {
+        const map = new Map(prev.map((item) => [item.id, item]));
+        syncedIntervList.forEach((item) => map.set(item.id, item));
+        return Array.from(map.values());
+      });
+    }
+
     // Sincronizar novedades de móviles con Parque Automotor (Odómetro, Estado, Reparaciones)
     if (p.movilesAfectados && p.movilesAfectados.length > 0) {
       let movilesUpdated = false;
@@ -1434,6 +1540,7 @@ export default function App() {
 
     const interFinal: IntervencionParte = {
       ...inter,
+      delegacionId: inter.delegacionId || activeDelegacionId,
       nroIO: finalNroIO,
     };
 
@@ -1518,95 +1625,17 @@ export default function App() {
       await handleSaveConfig(nextConfig, { internalBypass: true });
     }
 
-    // 4. Sincronización automática con módulo de Accidentología Vial si es siniestro con personal policial
-    const esAccidente =
-      inter.tipoIntervencion === 'Accidentológica' ||
-      (inter.hecho || '').toUpperCase().includes('SINIESTRO') ||
-      (inter.hecho || '').toUpperCase().includes('COLIS') ||
-      (inter.hecho || '').toUpperCase().includes('TRANSITO') ||
-      (inter.hecho || '').toUpperCase().includes('TRÁNSITO');
-
-    const efectivosPol = getPersonalPolicialEfectivos(inter);
-    const polInvolucradosInv = (inter.involucrados || []).filter((i) => i.esPersonalPolicial);
-    const polInvolucrado = polInvolucradosInv[0];
-    const tienePersonalPolicial =
-      inter.involucraPersonalPolicial ||
-      Boolean(inter.personalPolicial?.apellidoYNombre) ||
-      efectivosPol.length > 0;
-
-    if (esAccidente && tienePersonalPolicial) {
-      const regExistente = accidentologiaList.find((a) => a.intervencionId === inter.id);
-      const fecha = inter.inspeccionFecha || new Date().toISOString().slice(0, 10);
-      const codigo = regExistente ? regExistente.codigo : calcularCodigoMensual(fecha, accidentologiaList);
-
-      const primerEf = efectivosPol[0];
-      const jerarquia = polInvolucrado?.jerarquia || primerEf?.jerarquia || inter.personalPolicial?.jerarquia || 'Oficial';
-      const apellidoYNombre = polInvolucrado?.apellidoYNombre || primerEf?.apellidoYNombre || inter.personalPolicial?.apellidoYNombre || 'Personal Policial';
-      const edad = polInvolucrado?.edad || 30;
-      const destino = polInvolucrado?.destino || primerEf?.destino || primerEf?.dependenciaRevista || inter.personalPolicial?.destino || config.dependencia || 'División Policía Científica';
-      const unidadRegional = polInvolucrado?.unidadRegional || primerEf?.unidadRegional || config.unidadRegional || 'Unidad Regional Cuatro';
-
-      const tipoLesiones = polInvolucrado?.tipoLesion || primerEf?.tipoLesion || inter.personalPolicial?.tipoLesion || '';
-      const alcohotest = polInvolucrado?.alcohotest || primerEf?.alcohotest || '';
-
-      const adicionales = efectivosPol.length > 1 ? efectivosPol.slice(1) : regExistente?.personalPolicialAdicional;
-
-      const tipoLesionPendiente = !tipoLesiones || esTipoLesionADeterminar(tipoLesiones);
-      const faltanDatos = tipoLesionPendiente || !alcohotest;
-      const datosFaltantes: string[] = [];
-      if (tipoLesionPendiente) datosFaltantes.push('tipoLesiones');
-      if (!alcohotest) datosFaltantes.push('alcohotest');
-
-      const accReg: AccidentologiaRegistro = {
-        id: regExistente ? regExistente.id : `acc-auto-${inter.id}`,
-        codigo,
-        delegacionId: activeDelegacionId,
-        intervencionId: inter.id,
-        fecha,
-        dia: regExistente?.dia || 'Día de guardia',
-        localidad: config.ciudadDependencia || 'Laguna Blanca',
-        lugarOcurrido: inter.inspeccionLugar || inter.direccion || 'Lugar de guardia',
-        horarioOcurrido: inter.inspeccionHora ? `${inter.inspeccionHora} hs.` : '08:00 hs.',
-        dependenciaInterviniente: inter.dependencia || config.dependencia || 'Comisaría',
-        tipoSiniestro: inter.hecho || 'Colisión vial',
-        zona: regExistente?.zona || 'Urbana',
-        tipoVia: regExistente?.tipoVia || 'RECTA',
-        tipoCalzada: regExistente?.tipoCalzada || 'Asfalto',
-        estadoCalzada: regExistente?.estadoCalzada || 'Bueno',
-        senalizacion: regExistente?.senalizacion || 'SI',
-        anguloVisual: regExistente?.anguloVisual || 'Bueno',
-        iluminacion: regExistente?.iluminacion || 'Bueno',
-        estadoClima: regExistente?.estadoClima || 'Despejado',
-        observacionesSiniestro: inter.sintesisHecho || '',
-        jerarquia,
-        apellidoYNombre,
-        edad,
-        destino,
-        unidadRegional,
-        situacionLaboral: regExistente?.situacionLaboral || 'ACTIVO',
-        situacionServicio: regExistente?.situacionServicio || 'ENTRANTE',
-        tipoServicio: regExistente?.tipoServicio || 'ENTRANTE',
-        vestimenta: regExistente?.vestimenta || 'UNIFORMADO',
-        tipoLesiones: tipoLesiones || (regExistente?.tipoLesiones || 'Pendiente de registrar'),
-        alcohotest: alcohotest || (regExistente?.alcohotest || 'Pendiente de registrar'),
-        observacionesPersonal: regExistente?.observacionesPersonal || '',
-        personalPolicialAdicional: adicionales,
-        tipoRodadoPolicial: primerEf?.tipoRodado || inter.personalPolicial?.tipoRodado || regExistente?.tipoRodadoPolicial || 'Motocicleta oficial',
-        tipoRodadoOtros: regExistente?.tipoRodadoOtros || 'Automóvil',
-        otrosInvolucrados: regExistente?.otrosInvolucrados || 'Ninguno',
-        cascoPolicial: regExistente?.cascoPolicial || 'Colocado',
-        cascoOtro: regExistente?.cascoOtro || 'No aplica',
-        resultadoPolicial: regExistente?.resultadoPolicial || 'EMBESTIDO',
-        persPolHuellas: regExistente?.persPolHuellas || 'FRENADA',
-        personalPolicialDinamica: regExistente?.personalPolicialDinamica || 'CAIDA',
-        evidencias: inter.laborCriminalistica || regExistente?.evidencias || '',
-        faltaDatos: faltanDatos,
-        datosPendientes: datosFaltantes,
-        createdAt: regExistente?.createdAt || new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-
-      await handleSaveAccidentologia(accReg, { internalBypass: true });
+    // 4. Sincronización automática con módulo de Accidentología Vial para todo siniestro / hecho vial (policial y civil)
+    if (esIntervencionVial(interFinal)) {
+      const accReg = buildAccidentologiaFromIntervencion(
+        interFinal,
+        accidentologiaList,
+        config,
+        interFinal.delegacionId || activeDelegacionId
+      );
+      if (accReg) {
+        await handleSaveAccidentologia(accReg, { internalBypass: true });
+      }
     }
   };
 
@@ -3440,6 +3469,13 @@ export default function App() {
           {activeTab === 'causas-policiales' && (
             <CausasPolicialesView
               intervencionesList={filteredIntervenciones}
+              partesGuardiaList={filteredPartesGuardia}
+              accidentologiaList={accidentologiaList.filter(
+                (a) =>
+                  activeDelegacionId === 'todas' ||
+                  !a.delegacionId ||
+                  a.delegacionId === activeDelegacionId
+              )}
               inspeccionesList={filteredInspecciones}
               expedientesList={filteredExpedientes}
               casosFaltaOficioList={filteredCasosFaltaOficio}
@@ -3452,6 +3488,7 @@ export default function App() {
           {activeTab === 'personas' && (
             <PersonasView
               partesGuardiaList={filteredPartesGuardia}
+              intervencionesList={filteredIntervenciones}
               config={config}
               onNavigateToGuardias={() => setActiveTab('guardias')}
             />
@@ -3460,6 +3497,13 @@ export default function App() {
           {activeTab === 'vehiculos' && (
             <VehiculosView
               partesGuardiaList={filteredPartesGuardia}
+              intervencionesList={filteredIntervenciones}
+              accidentologiaList={accidentologiaList.filter(
+                (a) =>
+                  activeDelegacionId === 'todas' ||
+                  !a.delegacionId ||
+                  a.delegacionId === activeDelegacionId
+              )}
               config={config}
               onNavigateToGuardias={() => setActiveTab('guardias')}
             />
@@ -3507,6 +3551,7 @@ export default function App() {
               accidentologiaList={accidentologiaList}
               personalList={filteredPersonal}
               intervencionesList={intervencionesList}
+              partesGuardiaList={partesGuardiaList}
               config={config}
               currentUser={currentUser || undefined}
               delegacionesList={delegacionesList}

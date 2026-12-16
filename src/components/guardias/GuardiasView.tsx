@@ -13,6 +13,8 @@ import {
   DelegacionPolicial,
 } from '../../types/police';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import {
   ClipboardList,
   Plus,
@@ -204,6 +206,8 @@ export const GuardiasView: React.FC<GuardiasViewProps> = ({
       return matchGeneral && matchHecho && matchLesionPend;
     });
   }, [todasLasIntervenciones, searchTermInterv, filtroHechoInterv, soloLesionADeterminarInterv, añoActual]);
+
+  const intervPagination = usePagination(intervencionesFiltradas, 20);
 
   const totalIntervConLesionADeterminar = useMemo(() => {
     return todasLasIntervenciones.filter(
@@ -657,18 +661,20 @@ export const GuardiasView: React.FC<GuardiasViewProps> = ({
               </div>
 
               <div>
-                <select
+                <SearchableSelect
+                  size="sm"
+                  allowCustom={false}
                   value={filtroHechoInterv}
-                  onChange={(e) => setFiltroHechoInterv(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                >
-                  <option value="todos">Todos los Hechos / Causas</option>
-                  {config.hechosCriminalistica.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setFiltroHechoInterv(val || 'todos')}
+                  options={[
+                    { value: 'todos', label: 'Todos los Hechos / Causas' },
+                    ...Array.from(new Set([...(config.hechosCriminalistica || []), ...(config.hechosAccidentologia || [])])).map((h) => ({
+                      value: h,
+                      label: h,
+                    })),
+                  ]}
+                  placeholder="Hecho / Causa..."
+                />
               </div>
             </div>
           </CollapsibleFilterBar>
@@ -743,7 +749,7 @@ export const GuardiasView: React.FC<GuardiasViewProps> = ({
                       </td>
                     </tr>
                   ) : (
-                    intervencionesFiltradas.map(({ interv, parte }, idx) => {
+                    intervPagination.paginatedItems.map(({ interv, parte }, idx) => {
                       const nroIO =
                         interv.nroIO ||
                         `I.O. Nº ${String(interv.nroCorrelativo || idx + 1).padStart(3, '0')}/${añoActual}`;
@@ -899,6 +905,20 @@ export const GuardiasView: React.FC<GuardiasViewProps> = ({
               </table>
             </div>
           </div>
+
+          {intervencionesFiltradas.length > 0 && (
+            <PaginationBar
+              currentPage={intervPagination.currentPage}
+              totalPages={intervPagination.totalPages}
+              pageSize={intervPagination.pageSize}
+              totalItems={intervPagination.totalItems}
+              startIndex={intervPagination.startIndex}
+              endIndex={intervPagination.endIndex}
+              onPageChange={intervPagination.setCurrentPage}
+              onPageSizeChange={intervPagination.setPageSize}
+              itemLabel="intervenciones"
+            />
+          )}
         </div>
       )}
 
@@ -936,17 +956,19 @@ export const GuardiasView: React.FC<GuardiasViewProps> = ({
 
             <div className="flex flex-wrap items-center gap-2">
               {/* Selector Rápido de Guardias */}
-              <select
-                value={activeParte.id}
-                onChange={(e) => setSelectedParteId(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-600 bg-slate-800 text-white text-xs font-semibold focus:outline-none"
-              >
-                {partesList.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.fechaInicio} - {p.tipoGuardia || 'Guardia'} ({p.dependencia || p.grupoGuardia}) [{p.intervenciones.length} int.]
-                  </option>
-                ))}
-              </select>
+              <div className="w-64">
+                <SearchableSelect
+                  size="sm"
+                  allowCustom={false}
+                  value={activeParte.id}
+                  onChange={(val) => val && setSelectedParteId(val)}
+                  options={partesList.map((p) => ({
+                    value: p.id,
+                    label: `${p.fechaInicio} - ${p.tipoGuardia || 'Guardia'} (${p.dependencia || p.grupoGuardia}) [${p.intervenciones.length} int.]`,
+                  }))}
+                  placeholder="Cambiar guardia..."
+                />
+              </div>
 
               {/* Botón Cargar LC exclusivo */}
               {canCreate && (

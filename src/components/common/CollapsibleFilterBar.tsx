@@ -23,8 +23,12 @@ export const CollapsibleFilterBar: React.FC<CollapsibleFilterBarProps> = ({
   const [isOpen, setIsOpen] = useState(defaultOpen);
 
   return (
-    <div className={`bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden text-xs ${className}`}>
-      <div className="px-4 py-2.5 bg-slate-50/90 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+    <div className={`bg-white rounded-xl border border-slate-200 shadow-xs text-xs ${className}`}>
+      <div
+        className={`px-4 py-2.5 bg-slate-50/90 flex flex-wrap items-center justify-between gap-2 ${
+          isOpen ? 'border-b border-slate-200/80 rounded-t-xl' : 'rounded-xl'
+        }`}
+      >
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"

@@ -12,6 +12,7 @@ import {
   Search,
   User,
 } from 'lucide-react';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface TrasladarPersonalModalProps {
   personal?: Personal | null;
@@ -176,31 +177,18 @@ export const TrasladarPersonalModal: React.FC<TrasladarPersonalModalProps> = ({
                 <User className="w-3.5 h-3.5 text-blue-800" />
                 <span>Seleccionar Efectivo a Trasladar: *</span>
               </label>
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                <input
-                  type="text"
-                  value={personalSearch}
-                  onChange={(e) => setPersonalSearch(e.target.value)}
-                  placeholder="Buscar por apellido, nombre, DNI o jerarquía..."
-                  className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-              </div>
-              <select
+              <SearchableSelect
+                allowCustom={false}
+                required
                 value={activePersonal?.id || ''}
-                onChange={(e) => setSelectedPersonalId(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-              >
-                {filteredSelectablePersonal.length === 0 ? (
-                  <option value="">Sin coincidencias en la nómina...</option>
-                ) : (
-                  filteredSelectablePersonal.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.jerarquia} {p.apellidoYNombre} — DNI {p.dni} ({p.seccionGrupo})
-                    </option>
-                  ))
-                )}
-              </select>
+                onChange={(val) => setSelectedPersonalId(val)}
+                placeholder="Buscar efectivo por apellido, nombre, DNI o jerarquía..."
+                options={selectablePersonal.map((p) => ({
+                  value: p.id,
+                  label: `${p.jerarquia} ${p.apellidoYNombre}`,
+                  subtitle: `DNI ${p.dni} • ${p.seccionGrupo}`,
+                }))}
+              />
             </div>
           )}
 
@@ -250,18 +238,19 @@ export const TrasladarPersonalModal: React.FC<TrasladarPersonalModalProps> = ({
                 </div>
               ) : (
                 <>
-                  <select
+                  <SearchableSelect
+                    size="sm"
+                    allowCustom={false}
                     required
                     value={destinoId}
-                    onChange={(e) => setDestinoId(e.target.value)}
-                    className="w-full text-xs font-bold text-blue-950 bg-white border border-blue-300 rounded p-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  >
-                    {availableDestinos.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.nombre} ({d.ciudad})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setDestinoId(val)}
+                    placeholder="Buscar delegación destino..."
+                    options={availableDestinos.map((d) => ({
+                      value: d.id,
+                      label: d.nombre,
+                      subtitle: d.ciudad || undefined,
+                    }))}
+                  />
                   <div className="text-[10px] text-blue-700 font-semibold truncate">
                     Recibirá legajo y notificación: {targetDelObj?.ciudad || 'Ciudad destino'}
                   </div>
@@ -329,15 +318,15 @@ export const TrasladarPersonalModal: React.FC<TrasladarPersonalModalProps> = ({
               </span>
               <div className="flex items-center gap-1.5">
                 <span className="text-[10px] font-semibold text-indigo-800">Prioridad:</span>
-                <select
-                  value={prioridadNotificacion}
-                  onChange={(e) => setPrioridadNotificacion(e.target.value as PrioridadNovedad)}
-                  className="text-[11px] font-bold bg-white border border-indigo-300 text-indigo-950 rounded-md px-2 py-1 focus:outline-none"
-                >
-                  <option value="Urgente">Urgente</option>
-                  <option value="Alta">Alta</option>
-                  <option value="Normal">Normal</option>
-                </select>
+                <div className="w-32">
+                  <SearchableSelect
+                    size="sm"
+                    allowCustom={false}
+                    value={prioridadNotificacion}
+                    onChange={(val) => setPrioridadNotificacion(val as PrioridadNovedad)}
+                    options={['Urgente', 'Alta', 'Normal']}
+                  />
+                </div>
               </div>
             </div>
             <p className="text-[11px] text-indigo-900 leading-relaxed">

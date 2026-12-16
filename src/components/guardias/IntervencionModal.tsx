@@ -477,65 +477,181 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
     }));
   };
 
-  // Agregar nuevo Hecho al catálogo
-  const handleGuardarNuevoHecho = () => {
-    if (!nuevoHechoTexto.trim()) return;
-    const textoUpper = nuevoHechoTexto.trim().toUpperCase();
-    if (!config.hechosCriminalistica.includes(textoUpper)) {
-      const updatedHechos = [...config.hechosCriminalistica, textoUpper];
-      if (onSaveConfig) {
-        onSaveConfig({ ...config, hechosCriminalistica: updatedHechos });
+  // Catálogos combinados con defaults y buscador
+  const hechosOptions = useMemo(() => {
+    const base =
+      formData.tipoIntervencion === 'Accidentológica'
+        ? [
+            ...(config.hechosAccidentologia || [
+              'CONSTATACIÓN RELACIONADO A SINIESTRO VIAL',
+              'SINIESTRO VIAL CON LESIONES',
+              'SINIESTRO VIAL CON VÍCTIMA FATAL',
+              'DESPISTE Y VUELCO',
+              'COLISIÓN VEHICULAR',
+              'COLISIÓN MOTOCICLETA / AUTOMÓVIL',
+            ]),
+            ...(config.hechosCriminalistica || []),
+          ]
+        : [
+            ...(config.hechosCriminalistica || []),
+            ...(config.hechosAccidentologia || []),
+          ];
+    return Array.from(new Set(base.filter(Boolean)));
+  }, [formData.tipoIntervencion, config.hechosAccidentologia, config.hechosCriminalistica]);
+
+  const viasOptions = useMemo(() => {
+    const base = config.viasSolicitud || [
+      'vía telefónica.',
+      'vía radial.',
+      'por escrito.',
+      'comparecencia personal en guardia.',
+    ];
+    return Array.from(new Set(base.filter(Boolean)));
+  }, [config.viasSolicitud]);
+
+  const causasOptions = useMemo(() => {
+    const defaults = [
+      'Despiste, Vuelco',
+      'Despiste',
+      'Vuelco',
+      'S/ Despiste y Vuelco',
+      'Colisión Vehicular',
+      'Sumario Judicial',
+      'Actuaciones Prevencionales',
+      'Expediente',
+      'Causa Penal',
+      'Oficio Judicial',
+    ];
+    const base = [...(config.causasReferencia || []), ...defaults];
+    return Array.from(new Set(base.filter(Boolean)));
+  }, [config.causasReferencia]);
+
+  const unidadesRegionalesOptions = useMemo(() => {
+    const base =
+      config.unidadesRegionales && config.unidadesRegionales.length > 0
+        ? config.unidadesRegionales
+        : [
+            'Unidad Regional Uno (Formosa Capital)',
+            'Unidad Regional Dos (Pirané)',
+            'Unidad Regional Tres (Clorinda)',
+            'Unidad Regional Cuatro (Laguna Blanca)',
+            'Unidad Regional Cinco (Las Lomitas)',
+            'Unidad Regional Seis (Ingeniero Juárez)',
+            'Unidad Regional Siete (General Güemes)',
+          ];
+    return Array.from(new Set(base.filter(Boolean)));
+  }, [config.unidadesRegionales]);
+
+  const destinosOptions = useMemo(() => {
+    const base =
+      config.destinosPoliciales && config.destinosPoliciales.length > 0
+        ? config.destinosPoliciales
+        : [
+            'División Policía Científica Laguna Blanca',
+            'División Investigación Cibercrimen',
+            'Comisaría Laguna Blanca',
+            'Comisaría Clorinda',
+            'Destacamento Riacho He-Hé',
+            'Comisaría El Espinillo',
+            'Comisaría Misión Tacaaglé',
+            'División Comando Radioeléctrico Policial',
+            'División Tránsito Policial',
+          ];
+    return Array.from(new Set([...base, ...(config.dependenciasPoliciales || [])].filter(Boolean)));
+  }, [config.destinosPoliciales, config.dependenciasPoliciales]);
+
+  // Guardar nuevo Hecho al catálogo
+  const handleGuardarHechoTexto = (valor: string) => {
+    const textoUpper = valor.trim().toUpperCase();
+    if (!textoUpper) return;
+    if (formData.tipoIntervencion === 'Accidentológica') {
+      const actuales = config.hechosAccidentologia || [];
+      if (!actuales.some((h) => h.toUpperCase() === textoUpper)) {
+        onSaveConfig?.({
+          ...config,
+          hechosAccidentologia: [...actuales, textoUpper],
+        });
       }
+    } else if (!config.hechosCriminalistica.some((h) => h.toUpperCase() === textoUpper)) {
+      onSaveConfig?.({
+        ...config,
+        hechosCriminalistica: [...config.hechosCriminalistica, textoUpper],
+      });
     }
     setFormData((prev) => ({ ...prev, hecho: textoUpper }));
+  };
+
+  const handleGuardarNuevoHecho = () => {
+    if (!nuevoHechoTexto.trim()) return;
+    handleGuardarHechoTexto(nuevoHechoTexto);
     setNuevoHechoTexto('');
     setMostrarNuevoHechoInput(false);
   };
 
+  // Guardar nueva Dependencia solicitante en catálogo
+  const handleGuardarDependencia = (nuevaDep: string) => {
+    const clean = nuevaDep.trim();
+    if (!clean) return;
+    const actuales = config.dependenciasPoliciales || [];
+    if (!actuales.some((d) => d.toLowerCase() === clean.toLowerCase())) {
+      onSaveConfig?.({
+        ...config,
+        dependenciasPoliciales: [...actuales, clean],
+      });
+    }
+    setFormData((prev) => ({ ...prev, dependencia: clean }));
+  };
+
   // Agregar nueva Condición al catálogo
-  const handleGuardarNuevaCondicion = () => {
-    if (!nuevaCondicionTexto.trim()) return;
-    const texto = nuevaCondicionTexto.trim();
+  const handleGuardarCondicionTexto = (valor: string) => {
+    const texto = valor.trim();
+    if (!texto) return;
     const actuales = config.condicionesInvolucrado || listaCondiciones;
     if (!actuales.some((c) => c.toLowerCase() === texto.toLowerCase())) {
-      const updated = [...actuales, texto];
-      if (onSaveConfig) {
-        onSaveConfig({ ...config, condicionesInvolucrado: updated });
-      }
+      onSaveConfig?.({ ...config, condicionesInvolucrado: [...actuales, texto] });
     }
     setNuevoInv((prev) => ({ ...prev, condicion: texto, funcionEnHecho: texto }));
+  };
+
+  const handleGuardarNuevaCondicion = () => {
+    if (!nuevaCondicionTexto.trim()) return;
+    handleGuardarCondicionTexto(nuevaCondicionTexto);
     setNuevaCondicionTexto('');
     setMostrarNuevaCondicionInput(false);
   };
 
   // Agregar nueva Vía de Solicitud sin duplicados
-  const handleGuardarNuevaVia = () => {
-    if (!nuevaViaTexto.trim()) return;
-    const texto = nuevaViaTexto.trim();
-    const actuales = config.viasSolicitud || ['vía telefónica.', 'vía radial.', 'por escrito.', 'comparecencia personal en guardia.'];
+  const handleGuardarViaTexto = (valor: string) => {
+    const texto = valor.trim();
+    if (!texto) return;
+    const actuales = viasOptions;
     if (!actuales.some((v) => v.toLowerCase() === texto.toLowerCase())) {
-      const updated = [...actuales, texto];
-      if (onSaveConfig) {
-        onSaveConfig({ ...config, viasSolicitud: updated });
-      }
+      onSaveConfig?.({ ...config, viasSolicitud: [...actuales, texto] });
     }
     setFormData((prev) => ({ ...prev, solicitudVia: texto }));
+  };
+
+  const handleGuardarNuevaVia = () => {
+    if (!nuevaViaTexto.trim()) return;
+    handleGuardarViaTexto(nuevaViaTexto);
     setNuevaViaTexto('');
     setMostrarNuevaViaInput(false);
   };
 
   // Agregar nueva Causa / Referencia sin duplicados
-  const handleGuardarNuevaCausa = () => {
-    if (!nuevaCausaTexto.trim()) return;
-    const texto = nuevaCausaTexto.trim();
-    const actuales = config.causasReferencia || ['Sumario Judicial', 'Actuaciones Prevencionales', 'Expediente', 'Causa Penal', 'Oficio Judicial'];
+  const handleGuardarCausaTexto = (valor: string) => {
+    const texto = valor.trim();
+    if (!texto) return;
+    const actuales = config.causasReferencia || causasOptions;
     if (!actuales.some((c) => c.toLowerCase() === texto.toLowerCase())) {
-      const updated = [...actuales, texto];
-      if (onSaveConfig) {
-        onSaveConfig({ ...config, causasReferencia: updated });
-      }
+      onSaveConfig?.({ ...config, causasReferencia: [...actuales, texto] });
     }
     setFormData((prev) => ({ ...prev, referencia: texto }));
+  };
+
+  const handleGuardarNuevaCausa = () => {
+    if (!nuevaCausaTexto.trim()) return;
+    handleGuardarCausaTexto(nuevaCausaTexto);
     setNuevaCausaTexto('');
     setMostrarNuevaCausaInput(false);
   };
@@ -708,11 +824,49 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
       return;
     }
 
+    // Si el usuario escribió una persona en el subformulario pero olvidó pulsar "+ Agregar", incorporarla automáticamente
+    let involucradosFinal = [...formData.involucrados];
+    if (nuevoInv.apellidoYNombre.trim()) {
+      const esPol = Boolean(nuevoInv.esPersonalPolicial);
+      const cond = esPol
+        ? nuevoInv.condicion || 'Personal Policial'
+        : nuevoInv.condicion || nuevoInv.funcionEnHecho || 'Demorado / Aprehendido';
+      const pendienteInv: InvolucradoIntervencion = {
+        id: 'inv-' + Date.now(),
+        apellidoYNombre: nuevoInv.apellidoYNombre.trim().toUpperCase(),
+        dni: nuevoInv.dni.trim(),
+        edad: nuevoInv.edad || 'Mayor',
+        condicion: cond,
+        funcionEnHecho: cond,
+        domicilio: nuevoInv.domicilio,
+        telefono: nuevoInv.telefono,
+        tipoLesion: nuevoInv.tipoLesion,
+        fallecido: Boolean(nuevoInv.fallecido),
+        asistenciaMedica: nuevoInv.tipoLesion !== 'Sin Lesiones' ? nuevoInv.asistenciaMedica : undefined,
+        nosocomioDestino:
+          nuevoInv.tipoLesion !== 'Sin Lesiones' && nuevoInv.asistenciaMedica === 'Trasladado a nosocomio'
+            ? nuevoInv.nosocomioDestino
+            : undefined,
+        esPersonalPolicial: esPol,
+        jerarquia: esPol ? nuevoInv.jerarquia || config.jerarquias[0] || 'Oficial' : undefined,
+        plaza: esPol ? nuevoInv.plaza || 'S/D' : undefined,
+        unidadRegional: esPol
+          ? nuevoInv.unidadRegional || config.unidadesRegionales?.[0] || 'Unidad Regional Cuatro (Laguna Blanca)'
+          : undefined,
+        destino: esPol
+          ? nuevoInv.destino || config.destinosPoliciales?.[0] || config.dependencia || 'División Policía Científica'
+          : undefined,
+        alcohotest: esPol ? nuevoInv.alcohotest || '0.00 g/l (Negativo)' : undefined,
+      };
+      involucradosFinal.push(pendienteInv);
+    }
+
     // Derivar automáticamente estadística de Personal Policial Involucrado desde DEMORADO / PERSONAS INVOLUCRADAS
-    const polInvs = formData.involucrados.filter((i) => i.esPersonalPolicial);
+    const polInvs = involucradosFinal.filter((i) => i.esPersonalPolicial);
     const polSync = syncPersonalPolicialFields(polInvs.map(mapInvolucradoToEfectivo));
     const finalPayload: IntervencionParte = {
       ...formData,
+      involucrados: involucradosFinal,
       ...polSync,
       personalTecnico: {
         peritoAuxiliar: formData.personalTecnico.peritoAuxiliar,
@@ -924,22 +1078,16 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="flex gap-2">
-                  <select
-                    value={formData.hecho}
-                    onChange={(e) => setFormData({ ...formData, hecho: e.target.value })}
-                    className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white font-bold text-blue-950 uppercase"
-                  >
-                    {config.hechosCriminalistica.map((h) => (
-                      <option key={h} value={h}>
-                        {h}
-                      </option>
-                    ))}
-                    {!config.hechosCriminalistica.includes(formData.hecho) && (
-                      <option value={formData.hecho}>{formData.hecho}</option>
-                    )}
-                  </select>
-                </div>
+                <SearchableSelect
+                  value={formData.hecho}
+                  onChange={(val) => setFormData({ ...formData, hecho: val.toUpperCase() })}
+                  options={hechosOptions}
+                  placeholder="Buscar o escribir tipo de hecho..."
+                  allowCustom={true}
+                  onAddOption={handleGuardarHechoTexto}
+                  addOptionLabel="Guardar hecho en catálogo"
+                  required
+                />
               )}
             </div>
 
@@ -983,25 +1131,15 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <select
+                  <SearchableSelect
                     value={formData.solicitudVia}
-                    onChange={(e) => setFormData({ ...formData, solicitudVia: e.target.value })}
-                    className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium"
-                  >
-                    {(config.viasSolicitud || [
-                      'vía telefónica.',
-                      'vía radial.',
-                      'por escrito.',
-                      'comparecencia personal en guardia.',
-                    ]).map((via) => (
-                      <option key={via} value={via}>
-                        {via}
-                      </option>
-                    ))}
-                    {formData.solicitudVia && !(config.viasSolicitud || []).includes(formData.solicitudVia) && (
-                      <option value={formData.solicitudVia}>{formData.solicitudVia}</option>
-                    )}
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, solicitudVia: val })}
+                    options={viasOptions}
+                    placeholder="Buscar vía..."
+                    allowCustom={true}
+                    onAddOption={handleGuardarViaTexto}
+                    addOptionLabel="Guardar vía"
+                  />
                 )}
               </div>
             </div>
@@ -1055,9 +1193,11 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                 label="DEPENDENCIA SOLICITANTE"
                 value={formData.dependencia}
                 onChange={(val) => setFormData({ ...formData, dependencia: val })}
-                options={config.dependenciasPoliciales}
-                placeholder="Buscar o escribir dependencia..."
+                options={config.dependenciasPoliciales || []}
+                placeholder="Buscar o agregar dependencia..."
                 allowCustom={true}
+                onAddOption={handleGuardarDependencia}
+                addOptionLabel="Guardar dependencia en catálogo"
                 required
               />
             </div>
@@ -1080,39 +1220,27 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                     type="text"
                     value={nuevaCausaTexto}
                     onChange={(e) => setNuevaCausaTexto(e.target.value)}
-                    placeholder="Nueva causa / referencia..."
+                    placeholder="Ej. Despiste, Vuelco / Sumario..."
                     className="flex-1 px-2.5 py-1.5 rounded-lg border border-blue-400 bg-white text-xs font-medium"
                   />
                   <button
                     type="button"
                     onClick={handleGuardarNuevaCausa}
-                    className="bg-blue-900 text-white px-3 py-1.5 rounded-lg font-bold text-xs"
+                    className="bg-blue-900 text-white px-3 py-1.5 rounded-lg font-bold text-xs cursor-pointer"
                   >
                     Guardar
                   </button>
                 </div>
               ) : (
-                <div className="flex gap-1.5">
-                  <select
-                    value={formData.referencia || ''}
-                    onChange={(e) => setFormData({ ...formData, referencia: e.target.value })}
-                    className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium"
-                  >
-                    <option value="">-- Seleccionar Causa o Referencia --</option>
-                    {(config.causasReferencia || [
-                      'Sumario Judicial',
-                      'Actuaciones Prevencionales',
-                      'Expediente',
-                      'Causa Penal',
-                      'Oficio Judicial',
-                    ]).map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                    {formData.referencia && !(config.causasReferencia || []).includes(formData.referencia) && (
-                      <option value={formData.referencia}>{formData.referencia}</option>
-                    )}
-                  </select>
-                </div>
+                <SearchableSelect
+                  value={formData.referencia || ''}
+                  onChange={(val) => setFormData({ ...formData, referencia: val })}
+                  options={causasOptions}
+                  placeholder="Buscar causa (ej. Despiste, Vuelco)..."
+                  allowCustom={true}
+                  onAddOption={handleGuardarCausaTexto}
+                  addOptionLabel="Guardar causa en catálogo"
+                />
               )}
             </div>
           </div>
@@ -1208,11 +1336,12 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                 </div>
 
                 {nuevoInv.esPersonalPolicial && personalList.length > 0 && (
-                  <div className="flex items-center gap-1.5">
-                    <UserCheck className="w-3.5 h-3.5 text-blue-700" />
-                    <select
-                      onChange={(e) => {
-                        const p = personalList.find((item) => item.id === e.target.value);
+                  <div className="min-w-[260px]">
+                    <SearchableSelect
+                      size="sm"
+                      value=""
+                      onChange={(id) => {
+                        const p = personalList.find((item) => item.id === id);
                         if (p) {
                           setNuevoInv((prev) => ({
                             ...prev,
@@ -1228,16 +1357,15 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                           }));
                         }
                       }}
-                      defaultValue=""
-                      className="text-[11px] py-1 px-2 border border-blue-300 rounded-md bg-white text-blue-950 font-semibold"
-                    >
-                      <option value="">-- Autocompletar con efectivo de nómina --</option>
-                      {personalList.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.jerarquia} {p.apellidoYNombre} (DNI {p.dni})
-                        </option>
-                      ))}
-                    </select>
+                      options={personalList.map((p) => ({
+                        value: p.id,
+                        label: `${p.jerarquia} ${p.apellidoYNombre}`,
+                        sublabel: `DNI ${p.dni} • Plaza ${p.plaza || 'S/D'}`,
+                      }))}
+                      placeholder="Buscar efectivo de nómina..."
+                      allowCustom={false}
+                      icon={<UserCheck className="w-3.5 h-3.5 text-blue-700" />}
+                    />
                   </div>
                 )}
               </div>
@@ -1252,104 +1380,104 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-0.5">Jerarquía *</label>
-                      <select
+                      <SearchableSelect
+                        size="sm"
+                        label="Jerarquía"
                         value={nuevoInv.jerarquia}
-                        onChange={(e) => setNuevoInv({ ...nuevoInv, jerarquia: e.target.value })}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-bold text-slate-900"
-                      >
-                        {config.jerarquias.map((j) => (
-                          <option key={j} value={j}>{j}</option>
-                        ))}
-                      </select>
+                        onChange={(val) => setNuevoInv({ ...nuevoInv, jerarquia: val })}
+                        options={config.jerarquias || []}
+                        placeholder="Buscar jerarquía..."
+                        allowCustom={true}
+                        onAddOption={(val) => {
+                          if (!config.jerarquias.includes(val)) {
+                            onSaveConfig?.({ ...config, jerarquias: [...config.jerarquias, val] });
+                          }
+                        }}
+                        addOptionLabel="Guardar jerarquía"
+                        required
+                      />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-0.5">Plaza / Carnet Policial *</label>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Plaza / Carnet Policial *</label>
                       <input
                         type="text"
                         placeholder="Ej. 4235 / Carnet 890"
                         value={nuevoInv.plaza}
                         onChange={(e) => setNuevoInv({ ...nuevoInv, plaza: e.target.value })}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono font-bold"
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-mono font-bold"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-0.5">Unidad Regional *</label>
-                      <select
+                      <SearchableSelect
+                        size="sm"
+                        label="Unidad Regional"
                         value={nuevoInv.unidadRegional}
-                        onChange={(e) => setNuevoInv({ ...nuevoInv, unidadRegional: e.target.value })}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-medium text-slate-900"
-                      >
-                        {(config.unidadesRegionales && config.unidadesRegionales.length > 0
-                          ? config.unidadesRegionales
-                          : [
-                              'Unidad Regional Uno (Formosa Capital)',
-                              'Unidad Regional Dos (Pirané)',
-                              'Unidad Regional Tres (Clorinda)',
-                              'Unidad Regional Cuatro (Laguna Blanca)',
-                              'Unidad Regional Cinco (Las Lomitas)',
-                              'Unidad Regional Seis (Ingeniero Juárez)',
-                              'Unidad Regional Siete (General Güemes)'
-                            ]
-                        ).map((ur) => (
-                          <option key={ur} value={ur}>{ur}</option>
-                        ))}
-                      </select>
+                        onChange={(val) => setNuevoInv({ ...nuevoInv, unidadRegional: val })}
+                        options={unidadesRegionalesOptions}
+                        placeholder="Buscar Unidad Regional..."
+                        allowCustom={true}
+                        onAddOption={(val) => {
+                          const actuales = config.unidadesRegionales || [];
+                          if (!actuales.includes(val)) {
+                            onSaveConfig?.({ ...config, unidadesRegionales: [...actuales, val] });
+                          }
+                        }}
+                        addOptionLabel="Guardar UR"
+                        required
+                      />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-0.5">Destino Policial *</label>
-                      <select
+                      <SearchableSelect
+                        size="sm"
+                        label="Destino Policial"
                         value={nuevoInv.destino}
-                        onChange={(e) => setNuevoInv({ ...nuevoInv, destino: e.target.value })}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-medium text-slate-900"
-                      >
-                        {(config.destinosPoliciales && config.destinosPoliciales.length > 0
-                          ? config.destinosPoliciales
-                          : [
-                              'División Policía Científica Laguna Blanca',
-                              'División Investigación Cibercrimen',
-                              'Comisaría Laguna Blanca',
-                              'Comisaría Clorinda',
-                              'Destacamento Riacho He-Hé',
-                              'Comisaría El Espinillo',
-                              'Comisaría Misión Tacaaglé',
-                              'División Comando Radioeléctrico Policial',
-                              'División Tránsito Policial'
-                            ]
-                        ).map((dest) => (
-                          <option key={dest} value={dest}>{dest}</option>
-                        ))}
-                      </select>
+                        onChange={(val) => setNuevoInv({ ...nuevoInv, destino: val })}
+                        options={destinosOptions}
+                        placeholder="Buscar destino..."
+                        allowCustom={true}
+                        onAddOption={(val) => {
+                          const actuales = config.destinosPoliciales || [];
+                          if (!actuales.includes(val)) {
+                            onSaveConfig?.({ ...config, destinosPoliciales: [...actuales, val] });
+                          }
+                        }}
+                        addOptionLabel="Guardar destino"
+                        required
+                      />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1 border-t border-slate-200">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-0.5">Alcohotest *</label>
-                      <select
+                      <SearchableSelect
+                        size="sm"
+                        label="Alcohotest"
                         value={nuevoInv.alcohotest}
-                        onChange={(e) => setNuevoInv({ ...nuevoInv, alcohotest: e.target.value })}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-bold text-slate-900"
-                      >
-                        <option value="0.00 g/l (Negativo)">0.00 g/l (Negativo)</option>
-                        <option value="Positivo (Mayor a 0.00 g/l)">Positivo (Mayor a 0.00 g/l)</option>
-                        <option value="No se realizó">No se realizó</option>
-                        <option value="Extracción sanguínea en nosocomio">Extracción sanguínea en nosocomio</option>
-                        <option value="Se negó a realizar el test">Se negó a realizar el test</option>
-                      </select>
+                        onChange={(val) => setNuevoInv({ ...nuevoInv, alcohotest: val })}
+                        options={[
+                          '0.00 g/l (Negativo)',
+                          'Positivo (Mayor a 0.00 g/l)',
+                          'No se realizó',
+                          'Extracción sanguínea en nosocomio',
+                          'Se negó a realizar el test',
+                        ]}
+                        placeholder="Buscar resultado..."
+                        allowCustom={true}
+                        required
+                      />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-0.5">Valor exacto / Observación Alcohotest</label>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Valor exacto / Observación Alcohotest</label>
                       <input
                         type="text"
                         value={nuevoInv.alcohotest}
                         onChange={(e) => setNuevoInv({ ...nuevoInv, alcohotest: e.target.value })}
                         placeholder="Ej. 0.00 g/l o valor detectado"
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
                       />
                     </div>
                   </div>
@@ -1364,12 +1492,12 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                     placeholder="DNI"
                     value={nuevoInv.dni}
                     onChange={(e) => setNuevoInv({ ...nuevoInv, dni: e.target.value })}
-                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono text-xs"
+                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
                   />
                   <button
                     type="button"
                     onClick={handleBuscarPersonaPorDNI}
-                    className="px-2 py-1.5 bg-blue-900 hover:bg-blue-950 text-white rounded font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs"
+                    className="px-2 py-1.5 bg-blue-900 hover:bg-blue-950 text-white rounded-lg font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs"
                     title="Buscar en registros de personas por DNI y autocompletar"
                   >
                     <Search className="w-3.5 h-3.5" />
@@ -1383,7 +1511,7 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                     placeholder="Apellido y Nombre *"
                     value={nuevoInv.apellidoYNombre}
                     onChange={(e) => setNuevoInv({ ...nuevoInv, apellidoYNombre: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white text-xs font-bold"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold"
                   />
                 </div>
 
@@ -1393,27 +1521,24 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                     placeholder="Edad"
                     value={nuevoInv.edad}
                     onChange={(e) => setNuevoInv({ ...nuevoInv, edad: e.target.value })}
-                    className="w-full px-2 py-1.5 rounded border border-slate-300 bg-white text-xs text-center"
+                    className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-center"
                   />
                 </div>
 
                 <div className="sm:col-span-3 min-w-0">
-                  <select
+                  <SearchableSelect
+                    size="sm"
                     value={nuevoInv.condicion}
-                    onChange={(e) =>
-                      setNuevoInv({ ...nuevoInv, condicion: e.target.value, funcionEnHecho: e.target.value })
-                    }
-                    className="w-full px-2 py-1.5 rounded border border-slate-300 bg-white font-semibold text-slate-800 text-xs"
-                  >
-                    {nuevoInv.esPersonalPolicial && (
-                      <option value="Personal Policial">Personal Policial Involucrado</option>
-                    )}
-                    {listaCondiciones.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setNuevoInv({ ...nuevoInv, condicion: val, funcionEnHecho: val })}
+                    options={[
+                      ...(nuevoInv.esPersonalPolicial ? ['Personal Policial'] : []),
+                      ...listaCondiciones,
+                    ]}
+                    placeholder="Condición / Rol..."
+                    allowCustom={true}
+                    onAddOption={handleGuardarCondicionTexto}
+                    addOptionLabel="Guardar condición"
+                  />
                 </div>
               </div>
 
@@ -1424,23 +1549,14 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                     <Activity className="w-3.5 h-3.5 text-red-600" />
                     <span>Tipo de Lesión (Normado) *</span>
                   </label>
-                  <select
+                  <SearchableSelect
+                    size="sm"
                     value={nuevoInv.tipoLesion}
-                    onChange={(e) =>
-                      setNuevoInv({ ...nuevoInv, tipoLesion: e.target.value as TipoLesionPolicial })
-                    }
-                    className={`w-full px-2.5 py-1.5 border rounded text-xs font-bold ${
-                      esTipoLesionADeterminar(nuevoInv.tipoLesion)
-                        ? 'border-amber-500 bg-amber-50 text-amber-950'
-                        : 'border-slate-300 bg-white text-slate-900'
-                    }`}
-                  >
-                    <option value="Sin Lesiones">Sin Lesiones</option>
-                    <option value="Leves">Leves</option>
-                    <option value="Graves">Graves</option>
-                    <option value="Gravísimas">Gravísimas</option>
-                    <option value="A Determinar">A Determinar (Falta precisar)</option>
-                  </select>
+                    onChange={(val) => setNuevoInv({ ...nuevoInv, tipoLesion: val as TipoLesionPolicial })}
+                    options={['Sin Lesiones', 'Leves', 'Graves', 'Gravísimas', 'A Determinar']}
+                    placeholder="Tipo de lesión..."
+                    allowCustom={false}
+                  />
                   {esTipoLesionADeterminar(nuevoInv.tipoLesion) && (
                     <span className="block text-[10px] font-bold text-amber-800 mt-1">
                       Aviso: Quedará remarcada como pendiente de precisar lesión.
@@ -1465,19 +1581,15 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                 {nuevoInv.tipoLesion !== 'Sin Lesiones' ? (
                   <>
                     <div className="sm:col-span-3">
-                      <label className="block font-bold text-amber-900 text-[11px] mb-1">
-                        Asistencia Médica *
-                      </label>
-                      <select
+                      <SearchableSelect
+                        size="sm"
+                        label="Asistencia Médica *"
                         value={nuevoInv.asistenciaMedica}
-                        onChange={(e) =>
-                          setNuevoInv({ ...nuevoInv, asistenciaMedica: e.target.value as TipoAsistenciaMedica })
-                        }
-                        className="w-full px-2.5 py-1.5 border border-amber-300 rounded bg-amber-50 text-xs font-semibold text-amber-950"
-                      >
-                        <option value="Asistido en el lugar">Asistido en el lugar</option>
-                        <option value="Trasladado a nosocomio">Trasladado a nosocomio</option>
-                      </select>
+                        onChange={(val) => setNuevoInv({ ...nuevoInv, asistenciaMedica: val as TipoAsistenciaMedica })}
+                        options={['Asistido en el lugar', 'Trasladado a nosocomio']}
+                        placeholder="Asistencia..."
+                        allowCustom={false}
+                      />
                     </div>
 
                     <div className="sm:col-span-3">
@@ -1582,36 +1694,36 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                             : `Lesión: ${inv.tipoLesion || 'Sin Lesiones'}`}
                         </span>
                         {!isReadOnly && (
-                          <select
-                            value={inv.tipoLesion || 'Sin Lesiones'}
-                            onChange={(e) => {
-                              const nuevaLesion = e.target.value as TipoLesionPolicial;
-                              setFormData((prev) => {
-                                const updatedInvs = prev.involucrados.map((item) =>
-                                  item.id === inv.id ? { ...item, tipoLesion: nuevaLesion } : item
-                                );
-                                const polInvs = updatedInvs.filter((i) => i.esPersonalPolicial);
-                                const polSync = syncPersonalPolicialFields(polInvs.map(mapInvolucradoToEfectivo));
-                                return {
-                                  ...prev,
-                                  involucrados: updatedInvs,
-                                  ...polSync,
-                                };
-                              });
-                            }}
-                            title="Actualizar tipo de lesión del involucrado"
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
-                              esPendienteLesion
-                                ? 'bg-white border-amber-500 text-amber-950'
-                                : 'bg-white border-slate-300 text-slate-700'
-                            }`}
-                          >
-                            <option value="Sin Lesiones">Sin Lesiones</option>
-                            <option value="Leves">Leves</option>
-                            <option value="Graves">Graves</option>
-                            <option value="Gravísimas">Gravísimas</option>
-                            <option value="A Determinar">A Determinar</option>
-                          </select>
+                          <div className="w-40">
+                            <SearchableSelect
+                              size="sm"
+                              allowCustom={false}
+                              value={inv.tipoLesion || 'Sin Lesiones'}
+                              onChange={(val) => {
+                                const nuevaLesion = val as TipoLesionPolicial;
+                                setFormData((prev) => {
+                                  const updatedInvs = prev.involucrados.map((item) =>
+                                    item.id === inv.id ? { ...item, tipoLesion: nuevaLesion } : item
+                                  );
+                                  const polInvs = updatedInvs.filter((i) => i.esPersonalPolicial);
+                                  const polSync = syncPersonalPolicialFields(polInvs.map(mapInvolucradoToEfectivo));
+                                  return {
+                                    ...prev,
+                                    involucrados: updatedInvs,
+                                    ...polSync,
+                                  };
+                                });
+                              }}
+                              options={[
+                                'Sin Lesiones',
+                                'Leves',
+                                'Graves',
+                                'Gravísimas',
+                                'A Determinar',
+                              ]}
+                              placeholder="Lesión..."
+                            />
+                          </div>
                         )}
                         {inv.fallecido && (
                           <span className="bg-slate-900 text-white px-1.5 py-0.5 rounded text-[10px] font-bold">
@@ -1875,35 +1987,38 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
               </div>
 
               <div className="sm:col-span-2">
-                <select
+                <SearchableSelect
+                  size="sm"
                   value={otroGrupoRolDestino}
-                  onChange={(e) => setOtroGrupoRolDestino(e.target.value as 'peritoAuxiliar' | 'choferFotografo')}
-                  className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-[11px] font-bold text-blue-950"
-                >
-                  <option value="peritoAuxiliar">P/ Perito - Auxiliar</option>
-                  <option value="choferFotografo">P/ Chofer / Fotóg.</option>
-                </select>
+                  onChange={(val) => setOtroGrupoRolDestino(val as 'peritoAuxiliar' | 'choferFotografo')}
+                  options={[
+                    { value: 'peritoAuxiliar', label: 'P/ Perito - Auxiliar' },
+                    { value: 'choferFotografo', label: 'P/ Chofer / Fotóg.' },
+                  ]}
+                  placeholder="Rol..."
+                  allowCustom={false}
+                />
               </div>
 
               <div className="sm:col-span-3">
-                <select
+                <SearchableSelect
+                  size="sm"
                   value={otroGrupoFiltroId}
-                  onChange={(e) => setOtroGrupoFiltroId(e.target.value)}
-                  className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-[11px] text-slate-700"
-                >
-                  <option value="todos">Todos los Grupos ({personalList.length})</option>
-                  {gruposList.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.nombre}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setOtroGrupoFiltroId(val || 'todos')}
+                  options={[
+                    { value: 'todos', label: `Todos los Grupos (${personalList.length})` },
+                    ...gruposList.map((g) => ({ value: g.id, label: g.nombre })),
+                  ]}
+                  placeholder="Filtrar grupo..."
+                  allowCustom={false}
+                />
               </div>
 
               <div className="sm:col-span-3">
-                <select
-                  onChange={(e) => {
-                    const sel = e.target.value;
+                <SearchableSelect
+                  size="sm"
+                  value=""
+                  onChange={(sel) => {
                     if (!sel) return;
                     setFormData((prev) => ({
                       ...prev,
@@ -1912,12 +2027,8 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                         [otroGrupoRolDestino]: sel,
                       },
                     }));
-                    e.target.value = '';
                   }}
-                  className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-[11px] text-slate-800 font-medium"
-                >
-                  <option value="">+ Asignar efectivo...</option>
-                  {personalList
+                  options={personalList
                     .filter((p) => {
                       if (otroGrupoFiltroId === 'todos') return true;
                       const gObj = gruposList.find((g) => g.id === otroGrupoFiltroId);
@@ -1927,12 +2038,14 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                         (p.seccionGrupo && p.seccionGrupo.toLowerCase() === gObj.nombre.toLowerCase())
                       );
                     })
-                    .map((p) => (
-                      <option key={p.id} value={`${p.jerarquia} ${p.apellidoYNombre}`}>
-                        {p.jerarquia} {p.apellidoYNombre} ({p.seccionGrupo || 'Nómina'})
-                      </option>
-                    ))}
-                </select>
+                    .map((p) => ({
+                      value: `${p.jerarquia} ${p.apellidoYNombre}`,
+                      label: `${p.jerarquia} ${p.apellidoYNombre}`,
+                      sublabel: p.seccionGrupo || 'Nómina',
+                    }))}
+                  placeholder="+ Buscar efectivo..."
+                  allowCustom={false}
+                />
               </div>
             </div>
 
@@ -2089,10 +2202,10 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                         </label>
 
                         {formData.involucrados.length > 0 && (
-                          <select
+                          <SearchableSelect
+                            size="sm"
                             value={v.choferInvolucradoId || ''}
-                            onChange={(e) => {
-                              const selId = e.target.value;
+                            onChange={(selId) => {
                               if (!selId || selId === 'manual') {
                                 const list = [...(formData.vehiculosSiniestro || [])];
                                 list[idx] = {
@@ -2118,17 +2231,17 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                                 }
                               }
                             }}
-                            className="w-full px-2 py-1 rounded border border-blue-300 bg-blue-50/70 text-xs font-semibold text-blue-950 focus:bg-white"
-                          >
-                            <option value="">-- Seleccionar Chofer de Personas Involucradas --</option>
-                            {formData.involucrados.map((inv) => (
-                              <option key={inv.id} value={inv.id}>
-                                {inv.esPersonalPolicial ? '👮 Efectivo: ' : '👤 '}
-                                {inv.apellidoYNombre} ({inv.condicion || inv.funcionEnHecho}) - DNI: {inv.dni || 'S/D'}
-                              </option>
-                            ))}
-                            <option value="manual">Otro / Escribir manualmente...</option>
-                          </select>
+                            options={[
+                              ...formData.involucrados.map((inv) => ({
+                                value: inv.id,
+                                label: `${inv.esPersonalPolicial ? '[POL] ' : ''}${inv.apellidoYNombre}`,
+                                sublabel: `${inv.condicion || inv.funcionEnHecho} • DNI ${inv.dni || 'S/D'}`,
+                              })),
+                              { value: 'manual', label: 'Otro / Escribir manualmente...' },
+                            ]}
+                            placeholder="Buscar chofer de involucrados..."
+                            allowCustom={false}
+                          />
                         )}
 
                         <input
@@ -2180,7 +2293,8 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                         <label className="block text-[11px] font-bold text-slate-700 mb-0.5">
                           TIPO DE LESIONES DEL CONDUCTOR/OCUPANTES *
                         </label>
-                        <select
+                        <SearchableSelect
+                          size="sm"
                           value={
                             esTipoLesionADeterminar(v.lesiones)
                               ? 'A Determinar'
@@ -2192,8 +2306,7 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                               ? 'Leves'
                               : 'Sin Lesiones'
                           }
-                          onChange={(e) => {
-                            const tipo = e.target.value;
+                          onChange={(tipo) => {
                             if (tipo === 'Sin Lesiones') {
                               handleUpdateVehiculo(idx, 'lesiones', 'Sin Lesiones');
                             } else if (tipo === 'A Determinar') {
@@ -2202,18 +2315,16 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                               handleUpdateVehiculo(idx, 'lesiones', `${tipo} (Asistido en el lugar)`);
                             }
                           }}
-                          className={`w-full px-2 py-1 rounded border text-xs font-bold ${
-                            esTipoLesionADeterminar(v.lesiones)
-                              ? 'border-amber-500 bg-white text-amber-950'
-                              : 'border-slate-300 text-slate-900 bg-white'
-                          }`}
-                        >
-                          <option value="Sin Lesiones">Sin Lesiones</option>
-                          <option value="Leves">Leves</option>
-                          <option value="Graves">Graves</option>
-                          <option value="Gravísimas">Gravísimas</option>
-                          <option value="A Determinar">A Determinar (Falta precisar)</option>
-                        </select>
+                          options={[
+                            { value: 'Sin Lesiones', label: 'Sin Lesiones' },
+                            { value: 'Leves', label: 'Leves' },
+                            { value: 'Graves', label: 'Graves' },
+                            { value: 'Gravísimas', label: 'Gravísimas' },
+                            { value: 'A Determinar', label: 'A Determinar (Falta precisar)' },
+                          ]}
+                          placeholder="Seleccionar lesión..."
+                          allowCustom={false}
+                        />
                         {esTipoLesionADeterminar(v.lesiones) && (
                           <span className="block text-[10px] font-bold text-amber-800 mt-1">
                             ⚠ Falta precisar tipo de lesión (quedará remarcada).
@@ -2226,25 +2337,30 @@ export const IntervencionModal: React.FC<IntervencionModalProps> = ({
                           <label className="block text-[11px] font-bold text-amber-900 mb-0.5">
                             ASISTENCIA MÉDICA Y DETALLE *
                           </label>
-                          <div className="flex gap-1.5">
-                            <select
-                              value={v.lesiones.includes('trasladado') || v.lesiones.includes('Trasladado') ? 'Trasladado a nosocomio' : 'Asistido en el lugar'}
-                              onChange={(e) => {
-                                const asist = e.target.value;
-                                const tipoLesion = esTipoLesionADeterminar(v.lesiones)
-                                  ? 'A Determinar'
-                                  : v.lesiones.includes('Gravísimas')
-                                  ? 'Gravísimas'
-                                  : v.lesiones.includes('Graves')
-                                  ? 'Graves'
-                                  : 'Leves';
-                                handleUpdateVehiculo(idx, 'lesiones', `${tipoLesion} (${asist})`);
-                              }}
-                              className="px-2 py-1 rounded border border-amber-300 text-xs bg-amber-50 font-semibold"
-                            >
-                              <option value="Asistido en el lugar">Asistido en el lugar</option>
-                              <option value="Trasladado a nosocomio">Trasladado a nosocomio</option>
-                            </select>
+                          <div className="flex gap-1.5 items-start">
+                            <div className="w-48 shrink-0">
+                              <SearchableSelect
+                                size="sm"
+                                value={
+                                  v.lesiones.includes('trasladado') || v.lesiones.includes('Trasladado')
+                                    ? 'Trasladado a nosocomio'
+                                    : 'Asistido en el lugar'
+                                }
+                                onChange={(asist) => {
+                                  const tipoLesion = esTipoLesionADeterminar(v.lesiones)
+                                    ? 'A Determinar'
+                                    : v.lesiones.includes('Gravísimas')
+                                    ? 'Gravísimas'
+                                    : v.lesiones.includes('Graves')
+                                    ? 'Graves'
+                                    : 'Leves';
+                                  handleUpdateVehiculo(idx, 'lesiones', `${tipoLesion} (${asist})`);
+                                }}
+                                options={['Asistido en el lugar', 'Trasladado a nosocomio']}
+                                placeholder="Asistencia..."
+                                allowCustom={false}
+                              />
+                            </div>
                             <input
                               type="text"
                               value={v.lesiones}

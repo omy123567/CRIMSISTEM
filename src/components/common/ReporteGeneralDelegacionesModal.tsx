@@ -7,6 +7,7 @@ import {
   generarPdfReporteGeneralDelegaciones,
 } from '../../services/reportesGeneralesService';
 import { Building2, Calendar, CheckSquare, Download, FileBarChart2, Globe, Square, X } from 'lucide-react';
+import { SearchableSelect } from './SearchableSelect';
 
 interface ReporteGeneralDelegacionesModalProps {
   isOpen: boolean;
@@ -171,17 +172,16 @@ export const ReporteGeneralDelegacionesModal: React.FC<ReporteGeneralDelegacione
               <FileBarChart2 className="w-4 h-4 text-blue-800" />
               <span>2. Módulo o Consolidado a Reportar</span>
             </label>
-            <select
+            <SearchableSelect
+              allowCustom={false}
               value={selectedModulo}
-              onChange={(e) => setSelectedModulo(e.target.value as ModuloReporteGeneralId)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              {MODULOS_REPORTE_GENERAL.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setSelectedModulo((val || 'consolidado') as ModuloReporteGeneralId)}
+              options={MODULOS_REPORTE_GENERAL.map((m) => ({
+                value: m.id,
+                label: m.label,
+                subtitle: m.desc,
+              }))}
+            />
             <p className="text-[11px] text-slate-500">{selectedModuloMeta.desc}</p>
           </div>
 

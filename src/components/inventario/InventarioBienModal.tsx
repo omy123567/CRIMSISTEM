@@ -329,18 +329,14 @@ export const InventarioBienModal: React.FC<InventarioBienModalProps> = ({
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">Categoría *</label>
-                <select
+                <SearchableSelect
+                  label="Categoría"
+                  required
                   value={categoria}
-                  onChange={(e) => setCategoria(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800/30 focus:border-blue-800"
-                >
-                  {CATEGORIAS_INVENTARIO.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setCategoria(val)}
+                  options={CATEGORIAS_INVENTARIO}
+                  allowCustom={false}
+                />
               </div>
             </div>
 
@@ -395,71 +391,48 @@ export const InventarioBienModal: React.FC<InventarioBienModalProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Unidad</label>
-                <input
-                  type="text"
-                  list="inv-unidades-list"
+                <SearchableSelect
+                  label="Unidad"
                   value={unidad}
-                  onChange={(e) => setUnidad(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800/30 focus:border-blue-800"
+                  onChange={(val) => setUnidad(val)}
+                  options={UNIDADES_SUGERIDAS}
+                  placeholder="Unidad, Juego, Kit..."
+                  allowCustom={true}
                 />
-                <datalist id="inv-unidades-list">
-                  {UNIDADES_SUGERIDAS.map((u) => (
-                    <option key={u} value={u} />
-                  ))}
-                </datalist>
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Estado Conservación</label>
-                <select
+                <SearchableSelect
+                  label="Estado Conservación"
                   value={estadoConservacion}
-                  onChange={(e) => setEstadoConservacion(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800/30 focus:border-blue-800"
-                >
-                  {ESTADOS_CONSERVACION.map((est) => (
-                    <option key={est} value={est}>
-                      {est}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setEstadoConservacion(val)}
+                  options={ESTADOS_CONSERVACION}
+                  allowCustom={false}
+                />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Situación Patrimonial</label>
-                <select
+                <SearchableSelect
+                  label="Situación Patrimonial"
                   value={situacionPatrimonial}
-                  onChange={(e) => setSituacionPatrimonial(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800/30 focus:border-blue-800"
-                >
-                  {SITUACIONES_PATRIMONIALES.map((sit) => (
-                    <option key={sit} value={sit}>
-                      {sit}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setSituacionPatrimonial(val)}
+                  options={SITUACIONES_PATRIMONIALES}
+                  allowCustom={false}
+                />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Ubicación / Sector en Dependencia *
-                </label>
-                <input
-                  type="text"
-                  list="inv-sectores-list"
-                  value={ubicacionSector}
-                  onChange={(e) => setUbicacionSector(e.target.value)}
+                <SearchableSelect
+                  label="Ubicación / Sector en Dependencia"
                   required
+                  value={ubicacionSector}
+                  onChange={(val) => setUbicacionSector(val)}
+                  options={SECTORES_SUGERIDOS}
                   placeholder="Ej. Oficina de Jefatura, Sala de Pericias..."
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800/30 focus:border-blue-800"
+                  allowCustom={true}
                 />
-                <datalist id="inv-sectores-list">
-                  {SECTORES_SUGERIDOS.map((s) => (
-                    <option key={s} value={s} />
-                  ))}
-                </datalist>
               </div>
 
               <div>

@@ -37,6 +37,7 @@ import {
   triggerSafeFileDownload,
 } from '../../utils/documentExtractUtils';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
+import { SearchableSelect } from '../common/SearchableSelect';
 import {
   X,
   FileText,
@@ -819,28 +820,28 @@ export const MemoNotaModal: React.FC<MemoNotaModalProps> = ({
               </div>
 
               {filteredFoliosForSelector.length > 0 ? (
-                <select
+                <SearchableSelect
+                  allowCustom={false}
                   value={folioId}
-                  onChange={(e) => handleLinkFolio(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-blue-200 rounded-lg text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">
-                    -- Seleccionar folio ya asignado en Control de Folios (opcional) --
-                  </option>
-                  {filteredFoliosForSelector.slice(0, 150).map((f) => {
-                    const ser = seriesList.find((s) => s.id === f.serieId);
-                    const linkedOther = findMemoForFolio(f, memosList, seriesList);
-                    const isLinkedToOther =
-                      Boolean(linkedOther) && linkedOther?.id !== editingItem?.id;
-                    return (
-                      <option key={f.id} value={f.id}>
-                        [{ser?.nombre || f.categoriaDocumento}] #{f.numero} ·{' '}
-                        {f.caratulaPersonalizada || f.codigoCaratula} — {f.asunto} ({f.fechaAsignacion}){' '}
-                        {isLinkedToOther ? '[Ya vinculado]' : '[Disponible]'}
-                      </option>
-                    );
-                  })}
-                </select>
+                  onChange={handleLinkFolio}
+                  options={[
+                    {
+                      value: '',
+                      label: '-- Seleccionar folio ya asignado en Control de Folios (opcional) --',
+                    },
+                    ...filteredFoliosForSelector.slice(0, 150).map((f) => {
+                      const ser = seriesList.find((s) => s.id === f.serieId);
+                      const linkedOther = findMemoForFolio(f, memosList, seriesList);
+                      const isLinkedToOther =
+                        Boolean(linkedOther) && linkedOther?.id !== editingItem?.id;
+                      return {
+                        value: f.id,
+                        label: `[${ser?.nombre || f.categoriaDocumento}] #${f.numero} · ${f.caratulaPersonalizada || f.codigoCaratula} — ${f.asunto} (${f.fechaAsignacion}) ${isLinkedToOther ? '[Ya vinculado]' : '[Disponible]'}`,
+                      };
+                    }),
+                  ]}
+                  placeholder="Buscar folio asignado..."
+                />
               ) : (
                 matchedSerie && (
                   <div className="text-[11px] text-blue-900 bg-white/80 border border-blue-200/80 rounded-lg px-3 py-1.5">
@@ -911,18 +912,16 @@ export const MemoNotaModal: React.FC<MemoNotaModalProps> = ({
                     </button>
                   )}
                 </div>
-                <select
+                <SearchableSelect
+                  allowCustom={true}
                   value={tipo}
-                  onChange={(e) => handleTipoChange(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                  required
-                >
-                  {visibleTiposOptions.map((opt) => (
-                    <option key={opt.key} value={opt.nombre}>
-                      {opt.nombre}
-                    </option>
-                  ))}
-                </select>
+                  onChange={handleTipoChange}
+                  options={visibleTiposOptions.map((opt) => ({
+                    value: opt.nombre,
+                    label: opt.nombre,
+                  }))}
+                  placeholder="Seleccionar o buscar tipo / serie..."
+                />
               </div>
 
               {/* N° Folio / Memo */}
@@ -1152,32 +1151,24 @@ export const MemoNotaModal: React.FC<MemoNotaModalProps> = ({
 
             <div>
               <label className="font-bold text-slate-800 block mb-1">Estado</label>
-              <select
+              <SearchableSelect
+                allowCustom={false}
                 value={estado}
-                onChange={(e) => setEstado(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-              >
-                {ESTADOS_MEMO.map((est) => (
-                  <option key={est} value={est}>
-                    {est}
-                  </option>
-                ))}
-              </select>
+                onChange={setEstado}
+                options={ESTADOS_MEMO}
+                placeholder="Estado..."
+              />
             </div>
 
             <div>
               <label className="font-bold text-slate-800 block mb-1">Prioridad / Carácter</label>
-              <select
+              <SearchableSelect
+                allowCustom={false}
                 value={prioridad}
-                onChange={(e) => setPrioridad(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-              >
-                {PRIORIDADES_MEMO.map((pr) => (
-                  <option key={pr} value={pr}>
-                    {pr}
-                  </option>
-                ))}
-              </select>
+                onChange={setPrioridad}
+                options={[...PRIORIDADES_MEMO]}
+                placeholder="Prioridad..."
+              />
             </div>
           </div>
 

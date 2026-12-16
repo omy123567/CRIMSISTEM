@@ -72,6 +72,8 @@ import {
 } from '../../services/apiService';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { LicenciaModal } from './LicenciaModal';
 import { InterrumpirLicenciaModal } from './InterrumpirLicenciaModal';
 import { getCrudPermissions } from '../../utils/permisosUtils';
@@ -538,6 +540,10 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
       .sort((a, b) => a.fecha.localeCompare(b.fecha));
   }, [feriados, feriadoYearFilter, feriadoTipoFilter, feriadoSearch]);
 
+  const licenciasPagination = usePagination(filteredLicencias, 20);
+  const saldosPagination = usePagination(saldosMatrix, 20);
+  const feriadosPagination = usePagination(filteredFeriados, 20);
+
   const handleToggleVencido = async (
     personal: Personal,
     anio: number,
@@ -766,21 +772,20 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
       );
     }
     return (
-      <div className="relative">
-        <Building2 className="w-3.5 h-3.5 text-blue-900 absolute left-3 top-2.5 pointer-events-none" />
-        <select
-          value={effectiveDelegacionFilter}
-          onChange={(e) => setDelegacionFilter(e.target.value)}
-          className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800"
-        >
-          <option value="todas">Todas las Delegaciones</option>
-          {delegacionesPermitidas.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.ciudad ? `${d.siglas} (${d.ciudad})` : d.nombre}
-            </option>
-          ))}
-        </select>
-      </div>
+      <SearchableSelect
+        value={effectiveDelegacionFilter}
+        onChange={(val) => setDelegacionFilter(val || 'todas')}
+        allowCustom={false}
+        size="sm"
+        placeholder="Seleccionar delegación..."
+        options={[
+          { value: 'todas', label: 'Todas las Delegaciones' },
+          ...delegacionesPermitidas.map((d) => ({
+            value: d.id,
+            label: d.ciudad ? `${d.siglas} (${d.ciudad})` : d.nombre,
+          })),
+        ]}
+      />
     );
   };
 
@@ -938,46 +943,48 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
 
               {renderFiltroDelegacion()}
 
-              <div className="relative">
-                <User className="w-3.5 h-3.5 text-blue-900 absolute left-3 top-2.5 pointer-events-none" />
-                <select
-                  value={selectedPersonalFilter}
-                  onChange={(e) => setSelectedPersonalFilter(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800"
-                >
-                  <option value="todos">Todo el personal ({scopedPersonal.length})</option>
-                  {scopedPersonal.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.jerarquia} — {p.apellidoYNombre}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <SearchableSelect
+                value={selectedPersonalFilter}
+                onChange={(val) => setSelectedPersonalFilter(val || 'todos')}
+                allowCustom={false}
+                size="sm"
+                placeholder="Filtrar por personal..."
+                options={[
+                  { value: 'todos', label: `Todo el personal (${scopedPersonal.length})` },
+                  ...scopedPersonal.map((p) => ({
+                    value: p.id,
+                    label: `${p.jerarquia} — ${p.apellidoYNombre}`,
+                    subtitle: `DNI ${p.dni}`,
+                  })),
+                ]}
+              />
 
-              <select
+              <SearchableSelect
                 value={filtroTipo}
-                onChange={(e) => setFiltroTipo(e.target.value)}
-                className="px-3 py-2 rounded-lg border border-slate-300 bg-white"
-              >
-                <option value="todos">Todos los Tipos de Licencia</option>
-                {tiposLicencia.map((t) => (
-                  <option key={t.id} value={t.nombre}>
-                    {t.nombre}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setFiltroTipo(val || 'todos')}
+                allowCustom={false}
+                size="sm"
+                placeholder="Tipo de Licencia..."
+                options={[
+                  { value: 'todos', label: 'Todos los Tipos de Licencia' },
+                  ...tiposLicencia.map((t) => ({ value: t.nombre, label: t.nombre })),
+                ]}
+              />
 
-              <select
+              <SearchableSelect
                 value={filtroEstado}
-                onChange={(e) => setFiltroEstado(e.target.value as any)}
-                className="px-3 py-2 rounded-lg border border-slate-300 bg-white"
-              >
-                <option value="todos">Todos los Estados</option>
-                <option value="vigente">En Curso Hoy</option>
-                <option value="programada">Programadas</option>
-                <option value="finalizada">Finalizadas</option>
-                <option value="interrumpida">Interrumpidas (Art. 15)</option>
-              </select>
+                onChange={(val) => setFiltroEstado((val || 'todos') as any)}
+                allowCustom={false}
+                size="sm"
+                placeholder="Estado..."
+                options={[
+                  { value: 'todos', label: 'Todos los Estados' },
+                  { value: 'vigente', label: 'En Curso Hoy' },
+                  { value: 'programada', label: 'Programadas' },
+                  { value: 'finalizada', label: 'Finalizadas' },
+                  { value: 'interrumpida', label: 'Interrumpidas (Art. 15)' },
+                ]}
+              />
 
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-semibold text-slate-600 shrink-0">Salida desde:</span>
@@ -1028,7 +1035,7 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
                     </td>
                   </tr>
                 ) : (
-                  filteredLicencias.map((lic) => {
+                  licenciasPagination.paginatedItems.map((lic) => {
                     const est = getEstadoLicencia(lic);
                     const delName =
                       delegacionNameMap.get(
@@ -1183,6 +1190,17 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            currentPage={licenciasPagination.currentPage}
+            totalPages={licenciasPagination.totalPages}
+            pageSize={licenciasPagination.pageSize}
+            totalItems={licenciasPagination.totalItems}
+            startIndex={licenciasPagination.startIndex}
+            endIndex={licenciasPagination.endIndex}
+            onPageChange={licenciasPagination.setCurrentPage}
+            onPageSizeChange={licenciasPagination.setPageSize}
+            itemLabel="licencias"
+          />
         </div>
       )}
 
@@ -1261,19 +1279,23 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
               {renderFiltroDelegacion()}
 
               <div className="flex items-center gap-2">
-                <User className="w-4 h-4 text-blue-900 shrink-0" />
-                <select
-                  value={selectedPersonalFilter}
-                  onChange={(e) => setSelectedPersonalFilter(e.target.value)}
-                  className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800"
-                >
-                  <option value="todos">Todo el personal ({scopedPersonal.length})</option>
-                  {scopedPersonal.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.jerarquia} — {p.apellidoYNombre} (DNI {p.dni})
-                    </option>
-                  ))}
-                </select>
+                <div className="flex-1">
+                  <SearchableSelect
+                    value={selectedPersonalFilter}
+                    onChange={(val) => setSelectedPersonalFilter(val || 'todos')}
+                    allowCustom={false}
+                    size="sm"
+                    placeholder="Filtrar por personal..."
+                    options={[
+                      { value: 'todos', label: `Todo el personal (${scopedPersonal.length})` },
+                      ...scopedPersonal.map((p) => ({
+                        value: p.id,
+                        label: `${p.jerarquia} — ${p.apellidoYNombre}`,
+                        subtitle: `DNI ${p.dni}`,
+                      })),
+                    ]}
+                  />
+                </div>
                 {selectedPersonalFilter !== 'todos' && (
                   <button
                     type="button"
@@ -1366,7 +1388,7 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
                     </td>
                   </tr>
                 ) : (
-                  saldosMatrix.map((row) => (
+                  saldosPagination.paginatedItems.map((row) => (
                     <tr key={row.personal.id} className="hover:bg-slate-50">
                       <td className="py-2.5 px-3 sticky left-0 bg-white z-10 border-r border-slate-100">
                         <div className="text-[10px] font-bold text-blue-900 uppercase">{row.personal.jerarquia}</div>
@@ -1519,6 +1541,17 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
               )}
             </table>
           </div>
+          <PaginationBar
+            currentPage={saldosPagination.currentPage}
+            totalPages={saldosPagination.totalPages}
+            pageSize={saldosPagination.pageSize}
+            totalItems={saldosPagination.totalItems}
+            startIndex={saldosPagination.startIndex}
+            endIndex={saldosPagination.endIndex}
+            onPageChange={saldosPagination.setCurrentPage}
+            onPageSizeChange={saldosPagination.setPageSize}
+            itemLabel="efectivos"
+          />
         </div>
       )}
 
@@ -1717,19 +1750,14 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
                   className="w-full px-3 py-2 rounded-lg border border-slate-300"
                 />
               </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Tipo</label>
-                <select
-                  value={newFeriadoTipo}
-                  onChange={(e) => setNewFeriadoTipo(e.target.value as TipoFeriado)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-                >
-                  <option value="Nacional">Nacional</option>
-                  <option value="Provincial">Provincial</option>
-                  <option value="No Laborable">No Laborable</option>
-                  <option value="Asueto">Asueto</option>
-                </select>
-              </div>
+              <SearchableSelect
+                label="Tipo"
+                value={newFeriadoTipo}
+                onChange={(val) => setNewFeriadoTipo((val || 'Nacional') as TipoFeriado)}
+                allowCustom={false}
+                size="sm"
+                options={['Nacional', 'Provincial', 'No Laborable', 'Asueto']}
+              />
               <button
                 type="submit"
                 className="px-4 py-2 bg-slate-900 hover:bg-slate-950 text-white font-bold rounded-lg flex items-center justify-center gap-1.5 cursor-pointer"
@@ -1767,30 +1795,33 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
                 />
               </div>
 
-              <select
+              <SearchableSelect
                 value={feriadoTipoFilter}
-                onChange={(e) => setFeriadoTipoFilter(e.target.value)}
-                className="px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold"
-              >
-                <option value="todos">Todos los Tipos</option>
-                <option value="Nacional">Nacional</option>
-                <option value="Provincial">Provincial</option>
-                <option value="No Laborable">No Laborable</option>
-                <option value="Asueto">Asueto</option>
-              </select>
+                onChange={(val) => setFeriadoTipoFilter(val || 'todos')}
+                allowCustom={false}
+                size="sm"
+                options={[
+                  { value: 'todos', label: 'Todos los Tipos' },
+                  { value: 'Nacional', label: 'Nacional' },
+                  { value: 'Provincial', label: 'Provincial' },
+                  { value: 'No Laborable', label: 'No Laborable' },
+                  { value: 'Asueto', label: 'Asueto' },
+                ]}
+              />
 
-              <select
+              <SearchableSelect
                 value={feriadoYearFilter}
-                onChange={(e) => setFeriadoYearFilter(e.target.value)}
-                className="px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold"
-              >
-                <option value="todos">Todos los años</option>
-                {[currentYear - 1, currentYear, currentYear + 1, currentYear + 2].map((y) => (
-                  <option key={y} value={String(y)}>
-                    Año {y}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setFeriadoYearFilter(val || 'todos')}
+                allowCustom={false}
+                size="sm"
+                options={[
+                  { value: 'todos', label: 'Todos los años' },
+                  ...[currentYear - 1, currentYear, currentYear + 1, currentYear + 2].map((y) => ({
+                    value: String(y),
+                    label: `Año ${y}`,
+                  })),
+                ]}
+              />
             </div>
           </CollapsibleFilterBar>
 
@@ -1815,7 +1846,7 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
                       </td>
                     </tr>
                   ) : (
-                    filteredFeriados.map((f) => (
+                    feriadosPagination.paginatedItems.map((f) => (
                       <tr key={f.id} className="hover:bg-slate-50">
                         <td className="py-2 px-4 font-mono font-bold text-slate-900">
                           {formatFechaDisplay(f.fecha)}
@@ -1846,6 +1877,17 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
               </table>
             </div>
           </div>
+          <PaginationBar
+            currentPage={feriadosPagination.currentPage}
+            totalPages={feriadosPagination.totalPages}
+            pageSize={feriadosPagination.pageSize}
+            totalItems={feriadosPagination.totalItems}
+            startIndex={feriadosPagination.startIndex}
+            endIndex={feriadosPagination.endIndex}
+            onPageChange={feriadosPagination.setCurrentPage}
+            onPageSizeChange={feriadosPagination.setPageSize}
+            itemLabel="feriados"
+          />
         </div>
       )}
 

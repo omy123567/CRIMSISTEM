@@ -16,6 +16,8 @@ import {
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
 import { ModuleStatsPanel, StatKpiItem, StatChartConfig } from '../common/ModuleStatsPanel';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
@@ -129,6 +131,8 @@ export const LicenciadosView: React.FC<LicenciadosViewProps> = ({
       return matchSearch && matchEsp && matchJer && matchSec && matchEst;
     });
   }, [licenciados, searchTerm, filtroEspecialidad, filtroJerarquia, filtroSeccion, filtroEstado]);
+
+  const pagination = usePagination(filteredLicenciados, 20);
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
@@ -531,57 +535,53 @@ export const LicenciadosView: React.FC<LicenciadosViewProps> = ({
             />
           </div>
 
-          <select
+          <SearchableSelect
             value={filtroEspecialidad}
-            onChange={(e) => setFiltroEspecialidad(e.target.value)}
-            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700"
-          >
-            <option value="todas">Todas las Especialidades</option>
-            {especialidadesUnicas.map((esp) => (
-              <option key={esp} value={esp}>
-                {esp}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroEspecialidad(val || 'todas')}
+            allowCustom={false}
+            size="sm"
+            options={[
+              { value: 'todas', label: 'Todas las Especialidades' },
+              ...especialidadesUnicas.map((esp) => ({ value: esp, label: esp })),
+            ]}
+          />
 
-          <select
+          <SearchableSelect
             value={filtroJerarquia}
-            onChange={(e) => setFiltroJerarquia(e.target.value)}
-            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700"
-          >
-            <option value="todas">Todas las Jerarquías</option>
-            {jerarquiasUnicas.map((j) => (
-              <option key={j} value={j}>
-                {j}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroJerarquia(val || 'todas')}
+            allowCustom={false}
+            size="sm"
+            options={[
+              { value: 'todas', label: 'Todas las Jerarquías' },
+              ...jerarquiasUnicas.map((j) => ({ value: j, label: j })),
+            ]}
+          />
 
           <div className="grid grid-cols-2 gap-2">
-            <select
+            <SearchableSelect
               value={filtroSeccion}
-              onChange={(e) => setFiltroSeccion(e.target.value)}
-              className="w-full px-2 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700"
-            >
-              <option value="todas">Sección: Todas</option>
-              {seccionesUnicas.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setFiltroSeccion(val || 'todas')}
+              allowCustom={false}
+              size="sm"
+              options={[
+                { value: 'todas', label: 'Sección: Todas' },
+                ...seccionesUnicas.map((s) => ({ value: s, label: s })),
+              ]}
+            />
 
-            <select
+            <SearchableSelect
               value={filtroEstado}
-              onChange={(e) => setFiltroEstado(e.target.value)}
-              className="w-full px-2 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700"
-            >
-              <option value="todos">Estado: Todos</option>
-              <option value="Activo">Activo</option>
-              <option value="Licencia Médica">Licencia Médica</option>
-              <option value="Licencia Anual">Licencia Anual</option>
-              <option value="Comisión">Comisión</option>
-            </select>
+              onChange={(val) => setFiltroEstado(val || 'todos')}
+              allowCustom={false}
+              size="sm"
+              options={[
+                { value: 'todos', label: 'Estado: Todos' },
+                { value: 'Activo', label: 'Activo' },
+                { value: 'Licencia Médica', label: 'Licencia Médica' },
+                { value: 'Licencia Anual', label: 'Licencia Anual' },
+                { value: 'Comisión', label: 'Comisión' },
+              ]}
+            />
           </div>
         </div>
       </CollapsibleFilterBar>
@@ -609,6 +609,7 @@ export const LicenciadosView: React.FC<LicenciadosViewProps> = ({
             )}
           </div>
         ) : (
+          <div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
@@ -624,7 +625,7 @@ export const LicenciadosView: React.FC<LicenciadosViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {filteredLicenciados.map((lic) => (
+                {pagination.paginatedItems.map((lic) => (
                   <tr key={lic.id} className="hover:bg-indigo-50/30 transition-colors">
                     {/* Jerarquía */}
                     <td className="py-3 px-3 whitespace-nowrap">
@@ -710,6 +711,19 @@ export const LicenciadosView: React.FC<LicenciadosViewProps> = ({
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            totalItems={pagination.totalItems}
+            pageSize={pagination.pageSize}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setCurrentPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="licenciados"
+            className="border-0 border-t border-slate-200 rounded-t-none"
+          />
+          </div>
         )}
       </div>
 
@@ -756,22 +770,19 @@ export const LicenciadosView: React.FC<LicenciadosViewProps> = ({
                     })()}
                   </div>
                 ) : (
-                  <select
+                  <SearchableSelect
                     required
                     value={selectedPersonalId}
-                    onChange={(e) => setSelectedPersonalId(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  >
-                    {personalDisponibleParaLicenciatura.length === 0 ? (
-                      <option value="">No hay efectivos disponibles sin licenciatura</option>
-                    ) : (
-                      personalDisponibleParaLicenciatura.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.jerarquia} {p.apellidoYNombre} (Plaza: {p.plaza || 's/p'} - DNI: {p.dni})
-                        </option>
-                      ))
-                    )}
-                  </select>
+                    onChange={(val) => setSelectedPersonalId(val)}
+                    allowCustom={false}
+                    size="md"
+                    placeholder="Buscar efectivo por jerarquía, nombre, plaza o DNI..."
+                    options={personalDisponibleParaLicenciatura.map((p) => ({
+                      value: p.id,
+                      label: `${p.jerarquia} ${p.apellidoYNombre}`,
+                      subtitle: `Plaza: ${p.plaza || 's/p'} · DNI: ${p.dni}`,
+                    }))}
+                  />
                 )}
                 <span className="text-[10px] text-slate-500 block mt-1">
                   Se asienta directamente sobre el legajo del efectivo policial.
@@ -783,26 +794,25 @@ export const LicenciadosView: React.FC<LicenciadosViewProps> = ({
                 <label className="block font-bold text-slate-800 mb-1">
                   Licenciado en... (Especialidad / Título de Grado Universitario) *
                 </label>
-                <input
-                  type="text"
+                <SearchableSelect
                   required
-                  list="lista-titulos-licenciados"
                   value={formData.especialidad}
-                  onChange={(e) => setFormData({ ...formData, especialidad: e.target.value })}
+                  onChange={(val) => setFormData({ ...formData, especialidad: val })}
+                  allowCustom
+                  size="md"
                   placeholder="Ej. Licenciatura en Criminalística"
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-semibold text-blue-950 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  options={[
+                    'Licenciatura en Criminalística',
+                    'Licenciatura en Accidentología Vial y Transporte',
+                    'Licenciatura en Seguridad Pública',
+                    'Licenciatura en Peritajes Balísticos',
+                    'Licenciatura en Informática Forense / Ciberdelito',
+                    'Licenciatura en Documentología y Caligrafía Forense',
+                    'Licenciatura en Psicología Policial',
+                    'Licenciatura en Bioquímica y Genética Forense',
+                    'Licenciatura en Criminología',
+                  ]}
                 />
-                <datalist id="lista-titulos-licenciados">
-                  <option value="Licenciatura en Criminalística" />
-                  <option value="Licenciatura en Accidentología Vial y Transporte" />
-                  <option value="Licenciatura en Seguridad Pública" />
-                  <option value="Licenciatura en Peritajes Balísticos" />
-                  <option value="Licenciatura en Informática Forense / Ciberdelito" />
-                  <option value="Licenciatura en Documentología y Caligrafía Forense" />
-                  <option value="Licenciatura en Psicología Policial" />
-                  <option value="Licenciatura en Bioquímica y Genética Forense" />
-                  <option value="Licenciatura en Criminología" />
-                </datalist>
               </div>
 
               {/* Matrícula Profesional */}

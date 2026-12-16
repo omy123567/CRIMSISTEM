@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Minus,
 } from 'lucide-react';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface GestionForenseGuardiaModalProps {
   parte: ParteNovedadesGuardia;
@@ -50,10 +51,6 @@ export const GestionForenseGuardiaModal: React.FC<GestionForenseGuardiaModalProp
 
   const [nuevoMedico, setNuevoMedico] = useState<string>('');
   const [nuevoExaminados, setNuevoExaminados] = useState<number>(0);
-  const [customModeRows, setCustomModeRows] = useState<Record<number, boolean>>({});
-  const [customModeNuevo, setCustomModeNuevo] = useState<boolean>(
-    medicosCatalogo.length === 0
-  );
 
   const handleUpdate = (index: number, campo: keyof ForenseEnGuardia, valor: any) => {
     setForenses((prev) => {
@@ -84,7 +81,6 @@ export const GestionForenseGuardiaModal: React.FC<GestionForenseGuardiaModalProp
     ]);
     setNuevoMedico('');
     setNuevoExaminados(0);
-    setCustomModeNuevo(medicosCatalogo.length === 0);
   };
 
   // Si hay un médico escrito/seleccionado pendiente en "Agregar otro forense", incluirlo automáticamente al guardar
@@ -196,14 +192,7 @@ export const GestionForenseGuardiaModal: React.FC<GestionForenseGuardiaModalProp
               </div>
             ) : (
               <div className="space-y-2.5">
-                {forenses.map((f, idx) => {
-                  const isInCatalog = medicosCatalogo.includes(f.medicoNombre);
-                  const showCustomInput =
-                    customModeRows[idx] ||
-                    medicosCatalogo.length === 0 ||
-                    (f.medicoNombre.trim() !== '' && !isInCatalog);
-
-                  return (
+                {forenses.map((f, idx) => (
                     <div
                       key={f.id || idx}
                       className="p-3 bg-white border border-slate-200 rounded-xl space-y-2.5"
@@ -227,40 +216,13 @@ export const GestionForenseGuardiaModal: React.FC<GestionForenseGuardiaModalProp
                           <label className="block text-[11px] font-semibold text-slate-700">
                             Médico de Turno
                           </label>
-                          {medicosCatalogo.length > 0 && (
-                            <select
-                              value={showCustomInput ? '__CUSTOM__' : f.medicoNombre}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                if (val === '__CUSTOM__') {
-                                  setCustomModeRows((prev) => ({ ...prev, [idx]: true }));
-                                  if (isInCatalog) handleUpdate(idx, 'medicoNombre', '');
-                                } else {
-                                  setCustomModeRows((prev) => ({ ...prev, [idx]: false }));
-                                  handleUpdate(idx, 'medicoNombre', val);
-                                }
-                              }}
-                              className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 font-medium"
-                            >
-                              <option value="">-- Seleccionar Médico de Turno --</option>
-                              {medicosCatalogo.map((m) => (
-                                <option key={m} value={m}>
-                                  {m}
-                                </option>
-                              ))}
-                              <option value="__CUSTOM__">Otro médico (escribir nombre)...</option>
-                            </select>
-                          )}
-
-                          {showCustomInput && (
-                            <input
-                              type="text"
-                              value={f.medicoNombre}
-                              onChange={(e) => handleUpdate(idx, 'medicoNombre', e.target.value)}
-                              placeholder="Nombre del Médico de Turno..."
-                              className="w-full px-2.5 py-2 border border-slate-300 rounded-lg font-medium text-slate-900"
-                            />
-                          )}
+                          <SearchableSelect
+                            allowCustom={true}
+                            value={f.medicoNombre}
+                            onChange={(val) => handleUpdate(idx, 'medicoNombre', val)}
+                            options={medicosCatalogo}
+                            placeholder="Seleccionar o escribir Médico de Turno..."
+                          />
                         </div>
 
                         <div className="sm:col-span-5">
@@ -313,8 +275,7 @@ export const GestionForenseGuardiaModal: React.FC<GestionForenseGuardiaModalProp
                         </div>
                       </div>
                     </div>
-                  );
-                })}
+                  ))}
               </div>
             )}
           </div>
@@ -331,40 +292,13 @@ export const GestionForenseGuardiaModal: React.FC<GestionForenseGuardiaModalProp
                 <label className="block text-[11px] font-semibold text-slate-700">
                   Médico de Turno
                 </label>
-                {medicosCatalogo.length > 0 && (
-                  <select
-                    value={customModeNuevo ? '__CUSTOM__' : nuevoMedico}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === '__CUSTOM__') {
-                        setCustomModeNuevo(true);
-                        setNuevoMedico('');
-                      } else {
-                        setCustomModeNuevo(false);
-                        setNuevoMedico(val);
-                      }
-                    }}
-                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 font-medium"
-                  >
-                    <option value="">-- Seleccionar Médico --</option>
-                    {medicosCatalogo.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                    <option value="__CUSTOM__">Otro médico (escribir nombre)...</option>
-                  </select>
-                )}
-
-                {customModeNuevo && (
-                  <input
-                    type="text"
-                    value={nuevoMedico}
-                    onChange={(e) => setNuevoMedico(e.target.value)}
-                    placeholder="Nombre del Médico de Turno..."
-                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 font-medium"
-                  />
-                )}
+                <SearchableSelect
+                  allowCustom={true}
+                  value={nuevoMedico}
+                  onChange={setNuevoMedico}
+                  options={medicosCatalogo}
+                  placeholder="Seleccionar o escribir Médico de Turno..."
+                />
               </div>
 
               <div className="sm:col-span-3">

@@ -3,6 +3,7 @@ import {
   AccidentologiaRegistro,
   Personal,
   IntervencionParte,
+  ParteNovedadesGuardia,
   ConfiguracionSistema,
   UsuarioSistema,
   DelegacionPolicial,
@@ -37,19 +38,26 @@ import { AccidentologiaModal, calcularCodigoMensual } from './AccidentologiaModa
 import { AccidentologiaReportesView } from './AccidentologiaReportesView';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { generarPdfReporteAccidentologia } from '../../services/pdfService';
 import { esTipoLesionADeterminar } from '../../utils/lesionesUtils';
 import { getCrudPermissions } from '../../utils/permisosUtils';
 import {
   formatEfectivoDetallado,
   getAccidentologiaEfectivos,
-  getPersonalPolicialEfectivos,
 } from '../../utils/personalPolicialUtils';
+import {
+  buildAccidentologiaFromIntervencion,
+  esIntervencionVial,
+  mergeIntervencionesSources,
+} from '../../utils/accidentologiaSync';
 
 interface AccidentologiaViewProps {
   accidentologiaList: AccidentologiaRegistro[];
   personalList?: Personal[];
   intervencionesList?: IntervencionParte[];
+  partesGuardiaList?: ParteNovedadesGuardia[];
   config: ConfiguracionSistema;
   currentUser?: UsuarioSistema;
   delegacionesList?: DelegacionPolicial[];
@@ -65,6 +73,7 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
   accidentologiaList = [],
   personalList = [],
   intervencionesList = [],
+  partesGuardiaList = [],
   config,
   currentUser,
   delegacionesList = [],
@@ -82,6 +91,7 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
   const [filtroMes, setFiltroMes] = useState('todos');
   const [filtroVia, setFiltroVia] = useState('todas');
   const [filtroDelegacion, setFiltroDelegacion] = useState<string>('activa');
+  const [filtroInvolucramiento, setFiltroInvolucramiento] = useState<'todos' | 'policial' | 'civil'>('todos');
   const [filtroResultado, setFiltroResultado] = useState('todos');
   const [filtroTipoLesion, setFiltroTipoLesion] = useState('todas');
   const [soloFallecidos, setSoloFallecidos] = useState(false);
@@ -101,12 +111,19 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
   });
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
 
+  // Fuente unificada de intervenciones (partes de guardia + tabla directa)
+  const mergedIntervenciones = useMemo(
+    () => mergeIntervencionesSources(intervencionesList, partesGuardiaList),
+    [intervencionesList, partesGuardiaList]
+  );
+
   // Permiso para ver otras delegaciones
   const puedeVerOtras =
     currentUser?.rol === 'superusuario' || Boolean(currentUser?.puedeVerOtrasDelegaciones);
 
-  // Detección de siniestros viales que tienen pendientes tipo de lesiones o alcohotest
+  // Detección de siniestros viales con personal policial que tienen pendientes tipo de lesiones o alcohotest
   const esRegistroPendiente = (r: AccidentologiaRegistro) => {
+    if (r.situacionLaboral === 'CIVIL / PARTICULAR') return false;
     const les = (r.tipoLesiones || '').toLowerCase();
     const alc = (r.alcohotest || '').toLowerCase();
     const extraPendiente = (r.personalPolicialAdicional || []).some(
@@ -132,100 +149,28 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
     return accidentologiaList.filter(esRegistroPendiente);
   }, [accidentologiaList]);
 
-  // Sincronización automática de intervenciones viales con personal policial al montar o recibir nuevas intervenciones
+  // Sincronización automática de TODAS las intervenciones viales (Seguridad Vial, despistes, vuelcos, colisiones)
   React.useEffect(() => {
-    if (!canCreate) return;
+    if (!canCreate || mergedIntervenciones.length === 0) return;
     const idsExistentes = new Set(accidentologiaList.map((a) => a.intervencionId).filter(Boolean));
+    let workingList = [...accidentologiaList];
 
-    intervencionesList.forEach((iv) => {
-      const esAccidente =
-        iv.tipoIntervencion === 'Accidentológica' ||
-        (iv.hecho || '').toUpperCase().includes('SINIESTRO') ||
-        (iv.hecho || '').toUpperCase().includes('COLIS') ||
-        (iv.hecho || '').toUpperCase().includes('TRANSITO') ||
-        (iv.hecho || '').toUpperCase().includes('TRÁNSITO');
-
-      const efectivosPol = getPersonalPolicialEfectivos(iv);
-      const polInvolucrado = (iv.involucrados || []).find((i) => i.esPersonalPolicial);
-      const tienePersonal =
-        iv.involucraPersonalPolicial ||
-        Boolean(iv.personalPolicial?.apellidoYNombre) ||
-        efectivosPol.length > 0;
-
-      if (esAccidente && tienePersonal && !idsExistentes.has(iv.id)) {
-        const primerEf = efectivosPol[0];
-        const jerarquia = polInvolucrado?.jerarquia || primerEf?.jerarquia || iv.personalPolicial?.jerarquia || 'Oficial';
-        const apellidoYNombre = polInvolucrado?.apellidoYNombre || primerEf?.apellidoYNombre || iv.personalPolicial?.apellidoYNombre || 'Personal Policial';
-        const edad = polInvolucrado?.edad || 30;
-        const destino = polInvolucrado?.destino || primerEf?.destino || primerEf?.dependenciaRevista || iv.personalPolicial?.destino || config.dependencia || 'División Policía Científica';
-        const unidadRegional = polInvolucrado?.unidadRegional || primerEf?.unidadRegional || config.unidadRegional || 'Unidad Regional Cuatro';
-
-        const tipoLesiones = polInvolucrado?.tipoLesion || primerEf?.tipoLesion || iv.personalPolicial?.tipoLesion || '';
-        const alcohotest = polInvolucrado?.alcohotest || primerEf?.alcohotest || '';
-        const adicionales = efectivosPol.length > 1 ? efectivosPol.slice(1) : undefined;
-
-        const tipoLesionPendiente = !tipoLesiones || esTipoLesionADeterminar(tipoLesiones);
-        const faltanDatos = tipoLesionPendiente || !alcohotest;
-        const datosFaltantes: string[] = [];
-        if (tipoLesionPendiente) datosFaltantes.push('tipoLesiones');
-        if (!alcohotest) datosFaltantes.push('alcohotest');
-
-        const fecha = iv.inspeccionFecha || new Date().toISOString().slice(0, 10);
-        const nuevoCodigo = calcularCodigoMensual(fecha, accidentologiaList);
-
-        const nuevoReg: AccidentologiaRegistro = {
-          id: `acc-auto-${iv.id}`,
-          codigo: nuevoCodigo,
-          delegacionId: activeDelegacionId,
-          intervencionId: iv.id,
-          fecha,
-          dia: 'Día de guardia',
-          localidad: config.ciudadDependencia || 'Laguna Blanca',
-          lugarOcurrido: iv.inspeccionLugar || iv.direccion || 'Lugar de guardia',
-          horarioOcurrido: iv.inspeccionHora ? `${iv.inspeccionHora} hs.` : '08:00 hs.',
-          dependenciaInterviniente: iv.dependencia || config.dependencia || 'Comisaría',
-          tipoSiniestro: iv.hecho || 'Colisión vial',
-          zona: 'Urbana',
-          tipoVia: 'RECTA',
-          tipoCalzada: 'Asfalto',
-          estadoCalzada: 'Bueno',
-          senalizacion: 'SI',
-          anguloVisual: 'Bueno',
-          iluminacion: 'Bueno',
-          estadoClima: 'Despejado',
-          observacionesSiniestro: iv.sintesisHecho || '',
-          jerarquia,
-          apellidoYNombre,
-          edad,
-          destino,
-          unidadRegional,
-          situacionLaboral: 'ACTIVO',
-          situacionServicio: 'ENTRANTE',
-          tipoServicio: 'ENTRANTE',
-          vestimenta: 'UNIFORMADO',
-          tipoLesiones: tipoLesiones || 'Pendiente de registrar',
-          alcohotest: alcohotest || 'Pendiente de registrar',
-          observacionesPersonal: '',
-          personalPolicialAdicional: adicionales,
-          tipoRodadoPolicial: primerEf?.tipoRodado || iv.personalPolicial?.tipoRodado || 'Motocicleta oficial',
-          tipoRodadoOtros: 'Automóvil',
-          otrosInvolucrados: 'Ninguno',
-          cascoPolicial: 'Colocado',
-          cascoOtro: 'No aplica',
-          resultadoPolicial: 'EMBESTIDO',
-          persPolHuellas: 'FRENADA',
-          personalPolicialDinamica: 'CAIDA',
-          evidencias: iv.laborCriminalistica || '',
-          faltaDatos: faltanDatos,
-          datosPendientes: datosFaltantes,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        };
-
-        onSaveRegistro(nuevoReg);
+    mergedIntervenciones.forEach((iv) => {
+      if (esIntervencionVial(iv) && !idsExistentes.has(iv.id)) {
+        const nuevoReg = buildAccidentologiaFromIntervencion(
+          iv,
+          workingList,
+          config,
+          iv.delegacionId || activeDelegacionId
+        );
+        if (nuevoReg) {
+          idsExistentes.add(iv.id);
+          workingList = [nuevoReg, ...workingList];
+          onSaveRegistro(nuevoReg);
+        }
       }
     });
-  }, [intervencionesList, activeDelegacionId, canCreate]);
+  }, [mergedIntervenciones, accidentologiaList.length, activeDelegacionId, canCreate]);
 
   const localidadesUnicas = useMemo(() => {
     const set = new Set<string>();
@@ -249,6 +194,7 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
     if (filtroMes !== 'todos') count++;
     if (filtroVia !== 'todas') count++;
     if (filtroDelegacion !== 'activa') count++;
+    if (filtroInvolucramiento !== 'todos') count++;
     if (filtroResultado !== 'todos') count++;
     if (filtroTipoLesion !== 'todas') count++;
     if (soloFallecidos) count++;
@@ -262,6 +208,7 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
     filtroMes,
     filtroVia,
     filtroDelegacion,
+    filtroInvolucramiento,
     filtroResultado,
     filtroTipoLesion,
     soloFallecidos,
@@ -276,6 +223,7 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
     setFiltroMes('todos');
     setFiltroVia('todas');
     setFiltroDelegacion('activa');
+    setFiltroInvolucramiento('todos');
     setFiltroResultado('todos');
     setFiltroTipoLesion('todas');
     setSoloFallecidos(false);
@@ -289,10 +237,18 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
   const filteredRegistros = useMemo(() => {
     return accidentologiaList.filter((r) => {
       // Filtro por delegación
-      if (filtroDelegacion === 'activa') {
+      if (filtroDelegacion === 'activa' && activeDelegacionId !== 'todas') {
         if (r.delegacionId && r.delegacionId !== activeDelegacionId) return false;
-      } else if (filtroDelegacion !== 'todas') {
+      } else if (filtroDelegacion !== 'activa' && filtroDelegacion !== 'todas') {
         if (r.delegacionId !== filtroDelegacion) return false;
+      }
+
+      // Filtro por involucramiento (Policial vs Civil / Particular)
+      if (filtroInvolucramiento === 'policial' && r.situacionLaboral === 'CIVIL / PARTICULAR') {
+        return false;
+      }
+      if (filtroInvolucramiento === 'civil' && r.situacionLaboral !== 'CIVIL / PARTICULAR') {
+        return false;
       }
 
       // Filtro de pendientes
@@ -345,6 +301,7 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
           (r.codigo || '').toLowerCase().includes(term) ||
           (r.apellidoYNombre || '').toLowerCase().includes(term) ||
           (r.jerarquia || '').toLowerCase().includes(term) ||
+          (r.tipoSiniestro || '').toLowerCase().includes(term) ||
           (r.lugarOcurrido || '').toLowerCase().includes(term) ||
           (r.localidad || '').toLowerCase().includes(term) ||
           (r.tipoRodadoPolicial || '').toLowerCase().includes(term) ||
@@ -366,6 +323,7 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
     accidentologiaList,
     filtroDelegacion,
     activeDelegacionId,
+    filtroInvolucramiento,
     filtroSoloPendientes,
     filtroMes,
     filtroVia,
@@ -378,75 +336,29 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
     searchTerm,
   ]);
 
-  // Sincronización automática de intervenciones accidentológicas
+  const accPagination = usePagination(filteredRegistros, 20);
+
+  // Sincronización automática de intervenciones accidentológicas (incluye policiales y particulares)
   const handleAutoSync = () => {
     if (!canCreate) return;
     let agregados = 0;
     const idsExistentes = new Set(accidentologiaList.map((a) => a.intervencionId).filter(Boolean));
+    let workingList = [...accidentologiaList];
 
-    intervencionesList.forEach((iv) => {
-      const esAccidente =
-        iv.tipoIntervencion === 'Accidentológica' ||
-        (iv.hecho || '').toUpperCase().includes('SINIESTRO') ||
-        (iv.hecho || '').toUpperCase().includes('COLISIÓN') ||
-        (iv.hecho || '').toUpperCase().includes('COLISION') ||
-        iv.involucraPersonalPolicial;
-
-      if (esAccidente && !idsExistentes.has(iv.id)) {
-        const efectivosPol = getPersonalPolicialEfectivos(iv);
-        const primerEf = efectivosPol[0];
-        const adicionales = efectivosPol.length > 1 ? efectivosPol.slice(1) : undefined;
-        const fecha = iv.inspeccionFecha || new Date().toISOString().slice(0, 10);
-        const nuevoCodigo = calcularCodigoMensual(fecha, accidentologiaList);
-        const nuevoReg: AccidentologiaRegistro = {
-          id: `acc-auto-${iv.id}`,
-          codigo: nuevoCodigo,
-          delegacionId: activeDelegacionId,
-          intervencionId: iv.id,
-          fecha,
-          dia: 'Día de guardia',
-          localidad: config.ciudadDependencia || 'Laguna Blanca',
-          lugarOcurrido: iv.inspeccionLugar || iv.direccion || 'Lugar de guardia',
-          horarioOcurrido: iv.inspeccionHora ? `${iv.inspeccionHora} hs.` : '08:00 hs.',
-          dependenciaInterviniente: iv.dependencia || config.dependencia || 'Comisaría',
-          tipoSiniestro: iv.hecho || 'Colisión vial',
-          zona: 'Urbana',
-          tipoVia: 'RECTA',
-          tipoCalzada: 'Asfalto',
-          estadoCalzada: 'Bueno',
-          senalizacion: 'SI',
-          anguloVisual: 'Bueno',
-          iluminacion: 'Bueno',
-          estadoClima: 'Despejado',
-          observacionesSiniestro: iv.sintesisHecho || '',
-          jerarquia: primerEf?.jerarquia || iv.personalPolicial?.jerarquia || 'Oficial',
-          apellidoYNombre: primerEf?.apellidoYNombre || iv.personalPolicial?.apellidoYNombre || 'Personal Policial de Guardia',
-          edad: 30,
-          destino: primerEf?.destino || iv.personalPolicial?.destino || config.dependencia || 'Guardia',
-          unidadRegional: primerEf?.unidadRegional || config.unidadRegional || 'UR-4',
-          situacionLaboral: 'ACTIVO',
-          situacionServicio: 'ENTRANTE',
-          tipoServicio: 'ENTRANTE',
-          vestimenta: 'UNIFORMADO',
-          tipoLesiones: primerEf?.tipoLesion || iv.personalPolicial?.tipoLesion || 'Sin Lesiones',
-          alcohotest: primerEf?.alcohotest || '0.00 g/l (Negativo)',
-          observacionesPersonal: '',
-          personalPolicialAdicional: adicionales,
-          tipoRodadoPolicial: primerEf?.tipoRodado || iv.personalPolicial?.tipoRodado || 'Motocicleta oficial',
-          tipoRodadoOtros: 'Automóvil',
-          otrosInvolucrados: 'Ninguno',
-          cascoPolicial: 'Colocado',
-          cascoOtro: 'No aplica',
-          resultadoPolicial: 'EMBESTIDO',
-          persPolHuellas: 'FRENADA',
-          personalPolicialDinamica: 'CAIDA',
-          evidencias: iv.laborCriminalistica || '',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        };
-
-        onSaveRegistro(nuevoReg);
-        agregados++;
+    mergedIntervenciones.forEach((iv) => {
+      if (esIntervencionVial(iv) && !idsExistentes.has(iv.id)) {
+        const nuevoReg = buildAccidentologiaFromIntervencion(
+          iv,
+          workingList,
+          config,
+          iv.delegacionId || activeDelegacionId
+        );
+        if (nuevoReg) {
+          idsExistentes.add(iv.id);
+          workingList = [nuevoReg, ...workingList];
+          onSaveRegistro(nuevoReg);
+          agregados++;
+        }
       }
     });
 
@@ -704,87 +616,93 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
             </div>
 
             {puedeVerOtras && delegacionesList.length > 0 && (
-              <select
+              <SearchableSelect
+                size="sm"
                 value={filtroDelegacion}
-                onChange={(e) => setFiltroDelegacion(e.target.value)}
-                className="border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white font-medium text-slate-700 focus:outline-none"
-              >
-                <option value="activa">Delegación Activa</option>
-                <option value="todas">Todas las Delegaciones</option>
-                {delegacionesList.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.nombre}
-                  </option>
-                ))}
-              </select>
+                onChange={setFiltroDelegacion}
+                options={[
+                  { value: 'activa', label: 'Delegación Activa' },
+                  { value: 'todas', label: 'Todas las Delegaciones' },
+                  ...delegacionesList.map((d) => ({ value: d.id, label: d.nombre })),
+                ]}
+                placeholder="Delegación..."
+                allowCustom={false}
+              />
             )}
 
-            <select
+            <SearchableSelect
+              size="sm"
               value={filtroMes}
-              onChange={(e) => setFiltroMes(e.target.value)}
-              className="border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white font-medium text-slate-700 focus:outline-none"
-            >
-              <option value="todos">Todos los Meses</option>
-              <option value="Ene">Enero (Ene-)</option>
-              <option value="Feb">Febrero (Feb-)</option>
-              <option value="Mar">Marzo (Mar-)</option>
-              <option value="Abr">Abril (Abr-)</option>
-              <option value="May">Mayo (May-)</option>
-              <option value="Jun">Junio (Jun-)</option>
-              <option value="Jul">Julio (Jul-)</option>
-              <option value="Ago">Agosto (Ago-)</option>
-              <option value="Sep">Septiembre (Sep-)</option>
-              <option value="Oct">Octubre (Oct-)</option>
-              <option value="Nov">Noviembre (Nov-)</option>
-              <option value="Dic">Diciembre (Dic-)</option>
-            </select>
+              onChange={setFiltroMes}
+              options={[
+                { value: 'todos', label: 'Todos los Meses' },
+                { value: 'Ene', label: 'Enero (Ene-)' },
+                { value: 'Feb', label: 'Febrero (Feb-)' },
+                { value: 'Mar', label: 'Marzo (Mar-)' },
+                { value: 'Abr', label: 'Abril (Abr-)' },
+                { value: 'May', label: 'Mayo (May-)' },
+                { value: 'Jun', label: 'Junio (Jun-)' },
+                { value: 'Jul', label: 'Julio (Jul-)' },
+                { value: 'Ago', label: 'Agosto (Ago-)' },
+                { value: 'Sep', label: 'Septiembre (Sep-)' },
+                { value: 'Oct', label: 'Octubre (Oct-)' },
+                { value: 'Nov', label: 'Noviembre (Nov-)' },
+                { value: 'Dic', label: 'Diciembre (Dic-)' },
+              ]}
+              placeholder="Mes..."
+              allowCustom={false}
+            />
 
-            <select
+            <SearchableSelect
+              size="sm"
               value={filtroLocalidad}
-              onChange={(e) => setFiltroLocalidad(e.target.value)}
-              className="border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white font-medium text-slate-700 focus:outline-none"
-            >
-              <option value="todas">Todas las Localidades</option>
-              {localidadesUnicas.map((loc) => (
-                <option key={loc} value={loc}>
-                  {loc}
-                </option>
-              ))}
-            </select>
+              onChange={setFiltroLocalidad}
+              options={[
+                { value: 'todas', label: 'Todas las Localidades' },
+                ...localidadesUnicas.map((loc) => ({ value: loc, label: loc })),
+              ]}
+              placeholder="Localidad..."
+              allowCustom={false}
+            />
 
-            <select
+            <SearchableSelect
+              size="sm"
               value={filtroVia}
-              onChange={(e) => setFiltroVia(e.target.value)}
-              className="border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white font-medium text-slate-700 focus:outline-none"
-            >
-              <option value="todas">Tipo de Vía: Todas</option>
-              <option value="RECTA">RECTA</option>
-              <option value="INTERSECCIÓN">INTERSECCIÓN</option>
-              <option value="ROTONDA">ROTONDA</option>
-            </select>
+              onChange={setFiltroVia}
+              options={[
+                { value: 'todas', label: 'Tipo de Vía: Todas' },
+                { value: 'RECTA', label: 'RECTA' },
+                { value: 'INTERSECCIÓN', label: 'INTERSECCIÓN' },
+                { value: 'ROTONDA', label: 'ROTONDA' },
+              ]}
+              placeholder="Tipo de vía..."
+              allowCustom={false}
+            />
 
-            <select
+            <SearchableSelect
+              size="sm"
               value={filtroResultado}
-              onChange={(e) => setFiltroResultado(e.target.value)}
-              className="border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white font-medium text-slate-700 focus:outline-none"
-            >
-              <option value="todos">Rol Policial: Todos</option>
-              <option value="EMBESTIDO">EMBESTIDO</option>
-              <option value="EMBISTENTE">EMBISTENTE</option>
-            </select>
+              onChange={setFiltroResultado}
+              options={[
+                { value: 'todos', label: 'Rol Policial: Todos' },
+                { value: 'EMBESTIDO', label: 'EMBESTIDO' },
+                { value: 'EMBISTENTE', label: 'EMBISTENTE' },
+              ]}
+              placeholder="Rol policial..."
+              allowCustom={false}
+            />
 
-            <select
+            <SearchableSelect
+              size="sm"
               value={filtroTipoLesion}
-              onChange={(e) => setFiltroTipoLesion(e.target.value)}
-              className="border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white font-medium text-slate-700 focus:outline-none"
-            >
-              <option value="todas">Tipo de Lesiones: Todas</option>
-              {lesionesUnicas.map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-            </select>
+              onChange={setFiltroTipoLesion}
+              options={[
+                { value: 'todas', label: 'Tipo de Lesiones: Todas' },
+                ...lesionesUnicas.map((l) => ({ value: l, label: l })),
+              ]}
+              placeholder="Lesiones..."
+              allowCustom={false}
+            />
 
             <div className="flex items-center gap-1.5">
               <input
@@ -823,6 +741,21 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
                 {filtroSoloPendientes ? '✓ Mostrando Pendientes' : `Pendientes Lesiones/Alcohotest (${registrosConDatosPendientes.length})`}
               </span>
             </button>
+
+            <div className="min-w-[240px]">
+              <SearchableSelect
+                size="sm"
+                value={filtroInvolucramiento}
+                onChange={(val) => setFiltroInvolucramiento(val as 'todos' | 'policial' | 'civil')}
+                options={[
+                  { value: 'todos', label: 'Todos los Siniestros (Policiales y Civiles)' },
+                  { value: 'policial', label: 'Con Personal Policial' },
+                  { value: 'civil', label: 'Civiles / Particulares' },
+                ]}
+                placeholder="Involucramiento..."
+                allowCustom={false}
+              />
+            </div>
 
             <button
               type="button"
@@ -874,7 +807,7 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
               <p className="text-xs mt-1">Presione "+ Nuevo Siniestro Vial" o "Sincronizar Intervenciones".</p>
             </div>
           ) : (
-            filteredRegistros.map((r) => {
+            accPagination.paginatedItems.map((r) => {
               const isExpanded = expandedRowId === r.id;
               return (
                 <div
@@ -1085,7 +1018,7 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {filteredRegistros.map((r) => (
+              {accPagination.paginatedItems.map((r) => (
                 <tr key={r.id} className="hover:bg-slate-50 transition-colors">
                   <td className="py-2.5 px-3 font-mono font-bold text-blue-900">{r.codigo}</td>
                   <td className="py-2.5 px-3">
@@ -1149,7 +1082,7 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {filteredRegistros.map((r) => (
+              {accPagination.paginatedItems.map((r) => (
                 <tr key={r.id} className="hover:bg-slate-50 transition-colors">
                   <td className="py-2.5 px-3 font-mono font-bold text-blue-900">{r.codigo}</td>
                   <td className="py-2.5 px-3">
@@ -1254,7 +1187,7 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {filteredRegistros.map((r) => (
+              {accPagination.paginatedItems.map((r) => (
                 <tr key={r.id} className="hover:bg-slate-50 transition-colors">
                   <td className="py-2.5 px-3 font-mono font-bold text-blue-900">{r.codigo}</td>
                   <td className="py-2.5 px-3 font-bold text-slate-800">{r.tipoRodadoPolicial}</td>
@@ -1302,6 +1235,18 @@ export const AccidentologiaView: React.FC<AccidentologiaViewProps> = ({
             </tbody>
           </table>
         </div>
+      )}
+
+      {activeTab !== 'reportes' && (
+        <PaginationBar
+          totalItems={accPagination.totalItems}
+          currentPage={accPagination.currentPage}
+          pageSize={accPagination.pageSize}
+          totalPages={accPagination.totalPages}
+          onPageChange={accPagination.setCurrentPage}
+          onPageSizeChange={accPagination.setPageSize}
+          itemLabel="siniestros viales"
+        />
       )}
 
       {/* ======================================================== */}
@@ -1426,38 +1371,40 @@ const CompletarLesionesAlcohotestModal: React.FC<CompletarLesionesAlcohotestModa
           </div>
 
           <div className="space-y-1.5">
-            <label className="block font-bold text-slate-800">
-              1. Tipo de Lesiones del Personal Policial *
-            </label>
-            <select
+            <SearchableSelect
+              label="1. Tipo de Lesiones del Personal Policial"
+              required
               value={tipoLesiones}
-              onChange={(e) => setTipoLesiones(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 font-bold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-900"
-            >
-              <option value="Sin Lesiones">Sin Lesiones (Ileso)</option>
-              <option value="Leves">Leves</option>
-              <option value="Graves">Graves</option>
-              <option value="Gravísimas">Gravísimas</option>
-              <option value="A Determinar">A Determinar (Falta precisar)</option>
-              <option value="Óbito">Óbito (Fallecido)</option>
-            </select>
+              onChange={(val) => setTipoLesiones(val)}
+              options={[
+                { value: 'Sin Lesiones', label: 'Sin Lesiones (Ileso)' },
+                { value: 'Leves', label: 'Leves' },
+                { value: 'Graves', label: 'Graves' },
+                { value: 'Gravísimas', label: 'Gravísimas' },
+                { value: 'A Determinar', label: 'A Determinar (Falta precisar)' },
+                { value: 'Óbito', label: 'Óbito (Fallecido)' },
+              ]}
+              placeholder="Buscar o especificar tipo de lesión..."
+              allowCustom={true}
+            />
           </div>
 
           <div className="space-y-1.5">
-            <label className="block font-bold text-slate-800">
-              2. Resultado de Alcohotest *
-            </label>
-            <select
+            <SearchableSelect
+              label="2. Resultado de Alcohotest"
+              required
               value={alcohotestOpcion}
-              onChange={(e) => setAlcohotestOpcion(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 font-bold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-900"
-            >
-              <option value="0.00 g/l (Negativo)">0.00 g/l (Negativo)</option>
-              <option value="Positivo (Mayor a 0.00 g/l)">Positivo (Mayor a 0.00 g/l)</option>
-              <option value="No se realizó">No se realizó</option>
-              <option value="Extracción sanguínea en nosocomio">Extracción sanguínea en nosocomio</option>
-              <option value="Se negó al test">Se negó al test</option>
-            </select>
+              onChange={(val) => setAlcohotestOpcion(val)}
+              options={[
+                '0.00 g/l (Negativo)',
+                'Positivo (Mayor a 0.00 g/l)',
+                'No se realizó',
+                'Extracción sanguínea en nosocomio',
+                'Se negó al test',
+              ]}
+              placeholder="Buscar o especificar resultado..."
+              allowCustom={true}
+            />
           </div>
 
           <div className="space-y-1.5">

@@ -27,6 +27,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
 import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from '../../services/pdfExportBus';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface UpcomingBirthdaysModalProps {
   isOpen: boolean;
@@ -255,33 +256,38 @@ export const UpcomingBirthdaysModal: React.FC<UpcomingBirthdaysModalProps> = ({
             {activeTab === 'proximos' && (
               <div className="flex items-center gap-1.5 text-xs text-slate-600">
                 <span className="font-semibold text-slate-500">Rango:</span>
-                <select
-                  value={diasRango}
-                  onChange={(e) => setDiasRango(Number(e.target.value))}
-                  className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                >
-                  <option value={15}>Próximos 15 días</option>
-                  <option value={30}>Próximos 30 días</option>
-                  <option value={60}>Próximos 60 días</option>
-                  <option value={90}>Próximos 90 días</option>
-                </select>
+                <div className="w-40">
+                  <SearchableSelect
+                    size="sm"
+                    allowCustom={false}
+                    value={String(diasRango)}
+                    onChange={(val) => setDiasRango(Number(val) || 30)}
+                    options={[
+                      { value: '15', label: 'Próximos 15 días' },
+                      { value: '30', label: 'Próximos 30 días' },
+                      { value: '60', label: 'Próximos 60 días' },
+                      { value: '90', label: 'Próximos 90 días' },
+                    ]}
+                  />
+                </div>
               </div>
             )}
 
             {activeTab === 'meses' && (
               <div className="flex items-center gap-1.5 text-xs text-slate-600">
                 <span className="font-semibold text-slate-500">Mes:</span>
-                <select
-                  value={mesSeleccionado}
-                  onChange={(e) => setMesSeleccionado(Number(e.target.value))}
-                  className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                >
-                  {MONTH_NAMES.map((name, idx) => (
-                    <option key={name} value={idx}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
+                <div className="w-36">
+                  <SearchableSelect
+                    size="sm"
+                    allowCustom={false}
+                    value={String(mesSeleccionado)}
+                    onChange={(val) => setMesSeleccionado(Number(val) || 0)}
+                    options={MONTH_NAMES.map((name, idx) => ({
+                      value: String(idx),
+                      label: name,
+                    }))}
+                  />
+                </div>
               </div>
             )}
 

@@ -30,6 +30,8 @@ import {
 } from 'lucide-react';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
 import { ModuleStatsPanel, StatKpiItem, StatChartConfig } from '../common/ModuleStatsPanel';
 import jsPDF from 'jspdf';
@@ -202,6 +204,8 @@ export const NovedadesDelegacionesView: React.FC<NovedadesDelegacionesViewProps>
         (b.fechaHora || b.createdAt || '').localeCompare(a.fechaHora || a.createdAt || '')
       );
   }, [novedadesList, searchTerm, filtroPrioridad, filtroOrigen, filtroDestino, filtroTipoAviso, fechaDesde, fechaHasta]);
+
+  const pagination = usePagination(filteredNovedades, 20);
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
@@ -484,19 +488,19 @@ export const NovedadesDelegacionesView: React.FC<NovedadesDelegacionesViewProps>
                 <Building2 className="w-3.5 h-3.5 text-blue-900" />
                 <span>A quién irá dirigido: *</span>
               </label>
-              <select
+              <SearchableSelect
                 required
                 value={destinoDelegacionId}
-                onChange={(e) => setDestinoDelegacionId(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 text-xs focus:ring-2 focus:ring-blue-600 focus:bg-white"
-              >
-                <option value="TODAS">📢 A todas las Delegaciones (General)</option>
-                {delegacionesList.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    🏢 {d.nombre} ({d.ciudad})
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setDestinoDelegacionId(val || 'TODAS')}
+                options={[
+                  { value: 'TODAS', label: 'A todas las Delegaciones (General)' },
+                  ...delegacionesList.map((d) => ({
+                    value: d.id,
+                    label: `${d.nombre} (${d.ciudad})`,
+                  })),
+                ]}
+                allowCustom={false}
+              />
             </div>
 
             {/* 2. Prioridad */}
@@ -683,54 +687,54 @@ export const NovedadesDelegacionesView: React.FC<NovedadesDelegacionesViewProps>
                 />
               </div>
 
-              <select
+              <SearchableSelect
                 value={filtroPrioridad}
-                onChange={(e) => setFiltroPrioridad(e.target.value)}
-                className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg font-semibold text-slate-700 text-xs"
-              >
-                <option value="todas">Todas las Prioridades</option>
-                <option value="Urgente">Urgente</option>
-                <option value="Alta">Alta</option>
-                <option value="Normal">Normal</option>
-                <option value="Informativa">Informativa</option>
-              </select>
+                onChange={(val) => setFiltroPrioridad(val || 'todas')}
+                options={[
+                  { value: 'todas', label: 'Todas las Prioridades' },
+                  { value: 'Urgente', label: 'Urgente' },
+                  { value: 'Alta', label: 'Alta' },
+                  { value: 'Normal', label: 'Normal' },
+                  { value: 'Informativa', label: 'Informativa' },
+                ]}
+                allowCustom={false}
+                size="sm"
+              />
 
-              <select
+              <SearchableSelect
                 value={filtroOrigen}
-                onChange={(e) => setFiltroOrigen(e.target.value)}
-                className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700 text-xs"
-              >
-                <option value="todas">Origen: Todas las Delegaciones</option>
-                {delegacionesList.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    De: {d.siglas || d.ciudad}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setFiltroOrigen(val || 'todas')}
+                options={[
+                  { value: 'todas', label: 'Origen: Todas las Delegaciones' },
+                  ...delegacionesList.map((d) => ({ value: d.id, label: `De: ${d.siglas || d.ciudad}` })),
+                ]}
+                allowCustom={false}
+                size="sm"
+              />
 
-              <select
+              <SearchableSelect
                 value={filtroDestino}
-                onChange={(e) => setFiltroDestino(e.target.value)}
-                className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700 text-xs"
-              >
-                <option value="todas">Destino: Todos</option>
-                <option value="TODAS">General (Todas las Delegaciones)</option>
-                {delegacionesList.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    Para: {d.siglas || d.ciudad}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setFiltroDestino(val || 'todas')}
+                options={[
+                  { value: 'todas', label: 'Destino: Todos' },
+                  { value: 'TODAS', label: 'General (Todas las Delegaciones)' },
+                  ...delegacionesList.map((d) => ({ value: d.id, label: `Para: ${d.siglas || d.ciudad}` })),
+                ]}
+                allowCustom={false}
+                size="sm"
+              />
 
-              <select
+              <SearchableSelect
                 value={filtroTipoAviso}
-                onChange={(e) => setFiltroTipoAviso(e.target.value)}
-                className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg font-medium text-slate-700 text-xs"
-              >
-                <option value="todos">Tipo: Todos</option>
-                <option value="comunicado">Comunicado Operativo</option>
-                <option value="traslado_personal">Traslado de Personal</option>
-              </select>
+                onChange={(val) => setFiltroTipoAviso(val || 'todos')}
+                options={[
+                  { value: 'todos', label: 'Tipo: Todos' },
+                  { value: 'comunicado', label: 'Comunicado Operativo' },
+                  { value: 'traslado_personal', label: 'Traslado de Personal' },
+                ]}
+                allowCustom={false}
+                size="sm"
+              />
 
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-semibold text-slate-600 shrink-0">Desde:</span>
@@ -764,8 +768,9 @@ export const NovedadesDelegacionesView: React.FC<NovedadesDelegacionesViewProps>
               </p>
             </div>
           ) : (
-            <div className="space-y-2.5 max-h-[70vh] overflow-y-auto pr-1">
-              {filteredNovedades.map((n) => {
+            <div className="space-y-3">
+            <div className="space-y-2.5">
+              {pagination.paginatedItems.map((n) => {
                 const prioBadge = getPrioridadBadge(n.prioridad);
                 const PrioIcon = prioBadge.icon;
                 const targetDelId = n.destinoDelegacionId || n.destinatarioDelegacionId;
@@ -915,6 +920,20 @@ export const NovedadesDelegacionesView: React.FC<NovedadesDelegacionesViewProps>
                   </div>
                 );
               })}
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+              <PaginationBar
+                currentPage={pagination.currentPage}
+                totalPages={pagination.totalPages}
+                pageSize={pagination.pageSize}
+                totalItems={pagination.totalItems}
+                startIndex={pagination.startIndex}
+                endIndex={pagination.endIndex}
+                onPageChange={pagination.setCurrentPage}
+                onPageSizeChange={pagination.setPageSize}
+                itemLabel="novedades"
+              />
+            </div>
             </div>
           )}
         </div>

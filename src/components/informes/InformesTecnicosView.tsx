@@ -40,6 +40,8 @@ import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
 import { ModuleStatsPanel } from '../common/ModuleStatsPanel';
 import { ModalOpcionesImpresion, OpcionesImpresion } from '../common/ModalOpcionesImpresion';
 import { FilePreviewModal } from '../common/FilePreviewModal';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { drawPoliceHeader, drawPoliceFooter, generarPdfReporteInformesTecnicos } from '../../services/pdfService';
@@ -348,6 +350,8 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
 
     return matchSearch && matchEstado && matchTipo && matchDep && matchLic && matchDesde && matchHasta && matchPolicial;
   });
+
+  const pagination = usePagination(filteredList, 20);
 
   const infStats = useMemo(() => {
     const total = informesList.length;
@@ -727,55 +731,55 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
             />
           </div>
 
-          <select
+          <SearchableSelect
             value={filtroEstado}
-            onChange={(e) => setFiltroEstado(e.target.value)}
-            className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-600"
-          >
-            <option value="todos">Todos los Estados</option>
-            <option value="En Confección">En Confección</option>
-            <option value="Elevado">Elevado</option>
-            <option value="Recepcionado">Recepcionado</option>
-          </select>
+            onChange={(val) => setFiltroEstado(val || 'todos')}
+            allowCustom={false}
+            size="sm"
+            options={[
+              { value: 'todos', label: 'Todos los Estados' },
+              { value: 'En Confección', label: 'En Confección' },
+              { value: 'Elevado', label: 'Elevado' },
+              { value: 'Recepcionado', label: 'Recepcionado' },
+            ]}
+          />
 
-          <select
+          <SearchableSelect
             value={filtroTipo}
-            onChange={(e) => setFiltroTipo(e.target.value)}
-            className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-600"
-          >
-            <option value="todos">Todos los Tipos de Sumario</option>
-            <option value="Sumario Judicial">Sumario Judicial</option>
-            <option value="IPP">IPP</option>
-            <option value="Causa Penal">Causa Penal</option>
-            <option value="Expediente Pericial">Expediente Pericial</option>
-            <option value="Actuación Prevencional">Actuación Prevencional</option>
-          </select>
+            onChange={(val) => setFiltroTipo(val || 'todos')}
+            allowCustom={false}
+            size="sm"
+            options={[
+              { value: 'todos', label: 'Todos los Tipos de Sumario' },
+              { value: 'Sumario Judicial', label: 'Sumario Judicial' },
+              { value: 'IPP', label: 'IPP' },
+              { value: 'Causa Penal', label: 'Causa Penal' },
+              { value: 'Expediente Pericial', label: 'Expediente Pericial' },
+              { value: 'Actuación Prevencional', label: 'Actuación Prevencional' },
+            ]}
+          />
 
-          <select
+          <SearchableSelect
             value={filtroDependencia}
-            onChange={(e) => setFiltroDependencia(e.target.value)}
-            className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-600"
-          >
-            <option value="todas">Todas las Dependencias</option>
-            {dependenciasUnicas.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroDependencia(val || 'todas')}
+            allowCustom={false}
+            size="sm"
+            options={[
+              { value: 'todas', label: 'Todas las Dependencias' },
+              ...dependenciasUnicas.map((d) => ({ value: d, label: d })),
+            ]}
+          />
 
-          <select
+          <SearchableSelect
             value={filtroLicenciado}
-            onChange={(e) => setFiltroLicenciado(e.target.value)}
-            className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-600"
-          >
-            <option value="todos">Todos los Licenciados a Cargo</option>
-            {licenciadosUnicos.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setFiltroLicenciado(val || 'todos')}
+            allowCustom={false}
+            size="sm"
+            options={[
+              { value: 'todos', label: 'Todos los Licenciados a Cargo' },
+              ...licenciadosUnicos.map((l) => ({ value: l, label: l })),
+            ]}
+          />
 
           <div className="flex items-center gap-1.5">
             <input
@@ -820,6 +824,7 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
             </p>
           </div>
         ) : (
+          <div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
@@ -836,7 +841,7 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {filteredList.map((inf) => (
+                {pagination.paginatedItems.map((inf) => (
                   <tr key={inf.id} className="hover:bg-slate-50 transition-colors">
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       <div className="font-semibold text-slate-800">{inf.fecha}</div>
@@ -1023,6 +1028,19 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            totalItems={pagination.totalItems}
+            pageSize={pagination.pageSize}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setCurrentPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="informes técnicos"
+            className="border-0 border-t border-slate-200 rounded-t-none"
+          />
+          </div>
         )}
       </div>
 
@@ -1084,20 +1102,20 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
                   <label className="block font-semibold text-slate-700 mb-1">
                     Tipo de Sumario / Exp. *
                   </label>
-                  <select
+                  <SearchableSelect
                     value={formData.tipoExpediente}
-                    onChange={(e) =>
-                      setFormData({ ...formData, tipoExpediente: e.target.value })
-                    }
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                  >
-                    <option value="Sumario Judicial">Sumario Judicial</option>
-                    <option value="IPP">IPP (Investigación Penal Prep.)</option>
-                    <option value="Causa Penal">Causa Penal</option>
-                    <option value="Expediente Pericial">Expediente Pericial</option>
-                    <option value="Actuación Prevencional">Actuación Prevencional</option>
-                    <option value="Investigación Actuada">Investigación Actuada</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, tipoExpediente: val })}
+                    allowCustom
+                    size="sm"
+                    options={[
+                      { value: 'Sumario Judicial', label: 'Sumario Judicial' },
+                      { value: 'IPP', label: 'IPP (Investigación Penal Prep.)' },
+                      { value: 'Causa Penal', label: 'Causa Penal' },
+                      { value: 'Expediente Pericial', label: 'Expediente Pericial' },
+                      { value: 'Actuación Prevencional', label: 'Actuación Prevencional' },
+                      { value: 'Investigación Actuada', label: 'Investigación Actuada' },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -1239,18 +1257,21 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
                   <label className="block font-semibold text-slate-700 mb-1">
                     Licenciado a Cargo *
                   </label>
-                  <select
+                  <SearchableSelect
                     value={formData.licenciadoACargoId || ''}
-                    onChange={(e) => handleLicenciadoSelect(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-600 font-medium"
-                  >
-                    <option value="">-- Seleccionar Licenciado de Nómina --</option>
-                    {personalList.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.jerarquia} {p.apellidoYNombre} {p.esLicenciado ? '⭐ (Licenciado)' : ''}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => handleLicenciadoSelect(val)}
+                    allowCustom={false}
+                    size="sm"
+                    placeholder="-- Seleccionar Licenciado de Nómina --"
+                    options={[
+                      { value: '', label: '-- Seleccionar Licenciado de Nómina --' },
+                      ...personalList.map((p) => ({
+                        value: p.id,
+                        label: `${p.jerarquia} ${p.apellidoYNombre}${p.esLicenciado ? ' (Licenciado)' : ''}`,
+                        subtitle: p.dni ? `DNI ${p.dni}` : undefined,
+                      })),
+                    ]}
+                  />
                   <input
                     type="text"
                     placeholder="O escriba el nombre del Licenciado"
@@ -1268,10 +1289,10 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
                     <User className="w-3.5 h-3.5 text-blue-800" />
                     <span>Auxiliar Designado (Diligenciamiento) *</span>
                   </label>
-                  <select
+                  <SearchableSelect
                     value={formData.auxiliarACargoId || ''}
-                    onChange={(e) => {
-                      const p = personalList.find((item) => item.id === e.target.value);
+                    onChange={(val) => {
+                      const p = personalList.find((item) => item.id === val);
                       if (p) {
                         setFormData((prev) => ({
                           ...prev,
@@ -1282,15 +1303,18 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
                         setFormData((prev) => ({ ...prev, auxiliarACargoId: '' }));
                       }
                     }}
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-600 font-medium"
-                  >
-                    <option value="">-- Seleccionar Auxiliar de Nómina --</option>
-                    {personalList.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.jerarquia} {p.apellidoYNombre}
-                      </option>
-                    ))}
-                  </select>
+                    allowCustom={false}
+                    size="sm"
+                    placeholder="-- Seleccionar Auxiliar de Nómina --"
+                    options={[
+                      { value: '', label: '-- Seleccionar Auxiliar de Nómina --' },
+                      ...personalList.map((p) => ({
+                        value: p.id,
+                        label: `${p.jerarquia} ${p.apellidoYNombre}`,
+                        subtitle: p.dni ? `DNI ${p.dni}` : undefined,
+                      })),
+                    ]}
+                  />
                   <input
                     type="text"
                     placeholder="O escriba el nombre del Auxiliar"
@@ -1343,10 +1367,10 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
                       <label className="block text-[11px] font-semibold text-slate-700 mb-0.5">
                         Seleccionar de I.O. Registradas
                       </label>
-                      <select
+                      <SearchableSelect
                         value={formData.inspeccionOcularVinculadaId || ''}
-                        onChange={(e) => {
-                          const found = inspecciones.find((i) => i.id === e.target.value);
+                        onChange={(val) => {
+                          const found = inspecciones.find((i) => i.id === val);
                           if (found) {
                             setFormData({
                               ...formData,
@@ -1354,17 +1378,25 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
                               inspeccionOcularNro: found.nroIO,
                               caratula: formData.caratula || found.hecho || '',
                             });
+                          } else {
+                            setFormData({
+                              ...formData,
+                              inspeccionOcularVinculadaId: '',
+                            });
                           }
                         }}
-                        className="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white font-medium"
-                      >
-                        <option value="">-- Seleccionar I.O. --</option>
-                        {inspecciones.map((io) => (
-                          <option key={io.id} value={io.id}>
-                            {io.nroIO} - {io.hecho} ({io.fecha})
-                          </option>
-                        ))}
-                      </select>
+                        allowCustom={false}
+                        size="sm"
+                        placeholder="-- Seleccionar I.O. --"
+                        options={[
+                          { value: '', label: '-- Seleccionar I.O. --' },
+                          ...inspecciones.map((io) => ({
+                            value: io.id,
+                            label: `${io.nroIO} - ${io.hecho}`,
+                            subtitle: io.fecha,
+                          })),
+                        ]}
+                      />
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-700 mb-0.5">
@@ -1548,20 +1580,18 @@ export const InformesTecnicosView: React.FC<InformesTecnicosViewProps> = ({
                     <label className="block font-semibold text-slate-700 mb-1">
                       Estado del Informe
                     </label>
-                    <select
+                    <SearchableSelect
                       value={formData.estado}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setFormData({
                           ...formData,
-                          estado: e.target.value as 'En Confección' | 'Elevado' | 'Recepcionado',
+                          estado: val as 'En Confección' | 'Elevado' | 'Recepcionado',
                         })
                       }
-                      className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-600 font-semibold"
-                    >
-                      <option value="En Confección">En Confección</option>
-                      <option value="Elevado">Elevado</option>
-                      <option value="Recepcionado">Recepcionado</option>
-                    </select>
+                      allowCustom={false}
+                      size="sm"
+                      options={['En Confección', 'Elevado', 'Recepcionado']}
+                    />
                   </div>
 
                   <div>

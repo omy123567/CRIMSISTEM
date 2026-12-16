@@ -8,6 +8,7 @@ import {
 } from '../../types/police';
 import { X, Layers, CheckCircle2, AlertCircle } from 'lucide-react';
 import { getPersonalPolicialEfectivos, syncPersonalPolicialFields } from '../../utils/personalPolicialUtils';
+import { SearchableSelect } from '../common/SearchableSelect';
 
 interface AgrupacionModalProps {
   casosSeleccionados: CasoFaltaOficio[];
@@ -251,50 +252,29 @@ export const AgrupacionModal: React.FC<AgrupacionModalProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Juzgado / Fiscalía</label>
-              <select
-                value={juzgadoFiscalia}
-                onChange={(e) => setJuzgadoFiscalia(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-              >
-                {config.juzgadosFiscalias.map((j) => (
-                  <option key={j} value={j}>
-                    {j}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SearchableSelect
+              label="Juzgado / Fiscalía"
+              allowCustom={true}
+              value={juzgadoFiscalia}
+              onChange={(val) => setJuzgadoFiscalia(val)}
+              options={config.juzgadosFiscalias}
+            />
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Dependencia Solicitante</label>
-              <select
-                value={dependenciaSolicitante}
-                onChange={(e) => setDependenciaSolicitante(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-              >
-                {config.dependenciasPoliciales.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SearchableSelect
+              label="Dependencia Solicitante"
+              allowCustom={true}
+              value={dependenciaSolicitante}
+              onChange={(val) => setDependenciaSolicitante(val)}
+              options={config.dependenciasPoliciales}
+            />
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Tipo de Requerimiento</label>
-              <select
-                value={tipoRequerimiento}
-                onChange={(e) => setTipoRequerimiento(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-bold"
-              >
-                {config.tiposRequerimiento.map((tr) => (
-                  <option key={tr} value={tr}>
-                    {tr}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SearchableSelect
+              label="Tipo de Requerimiento"
+              allowCustom={true}
+              value={tipoRequerimiento}
+              onChange={(val) => setTipoRequerimiento(val)}
+              options={config.tiposRequerimiento}
+            />
           </div>
 
           {/* Campo Resumen Extraído Automáticamente (Editable) */}

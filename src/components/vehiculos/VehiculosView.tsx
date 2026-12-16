@@ -1,5 +1,10 @@
 import React, { useState, useMemo } from 'react';
-import { ParteNovedadesGuardia, ConfiguracionSistema } from '../../types/police';
+import {
+  ParteNovedadesGuardia,
+  IntervencionParte,
+  AccidentologiaRegistro,
+  ConfiguracionSistema,
+} from '../../types/police';
 import {
   Car,
   Search,
@@ -25,6 +30,9 @@ import autoTable from 'jspdf-autotable';
 import { drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
 import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from '../../services/pdfExportBus';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
+import { mergeIntervencionesSources } from '../../utils/accidentologiaSync';
 import { ModuleStatsPanel, StatChartConfig, StatKpiItem } from '../common/ModuleStatsPanel';
 import {
   drawExecutiveKpiStrip,
@@ -64,12 +72,16 @@ export interface VehiculoAgrupado {
 
 interface VehiculosViewProps {
   partesGuardiaList: ParteNovedadesGuardia[];
+  intervencionesList?: IntervencionParte[];
+  accidentologiaList?: AccidentologiaRegistro[];
   config: ConfiguracionSistema;
   onNavigateToGuardias?: () => void;
 }
 
 export const VehiculosView: React.FC<VehiculosViewProps> = ({
   partesGuardiaList,
+  intervencionesList = [],
+  accidentologiaList = [],
   config,
   onNavigateToGuardias,
 }) => {
@@ -106,38 +118,101 @@ export const VehiculosView: React.FC<VehiculosViewProps> = ({
     setExpandedKeys(new Set());
   };
 
-  // Consolidar todos los vehículos siniestrados de las intervenciones accidentológicas
+  // Consolidar todos los vehículos siniestrados (partes de guardia + intervenciones directas + registros manuales de Accidentología)
   const vehiculosConsolidados: VehiculoSiniestroConsolidado[] = useMemo(() => {
     const list: VehiculoSiniestroConsolidado[] = [];
+    const partesMap = new Map(partesGuardiaList.map((p) => [p.id, p]));
+    const allIntervenciones = mergeIntervencionesSources(intervencionesList, partesGuardiaList);
+    const coveredIntervIds = new Set<string>();
 
-    partesGuardiaList.forEach((parte) => {
-      (parte.intervenciones || []).forEach((interv) => {
-        (interv.vehiculosSiniestro || []).forEach((v, idx) => {
-          list.push({
-            id: `veh-${interv.id}-${v.id || idx}`,
-            identificador: v.identificador || `MÓVIL #${idx + 1}`,
-            dominio: v.dominio?.trim().toUpperCase() || 'S/D',
-            tipo: v.tipo || 'Vehículo',
-            marca: v.marca,
-            modelo: v.modelo,
-            propietarioOConductor: v.propietarioOConductor || 'S/D',
-            circulacion: v.circulacion || 'S/D',
-            zonaContacto: v.zonaContacto || 'S/D',
-            lesiones: v.lesiones || 'Sin datos',
-            intervencionCodigo: interv.codigoIntervencion,
-            intervencionHecho: interv.hecho,
-            inspeccionFecha: interv.inspeccionFecha,
-            inspeccionHora: interv.inspeccionHora,
-            inspeccionLugar: interv.inspeccionLugar,
-            parteId: parte.id,
-            grupoGuardia: parte.tipoGuardia || parte.grupoGuardia,
-          });
+    allIntervenciones.forEach((interv) => {
+      const parte = interv.parteId ? partesMap.get(interv.parteId) : undefined;
+      const grupoLabel = parte
+        ? parte.tipoGuardia || parte.grupoGuardia || 'Guardia'
+        : 'Intervención Directa';
+
+      const vehs = interv.vehiculosSiniestro || [];
+      if (vehs.length > 0) {
+        coveredIntervIds.add(interv.id);
+      }
+
+      vehs.forEach((v, idx) => {
+        list.push({
+          id: `veh-${interv.id}-${v.id || idx}`,
+          identificador: v.identificador || `MÓVIL #${idx + 1}`,
+          dominio: v.dominio?.trim().toUpperCase() || 'S/D',
+          tipo: v.tipo || 'Vehículo',
+          marca: v.marca,
+          modelo: v.modelo,
+          propietarioOConductor: v.propietarioOConductor || 'S/D',
+          circulacion: v.circulacion || 'S/D',
+          zonaContacto: v.zonaContacto || 'S/D',
+          lesiones: v.lesiones || 'Sin datos',
+          intervencionCodigo: interv.codigoIntervencion,
+          intervencionHecho: interv.hecho,
+          inspeccionFecha: interv.inspeccionFecha,
+          inspeccionHora: interv.inspeccionHora,
+          inspeccionLugar: interv.inspeccionLugar,
+          parteId: interv.parteId || '',
+          grupoGuardia: grupoLabel,
         });
       });
     });
 
+    // Incluir vehículos cargados directamente en Accidentología cuando la intervención no trajo rodados o fue carga directa
+    accidentologiaList.forEach((acc) => {
+      if (acc.intervencionId && coveredIntervIds.has(acc.intervencionId)) return;
+
+      if (acc.tipoRodadoPolicial && acc.tipoRodadoPolicial !== 'No involucra') {
+        list.push({
+          id: `veh-acc-pol-${acc.id}`,
+          identificador: 'MÓVIL POLICIAL',
+          dominio: 'S/D',
+          tipo: acc.tipoRodadoPolicial,
+          propietarioOConductor:
+            acc.situacionLaboral === 'CIVIL / PARTICULAR'
+              ? acc.apellidoYNombre || 'S/D'
+              : `${acc.jerarquia || ''} ${acc.apellidoYNombre || ''}`.trim() || 'Efectivo Policial',
+          circulacion: acc.tipoVia || 'S/D',
+          zonaContacto: acc.resultadoPolicial || 'S/D',
+          lesiones: acc.tipoLesiones || 'Sin datos',
+          intervencionCodigo: acc.codigo,
+          intervencionHecho: acc.tipoSiniestro,
+          inspeccionFecha: acc.fecha,
+          inspeccionHora: acc.horarioOcurrido,
+          inspeccionLugar: acc.lugarOcurrido,
+          parteId: acc.intervencionId || '',
+          grupoGuardia: 'Accidentología Vial',
+        });
+      }
+
+      if (
+        acc.tipoRodadoOtros &&
+        acc.tipoRodadoOtros.toLowerCase() !== 'ninguno' &&
+        acc.tipoRodadoOtros.toLowerCase() !== 'no aplica'
+      ) {
+        list.push({
+          id: `veh-acc-otro-${acc.id}`,
+          identificador: 'OTRO RODADO',
+          dominio: 'S/D',
+          tipo: acc.tipoRodadoOtros,
+          propietarioOConductor: acc.otrosInvolucrados || acc.apellidoYNombre || 'S/D',
+          circulacion: acc.tipoVia || 'S/D',
+          zonaContacto: acc.personalPolicialDinamica || 'S/D',
+          lesiones: acc.tipoLesiones || 'Sin datos',
+          intervencionCodigo: acc.codigo,
+          intervencionHecho: acc.tipoSiniestro,
+          inspeccionFecha: acc.fecha,
+          inspeccionHora: acc.horarioOcurrido,
+          inspeccionLugar: acc.lugarOcurrido,
+          parteId: acc.intervencionId || '',
+          grupoGuardia: 'Accidentología Vial',
+        });
+      }
+    });
+
     return list.sort((a, b) => (b.inspeccionFecha || '').localeCompare(a.inspeccionFecha || ''));
-  }, [partesGuardiaList]);
+  }, [partesGuardiaList, intervencionesList, accidentologiaList]);
 
   // Agrupamiento por vehículo único (por Dominio / Patente o Identificador)
   const vehiculosAgrupados: VehiculoAgrupado[] = useMemo(() => {
@@ -275,6 +350,9 @@ export const VehiculosView: React.FC<VehiculosViewProps> = ({
       return matchSearch && matchTipo && matchLesion && matchAnio && matchDesde && matchHasta;
     });
   }, [vehiculosConsolidados, searchTerm, filtroTipo, filtroLesion, filtroAnio, fechaDesde, fechaHasta]);
+
+  const agrupadosPagination = usePagination(filteredAgrupados, 20);
+  const detalladaPagination = usePagination(filteredListDetallada, 20);
 
   const vehiculosStats = useMemo(() => {
     const kpis: StatKpiItem[] = [
@@ -590,40 +668,45 @@ export const VehiculosView: React.FC<VehiculosViewProps> = ({
             />
           </div>
 
-          <select
+          <SearchableSelect
+            size="sm"
             value={filtroTipo}
-            onChange={(e) => setFiltroTipo(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-600"
-          >
-            <option value="todos">Todos los Tipos de Rodado</option>
-            {tiposUnicos.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
+            onChange={setFiltroTipo}
+            options={[
+              { value: 'todos', label: 'Todos los Tipos de Rodado' },
+              ...tiposUnicos.map((t) => ({ value: t, label: t })),
+            ]}
+            placeholder="Tipo de rodado..."
+            allowCustom={false}
+          />
 
-          <select
+          <SearchableSelect
+            size="sm"
             value={filtroLesion}
-            onChange={(e) => setFiltroLesion(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-600"
-          >
-            <option value="todas">Todas las Lesiones</option>
-            <option value="ileso">Ileso / Sin Lesiones</option>
-            <option value="lesionado">Con Lesiones / Hospitalizados</option>
-            <option value="fallec">Con Fallecido</option>
-          </select>
+            onChange={setFiltroLesion}
+            options={[
+              { value: 'todas', label: 'Todas las Lesiones' },
+              { value: 'ileso', label: 'Ileso / Sin Lesiones' },
+              { value: 'lesionado', label: 'Con Lesiones / Hospitalizados' },
+              { value: 'fallec', label: 'Con Fallecido' },
+            ]}
+            placeholder="Lesiones..."
+            allowCustom={false}
+          />
 
-          <select
+          <SearchableSelect
+            size="sm"
             value={filtroAnio}
-            onChange={(e) => setFiltroAnio(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-600"
-          >
-            <option value="todos">Todos los Años</option>
-            <option value="2026">Año 2026</option>
-            <option value="2025">Año 2025</option>
-            <option value="2024">Año 2024</option>
-          </select>
+            onChange={setFiltroAnio}
+            options={[
+              { value: 'todos', label: 'Todos los Años' },
+              { value: '2026', label: 'Año 2026' },
+              { value: '2025', label: 'Año 2025' },
+              { value: '2024', label: 'Año 2024' },
+            ]}
+            placeholder="Año..."
+            allowCustom={false}
+          />
 
           <div className="flex items-center gap-1.5">
             <input
@@ -693,7 +776,7 @@ export const VehiculosView: React.FC<VehiculosViewProps> = ({
             </div>
           ) : viewMode === 'cards' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filteredAgrupados.map((v) => {
+              {agrupadosPagination.paginatedItems.map((v) => {
                 const isExpanded = expandedKeys.has(v.key);
                 const hasMultiple = v.totalSiniestros > 1;
 
@@ -836,7 +919,7 @@ export const VehiculosView: React.FC<VehiculosViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredAgrupados.map((v) => {
+                    {agrupadosPagination.paginatedItems.map((v) => {
                       const isExpanded = expandedKeys.has(v.key);
                       const hasMultiple = v.totalSiniestros > 1;
 
@@ -910,6 +993,15 @@ export const VehiculosView: React.FC<VehiculosViewProps> = ({
               </div>
             </div>
           )}
+          <PaginationBar
+            totalItems={agrupadosPagination.totalItems}
+            currentPage={agrupadosPagination.currentPage}
+            pageSize={agrupadosPagination.pageSize}
+            totalPages={agrupadosPagination.totalPages}
+            onPageChange={agrupadosPagination.setCurrentPage}
+            onPageSizeChange={agrupadosPagination.setPageSize}
+            itemLabel="vehículos"
+          />
         </>
       )}
 
@@ -923,7 +1015,7 @@ export const VehiculosView: React.FC<VehiculosViewProps> = ({
             </div>
           ) : viewMode === 'cards' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredListDetallada.map((v) => (
+              {detalladaPagination.paginatedItems.map((v) => (
                 <div
                   key={v.id}
                   className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs hover:border-amber-400 transition-all space-y-3 flex flex-col justify-between text-xs"
@@ -986,9 +1078,11 @@ export const VehiculosView: React.FC<VehiculosViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredListDetallada.map((v, idx) => (
+                    {detalladaPagination.paginatedItems.map((v, idx) => (
                       <tr key={v.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="py-2.5 px-3 font-mono text-slate-400">{idx + 1}</td>
+                        <td className="py-2.5 px-3 font-mono text-slate-400">
+                          {(detalladaPagination.currentPage - 1) * detalladaPagination.pageSize + idx + 1}
+                        </td>
                         <td className="py-2.5 px-3 font-mono font-bold text-slate-900">{v.dominio}</td>
                         <td className="py-2.5 px-3 font-bold text-amber-900">{v.identificador}</td>
                         <td className="py-2.5 px-3 text-slate-700">{v.tipo}</td>
@@ -1005,6 +1099,16 @@ export const VehiculosView: React.FC<VehiculosViewProps> = ({
               </div>
             </div>
           )}
+
+          <PaginationBar
+            totalItems={detalladaPagination.totalItems}
+            currentPage={detalladaPagination.currentPage}
+            pageSize={detalladaPagination.pageSize}
+            totalPages={detalladaPagination.totalPages}
+            onPageChange={detalladaPagination.setCurrentPage}
+            onPageSizeChange={detalladaPagination.setPageSize}
+            itemLabel="siniestros"
+          />
         </>
       )}
     </div>

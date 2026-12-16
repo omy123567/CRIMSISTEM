@@ -5,6 +5,7 @@ import {
   PersonalPolicialCausa,
 } from '../../types/police';
 import { Plus, ShieldAlert, Trash2, Users } from 'lucide-react';
+import { SearchableSelect } from './SearchableSelect';
 
 interface PersonalPolicialListEditorProps {
   checked: boolean;
@@ -223,33 +224,33 @@ export const PersonalPolicialListEditor: React.FC<PersonalPolicialListEditorProp
 
                 <div className="flex items-center gap-2">
                   {personalList.length > 0 && (
-                    <select
-                      value=""
-                      onChange={(e) => {
-                        const p = personalList.find(
-                          (pers) => pers.id === e.target.value
-                        );
-                        if (p) {
-                          handleUpdateItem(idx, {
-                            jerarquia: p.jerarquia,
-                            plaza: p.plaza || item.plaza || '',
-                            apellidoYNombre: p.apellidoYNombre,
-                            dni: p.dni,
-                            dependenciaRevista:
-                              p.seccionGrupo || item.dependenciaRevista || '',
-                            destino: p.seccionGrupo || item.destino || '',
-                          });
-                        }
-                      }}
-                      className="text-[11px] px-2 py-1 rounded border border-slate-300 bg-slate-50 text-slate-800 max-w-[240px]"
-                    >
-                      <option value="">-- Autocompletar desde Nómina --</option>
-                      {personalList.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.jerarquia} {p.apellidoYNombre} (Plaza: {p.plaza || 's/p'})
-                        </option>
-                      ))}
-                    </select>
+                    <div className="w-64">
+                      <SearchableSelect
+                        size="sm"
+                        allowCustom={false}
+                        value=""
+                        placeholder="-- Autocompletar desde Nómina --"
+                        onChange={(val) => {
+                          const p = personalList.find((pers) => pers.id === val);
+                          if (p) {
+                            handleUpdateItem(idx, {
+                              jerarquia: p.jerarquia,
+                              plaza: p.plaza || item.plaza || '',
+                              apellidoYNombre: p.apellidoYNombre,
+                              dni: p.dni,
+                              dependenciaRevista:
+                                p.seccionGrupo || item.dependenciaRevista || '',
+                              destino: p.seccionGrupo || item.destino || '',
+                            });
+                          }
+                        }}
+                        options={personalList.map((p) => ({
+                          value: p.id,
+                          label: `${p.jerarquia} ${p.apellidoYNombre}`,
+                          subtitle: `Plaza: ${p.plaza || 's/p'} • DNI ${p.dni}`,
+                        }))}
+                      />
+                    </div>
                   )}
 
                   <button
@@ -268,25 +269,15 @@ export const PersonalPolicialListEditor: React.FC<PersonalPolicialListEditorProp
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Jerarquía *
-                  </label>
-                  <select
-                    required={checked}
-                    value={item.jerarquia || ''}
-                    onChange={(e) =>
-                      handleUpdateItem(idx, { jerarquia: e.target.value })
-                    }
-                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-semibold"
-                  >
-                    {jerarquiasOpts.map((j) => (
-                      <option key={j} value={j}>
-                        {j}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <SearchableSelect
+                  label="Jerarquía *"
+                  size="sm"
+                  allowCustom={true}
+                  required={checked}
+                  value={item.jerarquia || ''}
+                  onChange={(val) => handleUpdateItem(idx, { jerarquia: val })}
+                  options={jerarquiasOpts}
+                />
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
@@ -373,48 +364,32 @@ export const PersonalPolicialListEditor: React.FC<PersonalPolicialListEditorProp
                     />
                   </div>
                 ) : (
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Unidad Regional
-                    </label>
-                    <select
-                      value={item.unidadRegional || ''}
-                      onChange={(e) =>
-                        handleUpdateItem(idx, { unidadRegional: e.target.value })
-                      }
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
-                    >
-                      {unidadesRegionales.map((ur) => (
-                        <option key={ur} value={ur}>
-                          {ur}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <SearchableSelect
+                    label="Unidad Regional"
+                    size="sm"
+                    allowCustom={true}
+                    value={item.unidadRegional || ''}
+                    onChange={(val) => handleUpdateItem(idx, { unidadRegional: val })}
+                    options={unidadesRegionales}
+                  />
                 )}
               </div>
 
               {mode === 'cibercrimen' && (
                 <div className="text-xs">
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Destino Policial
-                  </label>
-                  <select
+                  <SearchableSelect
+                    label="Destino Policial"
+                    size="sm"
+                    allowCustom={true}
                     value={item.destino || ''}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       handleUpdateItem(idx, {
-                        destino: e.target.value,
-                        dependenciaRevista: e.target.value,
+                        destino: val,
+                        dependenciaRevista: val,
                       })
                     }
-                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
-                  >
-                    {destinosPoliciales.map((dest) => (
-                      <option key={dest} value={dest}>
-                        {dest}
-                      </option>
-                    ))}
-                  </select>
+                    options={destinosPoliciales}
+                  />
                 </div>
               )}
 

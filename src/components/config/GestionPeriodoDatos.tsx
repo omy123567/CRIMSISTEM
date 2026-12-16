@@ -27,6 +27,7 @@ import {
   restaurarJsonPeriodo,
 } from '../../services/backupService';
 import { ConfirmModal } from '../common/ConfirmModal';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { DelegacionPolicial, UsuarioSistema } from '../../types/police';
 import {
   getPrincipalDelegacionId,
@@ -579,26 +580,29 @@ export const GestionPeriodoDatos: React.FC<GestionPeriodoDatosProps> = ({
                   <Building2 className="w-3.5 h-3.5 text-emerald-700" />
                   <span>Delegación destino para los datos importados:</span>
                 </label>
-                <select
+                <SearchableSelect
                   value={targetDelegacionId}
                   disabled={!puedeElegirDelegacion}
-                  onChange={(e) => setTargetDelegacionId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-900 disabled:bg-slate-100"
-                >
-                  {sortedDelegaciones
-                    .filter((d) => d.activo !== false || d.id === targetDelegacionId)
-                    .map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.siglas} - {d.nombre}
-                        {d.esPrincipal ? ' ★ (Principal)' : ''}
-                      </option>
-                    ))}
-                  {puedeElegirDelegacion && sortedDelegaciones.length > 1 && (
-                    <option value="PRESERVE">
-                      Conservar la delegación original de cada registro del archivo
-                    </option>
-                  )}
-                </select>
+                  onChange={(val) => setTargetDelegacionId(val)}
+                  options={[
+                    ...sortedDelegaciones
+                      .filter((d) => d.activo !== false || d.id === targetDelegacionId)
+                      .map((d) => ({
+                        value: d.id,
+                        label: `${d.siglas} - ${d.nombre}${d.esPrincipal ? ' ★ (Principal)' : ''}`,
+                      })),
+                    ...(puedeElegirDelegacion && sortedDelegaciones.length > 1
+                      ? [
+                          {
+                            value: 'PRESERVE',
+                            label: 'Conservar la delegación original de cada registro del archivo',
+                          },
+                        ]
+                      : []),
+                  ]}
+                  placeholder="Buscar delegación destino..."
+                  allowCustom={false}
+                />
                 <p className="text-[11px] text-slate-500">
                   Los registros importados se guardarán en la delegación seleccionada y se sincronizarán con el servidor.
                 </p>

@@ -63,6 +63,8 @@ import { drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
 import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from '../../services/pdfExportBus';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
+import { PaginationBar, usePagination } from '../common/PaginationBar';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { RolModal } from './RolModal';
 import { AdminChangePasswordModal, AdminUser2faModal } from './AdminUserSecurityModals';
 import { evaluarFortalezaPassword } from '../../services/securityClient';
@@ -337,6 +339,9 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
       );
     });
   }, [rolesList, searchRolTerm]);
+
+  const usersPagination = usePagination(visibleUsuarios, 20);
+  const rolesPagination = usePagination(visibleRoles, 20);
 
   // Helper para contar cuántos usuarios tienen un rol dado
   const getUsuariosCountByRol = (rol: RolSistema) => {
@@ -991,55 +996,55 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
               </div>
 
               <div>
-                <select
+                <SearchableSelect
                   value={filtroRol}
-                  onChange={(e) => setFiltroRol(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs"
-                >
-                  <option value="todos">Todos los Roles</option>
-                  {rolesList.map((r) => (
-                    <option key={r.id} value={r.nombre}>
-                      {r.nombre}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setFiltroRol(val || 'todos')}
+                  options={[
+                    { value: 'todos', label: 'Todos los Roles' },
+                    ...rolesList.map((r) => ({ value: r.nombre, label: r.nombre })),
+                  ]}
+                  allowCustom={false}
+                  size="sm"
+                />
               </div>
 
               <div>
-                <select
+                <SearchableSelect
                   value={filtroDelegacion}
-                  onChange={(e) => setFiltroDelegacion(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs"
-                >
-                  <option value="todas">Todas las Delegaciones</option>
-                  {delegacionesList.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.nombre} ({d.ciudad})
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setFiltroDelegacion(val || 'todas')}
+                  options={[
+                    { value: 'todas', label: 'Todas las Delegaciones' },
+                    ...delegacionesList.map((d) => ({ value: d.id, label: `${d.nombre} (${d.ciudad})` })),
+                  ]}
+                  allowCustom={false}
+                  size="sm"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                <select
+                <SearchableSelect
                   value={filtroEstadoUsuario}
-                  onChange={(e) => setFiltroEstadoUsuario(e.target.value)}
-                  className="w-full px-2 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs"
-                >
-                  <option value="todos">Estado: Todos</option>
-                  <option value="activo">Activos</option>
-                  <option value="inactivo">Inactivos</option>
-                </select>
+                  onChange={(val) => setFiltroEstadoUsuario(val || 'todos')}
+                  options={[
+                    { value: 'todos', label: 'Estado: Todos' },
+                    { value: 'activo', label: 'Activos' },
+                    { value: 'inactivo', label: 'Inactivos' },
+                  ]}
+                  allowCustom={false}
+                  size="sm"
+                />
 
-                <select
+                <SearchableSelect
                   value={filtro2fa}
-                  onChange={(e) => setFiltro2fa(e.target.value)}
-                  className="w-full px-2 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs"
-                >
-                  <option value="todos">2FA: Todos</option>
-                  <option value="con2fa">2FA Activo</option>
-                  <option value="sin2fa">Sin 2FA</option>
-                </select>
+                  onChange={(val) => setFiltro2fa(val || 'todos')}
+                  options={[
+                    { value: 'todos', label: '2FA: Todos' },
+                    { value: 'con2fa', label: '2FA Activo' },
+                    { value: 'sin2fa', label: 'Sin 2FA' },
+                  ]}
+                  allowCustom={false}
+                  size="sm"
+                />
               </div>
             </div>
           </CollapsibleFilterBar>
@@ -1071,7 +1076,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                       </td>
                     </tr>
                   ) : (
-                    visibleUsuarios.map((user, idx) => {
+                    usersPagination.paginatedItems.map((user, idx) => {
                       const delegacion = delegacionesList.find((d) => d.id === user.delegacionId);
                       const matchingRol = rolesList.find(
                         (r) => r.id === user.rolId || r.nombre.toLowerCase() === user.rol.toLowerCase()
@@ -1395,6 +1400,17 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                 </tbody>
               </table>
             </div>
+            <PaginationBar
+              currentPage={usersPagination.currentPage}
+              totalPages={usersPagination.totalPages}
+              pageSize={usersPagination.pageSize}
+              totalItems={usersPagination.totalItems}
+              startIndex={usersPagination.startIndex}
+              endIndex={usersPagination.endIndex}
+              onPageChange={usersPagination.setCurrentPage}
+              onPageSizeChange={usersPagination.setPageSize}
+              itemLabel="usuarios"
+            />
           </div>
         </div>
       )}
@@ -1427,7 +1443,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
 
           {/* Grid de Roles */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {visibleRoles.map((rol) => {
+            {rolesPagination.paginatedItems.map((rol) => {
               const usersCount = getUsuariosCountByRol(rol);
               const badgeClass = getRolBadgeClass(rol.color);
               const totalModulos = (rol.modulosPermitidos || []).length;
@@ -1694,6 +1710,19 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                 </div>
               );
             })}
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <PaginationBar
+              currentPage={rolesPagination.currentPage}
+              totalPages={rolesPagination.totalPages}
+              pageSize={rolesPagination.pageSize}
+              totalItems={rolesPagination.totalItems}
+              startIndex={rolesPagination.startIndex}
+              endIndex={rolesPagination.endIndex}
+              onPageChange={rolesPagination.setCurrentPage}
+              onPageSizeChange={rolesPagination.setPageSize}
+              itemLabel="roles"
+            />
           </div>
         </div>
       )}
@@ -1962,53 +1991,50 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
               {/* Delegación & Selector Dinámico de Rol */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Delegación a la que Corresponde *
-                  </label>
-                  <select
+                  <SearchableSelect
+                    label="Delegación a la que Corresponde"
+                    required
                     value={formDelegacionId}
-                    onChange={(e) => setFormDelegacionId(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-medium text-slate-800 text-xs focus:ring-2 focus:ring-blue-600"
-                  >
-                    {delegacionesList.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.nombre} ({d.ciudad})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setFormDelegacionId(val || formDelegacionId)}
+                    options={delegacionesList.map((d) => ({
+                      value: d.id,
+                      label: `${d.nombre} (${d.ciudad})`,
+                    }))}
+                    allowCustom={false}
+                  />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1 flex items-center justify-between">
-                    <span>Rol en el Sistema *</span>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="font-semibold text-slate-700 text-xs">Rol en el Sistema *</span>
                     <span className="text-[10px] text-blue-700 font-normal">Aplica permisos y módulos</span>
-                  </label>
-                  <select
+                  </div>
+                  <SearchableSelect
                     value={formRolId || formRol}
-                    onChange={(e) => handleSelectRolChange(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-bold text-slate-800 text-xs focus:ring-2 focus:ring-blue-600"
-                  >
-                    {rolesList.length > 0 ? (
-                      rolesList
-                        .filter((r) => currentUser.rol === 'superusuario' || r.nombre !== 'superusuario')
-                        .map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.nombre} {r.esSistema ? '(Sistema)' : '(Personalizado)'}
-                          </option>
-                        ))
-                    ) : (
-                      <>
-                        {currentUser.rol === 'superusuario' && (
-                          <option value="superusuario">Superusuario (Acceso irrestricto global)</option>
-                        )}
-                        <option value="Administrador">Administrador (Gestión y reportes de delegación)</option>
-                        <option value="Oficial de Guardia">Oficial de Guardia (Control de guardia y móviles)</option>
-                        <option value="Carga / Editor">Carga / Editor (Registro y edición operativa)</option>
-                        <option value="Operador">Operador (Carga operativa de guardia)</option>
-                        <option value="Solo Lectura (Auditor / Consulta)">Solo Lectura (Auditor / Consulta)</option>
-                      </>
-                    )}
-                  </select>
+                    onChange={(val) => {
+                      if (val) handleSelectRolChange(val);
+                    }}
+                    options={
+                      rolesList.length > 0
+                        ? rolesList
+                            .filter((r) => currentUser.rol === 'superusuario' || r.nombre !== 'superusuario')
+                            .map((r) => ({
+                              value: r.id,
+                              label: `${r.nombre} ${r.esSistema ? '(Sistema)' : '(Personalizado)'}`,
+                            }))
+                        : [
+                            ...(currentUser.rol === 'superusuario'
+                              ? [{ value: 'superusuario', label: 'Superusuario (Acceso irrestricto global)' }]
+                              : []),
+                            { value: 'Administrador', label: 'Administrador (Gestión y reportes de delegación)' },
+                            { value: 'Oficial de Guardia', label: 'Oficial de Guardia (Control de guardia y móviles)' },
+                            { value: 'Carga / Editor', label: 'Carga / Editor (Registro y edición operativa)' },
+                            { value: 'Operador', label: 'Operador (Carga operativa de guardia)' },
+                            { value: 'Solo Lectura (Auditor / Consulta)', label: 'Solo Lectura (Auditor / Consulta)' },
+                          ]
+                    }
+                    allowCustom={false}
+                  />
                 </div>
               </div>
 
@@ -2023,20 +2049,24 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                       Determina qué series puede ver
                     </span>
                   </div>
-                  <select
+                  <SearchableSelect
                     value={formPerfilFolio}
-                    onChange={(e) => setFormPerfilFolio(e.target.value as '' | PerfilAccesoFolio)}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-semibold text-slate-800 text-xs focus:ring-2 focus:ring-blue-600"
-                  >
-                    <option value="">
-                      Automático según Rol ({getPerfilFolioLabel(resolveUserFolioPerfil({ ...currentUser, rol: formRol, perfilFolio: undefined }))})
-                    </option>
-                    {PERFILES_ACCESO_FOLIO_INFO.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.label} — {p.desc}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setFormPerfilFolio((val || '') as '' | PerfilAccesoFolio)}
+                    options={[
+                      {
+                        value: '',
+                        label: `Automático según Rol (${getPerfilFolioLabel(
+                          resolveUserFolioPerfil({ ...currentUser, rol: formRol, perfilFolio: undefined })
+                        )})`,
+                      },
+                      ...PERFILES_ACCESO_FOLIO_INFO.map((p) => ({
+                        value: p.id,
+                        label: `${p.label} — ${p.desc}`,
+                      })),
+                    ]}
+                    allowCustom={false}
+                    size="sm"
+                  />
                 </div>
               )}
 
