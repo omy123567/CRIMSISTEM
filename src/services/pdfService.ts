@@ -38,7 +38,7 @@ const POLICE_LIGHT_BLUE: [number, number, number] = [217, 230, 243]; // #d9e6f3
 const POLICE_BORDER: [number, number, number] = [30, 41, 59];
 const TEXT_DARK: [number, number, number] = [15, 23, 42];
 
-function drawRightSignatureBlock(doc: jsPDF, currentY: number, title: string, subtitle = 'Firma, Aclaración y Sello Oficial') {
+export function drawRightSignatureBlock(doc: jsPDF, currentY: number, title: string, subtitle = 'Firma, Aclaración y Sello Oficial') {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   let y = currentY;
@@ -1556,7 +1556,7 @@ export function generarPdfLegajoPersonal(
       ],
       [
         { content: 'CHALECO BALÍSTICO:', styles: { fontStyle: 'bold' } },
-        { content: `Serie N°: ${chal.serieNro} - Talla: ${chal.talla}` },
+        { content: `Serie N°: ${chal.serieNro || '---'} - Talla: ${chal.talla || '---'} - Lote: ${chal.lote || '---'}` },
         { content: 'ESTADO CHALECO:', styles: { fontStyle: 'bold' } },
         {
           content: chal.secuestradoORetenido ? `RETENIDO: ${chal.causaSecuestro || 'Sin causa'}` : 'VIGENTE ASIGNADO',
@@ -1569,13 +1569,13 @@ export function generarPdfLegajoPersonal(
     margin: { left: 14, right: 14 },
   });
 
-  // Firma oficial exclusiva de la persona que se registra (A la derecha)
+  // Firma oficial del Jefe o Personal a Cargo (A la derecha)
   const finalY = (doc as any).lastAutoTable.finalY + 10;
   drawRightSignatureBlock(
     doc,
     finalY,
-    `${(personal.jerarquia || '').toUpperCase()} ${(personal.apellidoYNombre || '').toUpperCase()}`,
-    `D.N.I. N° ${personal.dni || 'S/D'} - Firma del Efectivo`
+    'JEFE / PERSONAL A CARGO',
+    'Firma, Aclaración y Sello Oficial'
   );
 
   drawPoliceFooter(doc, config);

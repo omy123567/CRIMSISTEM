@@ -26,7 +26,7 @@ import { PersonnelModal } from './PersonnelModal';
 import { UpcomingBirthdaysModal } from './UpcomingBirthdaysModal';
 import { TrasladarPersonalModal } from './TrasladarPersonalModal';
 import { getTodayBirthdays, getUpcomingBirthdays } from '../../services/birthdayService';
-import { generarPdfLegajoPersonal, generarPdfFormularioRegistroMano, drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
+import { generarPdfLegajoPersonal, generarPdfFormularioRegistroMano, drawPoliceHeader, drawPoliceFooter, drawRightSignatureBlock } from '../../services/pdfService';
 import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from '../../services/pdfExportBus';
 import { calcularAniosAntiguedad, formatFechaDisplay } from '../../services/licenciaService';
 import jsPDF from 'jspdf';
@@ -317,7 +317,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
           p.seccionGrupo,
           p.estado,
           `${p.armamento?.marca || ''} ${p.armamento?.serieNro || ''}${p.armamento?.secuestradoORetenido ? ' (RETENIDA)' : ''}`,
-          `${p.chaleco?.serieNro || ''} (T:${p.chaleco?.talla || ''})`,
+          `${p.chaleco?.serieNro || ''} (T:${p.chaleco?.talla || ''}${p.chaleco?.lote ? ` | L:${p.chaleco.lote}` : ''})`,
           p.licenciaNro ? `${p.licenciaNro} (${p.licenciaCategoria})` : '---',
           p.telefono,
         ]);
@@ -347,6 +347,14 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
             drawPoliceFooter(doc, config);
           },
         });
+
+        const finalY = ((doc as any).lastAutoTable?.finalY || currentY) + 10;
+        drawRightSignatureBlock(
+          doc,
+          finalY,
+          'JEFE / PERSONAL A CARGO',
+          'Firma, Aclaración y Sello Oficial'
+        );
 
         drawPoliceFooter(doc, config);
         return doc;
@@ -811,7 +819,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                       <div className="flex items-center gap-1.5 truncate">
                         {chalecoRetenido && <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" />}
                         <span className="truncate">
-                          <strong>Chaleco:</strong> {p.chaleco?.serieNro || 's/n'} (Talla: {p.chaleco?.talla})
+                          <strong>Chaleco:</strong> {p.chaleco?.serieNro || 's/n'} (Talla: {p.chaleco?.talla}{p.chaleco?.lote ? ` | Lote: ${p.chaleco.lote}` : ''})
                         </span>
                       </div>
                       {chalecoRetenido && (
@@ -1015,7 +1023,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                     )}
                   </td>
                   <td className="py-2.5 px-3">
-                    {p.chaleco ? `${p.chaleco.serieNro} (T:${p.chaleco.talla})` : '---'}
+                    {p.chaleco ? `${p.chaleco.serieNro} (T:${p.chaleco.talla}${p.chaleco.lote ? ` | L:${p.chaleco.lote}` : ''})` : '---'}
                   </td>
                   <td className="py-2.5 px-3">
                     {p.licenciaNro ? `${p.licenciaNro} (${p.licenciaCategoria})` : 'Sin licencia'}

@@ -39,6 +39,7 @@ interface ElementosDisponiblesViewProps {
   onSaveItem: (item: ElementoDisponible) => Promise<void> | void;
   onDeleteItem: (id: string) => Promise<void> | void;
   onEntregarElemento?: (item: ElementoDisponible) => void;
+  onSaveConfig?: (updated: ConfiguracionSistema) => Promise<void> | void;
 }
 
 function getExpirationStatus(fechaVencimiento?: string): {
@@ -80,6 +81,7 @@ export const ElementosDisponiblesView: React.FC<ElementosDisponiblesViewProps> =
   onSaveItem,
   onDeleteItem,
   onEntregarElemento,
+  onSaveConfig,
 }) => {
   const crud = getCrudPermissions(currentUser);
   const [searchTerm, setSearchTerm] = useState('');
@@ -140,6 +142,8 @@ export const ElementosDisponiblesView: React.FC<ElementosDisponiblesViewProps> =
           !term ||
           item.elemento.toLowerCase().includes(term) ||
           item.tipo.toLowerCase().includes(term) ||
+          (item.talla || '').toLowerCase().includes(term) ||
+          (item.variante || '').toLowerCase().includes(term) ||
           (item.codigo || '').toLowerCase().includes(term) ||
           (item.lote || '').toLowerCase().includes(term) ||
           (item.ubicacionDeposito || '').toLowerCase().includes(term);
@@ -199,6 +203,8 @@ export const ElementosDisponiblesView: React.FC<ElementosDisponiblesViewProps> =
       'Código',
       'Categoría',
       'Elemento',
+      'Talla',
+      'Variante',
       'Presentación',
       'Lote',
       'Stock Disponible',
@@ -212,6 +218,8 @@ export const ElementosDisponiblesView: React.FC<ElementosDisponiblesViewProps> =
       i.codigo || '',
       i.tipo,
       i.elemento,
+      i.talla || '',
+      i.variante || '',
       i.marcaPresentacion || '',
       i.lote || '',
       String(i.stockDisponible),
@@ -261,10 +269,17 @@ export const ElementosDisponiblesView: React.FC<ElementosDisponiblesViewProps> =
         );
         autoTable(doc, {
           startY: startY + 5,
-          head: [['Categoría', 'Elemento', 'Lote', 'Disponible', 'Unidad', 'Mín.', 'Vencimiento', 'Ubicación']],
+          head: [['Categoría', 'Elemento / Talla / Variante', 'Lote', 'Disponible', 'Unidad', 'Mín.', 'Vencimiento', 'Ubicación']],
           body: filteredItems.map((i) => [
             i.tipo,
-            i.elemento + (i.marcaPresentacion ? ` (${i.marcaPresentacion})` : ''),
+            [
+              i.elemento,
+              i.talla ? `Talle: ${i.talla}` : '',
+              i.variante || '',
+              i.marcaPresentacion ? `(${i.marcaPresentacion})` : '',
+            ]
+              .filter(Boolean)
+              .join(' '),
             i.lote || '—',
             String(i.stockDisponible),
             i.unidad,
@@ -459,7 +474,19 @@ export const ElementosDisponiblesView: React.FC<ElementosDisponiblesViewProps> =
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-3 px-4">
-                        <div className="font-bold text-slate-900">{item.elemento}</div>
+                        <div className="font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
+                          <span>{item.elemento}</span>
+                          {item.talla && (
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">
+                              Talle {item.talla}
+                            </span>
+                          )}
+                          {item.variante && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800">
+                              {item.variante}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[11px] text-slate-500">
                           {item.tipo}
                           {item.marcaPresentacion ? ` • ${item.marcaPresentacion}` : ''}
@@ -599,6 +626,7 @@ export const ElementosDisponiblesView: React.FC<ElementosDisponiblesViewProps> =
         delegacionesList={delegacionesList}
         activeDelegacionId={activeDelegacionId}
         onSave={onSaveItem}
+        onSaveConfig={onSaveConfig}
       />
 
       {/* Modal Ingreso Rápido de Stock */}

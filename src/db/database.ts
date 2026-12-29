@@ -45,6 +45,8 @@ import {
   SECTORES_DEPENDENCIA_DEFAULT,
   TIPOS_ELEMENTO_ENTREGA_DEFAULT,
   ELEMENTOS_SUGERIDOS_ENTREGA,
+  ELEMENTOS_POR_CATEGORIA_DEFAULT,
+  TALLAS_ELEMENTO_DEFAULT,
   OFICINAS_CENTRAL_SUGERIDAS,
   UNIDADES_ENTREGA_DEFAULT,
 } from '../utils/entregasUtils';
@@ -401,6 +403,8 @@ export const DEFAULT_CONFIG: ConfiguracionSistema = {
   sectoresDependenciaCatalogo: SECTORES_DEPENDENCIA_DEFAULT,
   tiposElementosCatalogo: TIPOS_ELEMENTO_ENTREGA_DEFAULT,
   elementosEntregaCatalogo: ELEMENTOS_SUGERIDOS_ENTREGA,
+  elementosPorCategoriaCatalogo: ELEMENTOS_POR_CATEGORIA_DEFAULT,
+  tallasElementosCatalogo: TALLAS_ELEMENTO_DEFAULT,
   oficinasInternasCatalogo: OFICINAS_CENTRAL_SUGERIDAS,
   unidadesMedidaCatalogo: UNIDADES_ENTREGA_DEFAULT,
   estructuraModulos: getDefaultEstructuraModulos(),
@@ -1223,13 +1227,17 @@ export async function seedInitialDataIfEmpty() {
         const res = standardizeModulosFolders(cfg.estructuraModulos);
         const needsSectores = !Array.isArray(cfg.sectoresDependenciaCatalogo) || cfg.sectoresDependenciaCatalogo.length === 0;
         const needsTiposEnt = !Array.isArray(cfg.tiposElementosCatalogo) || cfg.tiposElementosCatalogo.length === 0;
-        if (res.changed || needsSectores || needsTiposEnt) {
+        const needsMapEnt = !cfg.elementosPorCategoriaCatalogo || Object.keys(cfg.elementosPorCategoriaCatalogo).length === 0;
+        const needsTallas = !Array.isArray(cfg.tallasElementosCatalogo) || cfg.tallasElementosCatalogo.length === 0;
+        if (res.changed || needsSectores || needsTiposEnt || needsMapEnt || needsTallas) {
           updatedConfigs.push({
             ...cfg,
             estructuraModulos: res.estructuraModulos,
             estructuraModulosUpdatedAt: res.changed ? nowIso : cfg.estructuraModulosUpdatedAt,
             sectoresDependenciaCatalogo: needsSectores ? SECTORES_DEPENDENCIA_DEFAULT : cfg.sectoresDependenciaCatalogo,
             tiposElementosCatalogo: needsTiposEnt ? TIPOS_ELEMENTO_ENTREGA_DEFAULT : cfg.tiposElementosCatalogo,
+            elementosPorCategoriaCatalogo: needsMapEnt ? ELEMENTOS_POR_CATEGORIA_DEFAULT : cfg.elementosPorCategoriaCatalogo,
+            tallasElementosCatalogo: needsTallas ? TALLAS_ELEMENTO_DEFAULT : cfg.tallasElementosCatalogo,
           });
         }
       }

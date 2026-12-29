@@ -3,7 +3,7 @@ import { Personal, ConfiguracionSistema, DelegacionPolicial, UsuarioSistema } fr
 import { X, FileText, Download, Filter, CheckCircle2, Calendar, Shield, Users, Layers, Building2 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
+import { drawPoliceHeader, drawPoliceFooter, drawRightSignatureBlock } from '../../services/pdfService';
 import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from '../../services/pdfExportBus';
 import { PdfPaperSize } from '../../types/police';
 import {
@@ -225,7 +225,9 @@ export const ReportePersonalModal: React.FC<ReportePersonalModalProps> = ({
           p.armamento?.serieNro
             ? `${p.armamento.marca || ''} ${p.armamento.serieNro}${p.armamento.secuestradoORetenido ? ' (RET.)' : ''}`
             : 'Sin arma',
-          p.chaleco?.serieNro ? `${p.chaleco.serieNro} (T:${p.chaleco.talla || '-'})` : 'Sin chaleco',
+          p.chaleco?.serieNro
+            ? `${p.chaleco.serieNro} (T:${p.chaleco.talla || '-'}${p.chaleco.lote ? ` | L:${p.chaleco.lote}` : ''})`
+            : 'Sin chaleco',
           p.telefono || '---',
         ]);
 
@@ -251,6 +253,14 @@ export const ReportePersonalModal: React.FC<ReportePersonalModalProps> = ({
           styles: { fontSize: 7, cellPadding: 1.6, lineColor: [200, 210, 225], lineWidth: 0.1 },
           margin: { left: 10, right: 10 },
         });
+
+        const finalY = ((doc as any).lastAutoTable?.finalY || currentY) + 10;
+        drawRightSignatureBlock(
+          doc,
+          finalY,
+          'JEFE / PERSONAL A CARGO',
+          'Firma, Aclaración y Sello Oficial'
+        );
 
         drawPoliceFooter(doc, config);
         return doc;

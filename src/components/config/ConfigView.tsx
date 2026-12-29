@@ -45,6 +45,7 @@ import { ConfirmModal } from '../common/ConfirmModal';
 import { SearchableSelect } from '../common/SearchableSelect';
 import { AdministrarModulosModal } from '../layout/AdministrarModulosModal';
 import { ControlNumeradorModal } from '../guardias/ControlNumeradorModal';
+import { CategoriasElementosEditor } from './CategoriasElementosEditor';
 import {
   getDatabaseCounts,
   DatabaseCounts,
@@ -839,8 +840,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
     { id: 'destinosPoliciales', label: 'Destinos Policiales' },
     { id: 'tiposRecargo', label: 'Tipos de Recargo' },
     { id: 'sectoresDependenciaCatalogo', label: 'Sectores de Dependencia (Reparaciones)' },
-    { id: 'tiposElementosCatalogo', label: 'Tipos de Elementos (Entregas)' },
-    { id: 'elementosEntregaCatalogo', label: 'Elementos / Insumos (Entregas)' },
+    { id: 'tiposElementosCatalogo', label: 'Categorías y Elementos (Stock / Entregas)' },
     { id: 'oficinasInternasCatalogo', label: 'Oficinas Internas (Entregas)' },
     { id: 'unidadesMedidaCatalogo', label: 'Unidades de Medida (Entregas)' },
   ];
@@ -2202,47 +2202,60 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
           })}
         </div>
 
-        {/* Input para agregar elemento */}
-        <div className="flex gap-2 text-xs">
-          <input
-            type="text"
-            placeholder={`Agregar nueva opción a ${catalogOptions.find((c) => c.id === activeCatalogTab)?.label}...`}
-            value={nuevoItemCatalogo}
-            onChange={(e) => setNuevoItemCatalogo(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleAddItemCatalogo()}
-            className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white"
+        {activeCatalogTab === 'tiposElementosCatalogo' ||
+        activeCatalogTab === 'elementosEntregaCatalogo' ? (
+          <CategoriasElementosEditor
+            config={formData}
+            onSaveConfig={(updated) => {
+              setFormData(updated);
+              onSaveConfig(updated);
+            }}
           />
-          <button
-            type="button"
-            onClick={handleAddItemCatalogo}
-            className="px-4 py-2 bg-blue-900 hover:bg-blue-950 text-white font-semibold rounded-lg flex items-center gap-1 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Agregar</span>
-          </button>
-        </div>
-
-        {/* Lista de elementos del catálogo seleccionado */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs max-h-72 overflow-y-auto p-1">
-          {((formData[activeCatalogTab] as string[]) || []).map((item, idx) => (
-            <div
-              key={idx}
-              className="p-2 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between group"
-            >
-              <span className="font-semibold text-slate-800 truncate" title={item}>
-                {item}
-              </span>
+        ) : (
+          <>
+            {/* Input para agregar elemento */}
+            <div className="flex gap-2 text-xs">
+              <input
+                type="text"
+                placeholder={`Agregar nueva opción a ${catalogOptions.find((c) => c.id === activeCatalogTab)?.label}...`}
+                value={nuevoItemCatalogo}
+                onChange={(e) => setNuevoItemCatalogo(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleAddItemCatalogo()}
+                className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white"
+              />
               <button
                 type="button"
-                onClick={() => handleRemoveItemCatalogo(idx)}
-                className="text-slate-400 hover:text-red-600 p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
-                title="Eliminar de catálogo"
+                onClick={handleAddItemCatalogo}
+                className="px-4 py-2 bg-blue-900 hover:bg-blue-950 text-white font-semibold rounded-lg flex items-center gap-1 cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4" />
+                <span>Agregar</span>
               </button>
             </div>
-          ))}
-        </div>
+
+            {/* Lista de elementos del catálogo seleccionado */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs max-h-72 overflow-y-auto p-1">
+              {((formData[activeCatalogTab] as string[]) || []).map((item, idx) => (
+                <div
+                  key={idx}
+                  className="p-2 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between group"
+                >
+                  <span className="font-semibold text-slate-800 truncate" title={item}>
+                    {item}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveItemCatalogo(idx)}
+                    className="text-slate-400 hover:text-red-600 p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                    title="Eliminar de catálogo"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </div>
       )}
 

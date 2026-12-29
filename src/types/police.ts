@@ -67,6 +67,7 @@ export interface Personal {
   chaleco: {
     serieNro: string;
     talla: string;
+    lote?: string;
     secuestradoORetenido: boolean;
     causaSecuestro?: string;
   };
@@ -685,6 +686,8 @@ export interface ConfiguracionSistema {
   sectoresDependenciaCatalogo?: string[]; // Catálogo de sectores edilicios para Reparaciones y Mantenimiento
   tiposElementosCatalogo?: string[]; // Catálogo de tipos de elementos para Entrega de Elementos
   elementosEntregaCatalogo?: string[]; // Catálogo de elementos/insumos frecuentes para Entrega de Elementos
+  elementosPorCategoriaCatalogo?: Record<string, string[]>; // Mapeo Categoría/Tipo -> Elementos/Insumos
+  tallasElementosCatalogo?: string[]; // Tallas/talles disponibles para guantes, trajes, indumentaria, etc.
   oficinasInternasCatalogo?: string[]; // Catálogo de oficinas/secciones internas para Entrega de Elementos
   unidadesMedidaCatalogo?: string[]; // Catálogo de unidades de medida para Entrega de Elementos
 
@@ -1201,6 +1204,8 @@ export interface ElementoDisponible {
   codigo?: string; // Código interno / SKU opcional
   tipo: string; // Categoría (Bioseguridad, Librería, Higiene, etc.)
   elemento: string; // Nombre del elemento / insumo
+  talla?: string; // Talla / talle opcional (ej: XS, S, M, L, XL, XXL)
+  variante?: string; // Subtipo / variante opcional (ej: Líquido 70%, En Gel, Sin polvo)
   marcaPresentacion?: string; // Ej: "Caja x 100 un.", "Bidón 5L"
   lote?: string; // Número de lote opcional
   stockTotalIngresado: number; // Acumulado histórico ingresado

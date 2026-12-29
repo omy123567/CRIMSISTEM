@@ -29,23 +29,91 @@ export const TIPOS_ELEMENTO_ENTREGA_DEFAULT: string[] = [
   'Otros Insumos',
 ];
 
-export const ELEMENTOS_SUGERIDOS_ENTREGA: string[] = [
-  'Guantes de Látex (Caja)',
-  'Guantes de Nitrilo (Caja)',
-  'Alcohol Etílico 70% / 96%',
-  'Alcohol en Gel',
-  'Discos CD-R (Tubo / Pack)',
-  'Discos DVD-R (Tubo / Pack)',
-  'Sobres para Discos CD/DVD',
-  'Barbijos / Mascarillas',
-  'Resma de Hojas A4',
-  'Resma de Hojas Oficio',
-  'Tóner / Tinta de Impresora',
-  'Bolsas de Residuos / Evidencia',
-  'Precintos y Fajas de Seguridad',
-  'Lavandina / Desinfectante',
-  'Rolletes / Toallas de Papel',
+export const TALLAS_ELEMENTO_DEFAULT: string[] = [
+  'XS',
+  'S',
+  'M',
+  'L',
+  'XL',
+  'XXL',
+  'XXXL',
+  'Única',
 ];
+
+export const ELEMENTOS_POR_CATEGORIA_DEFAULT: Record<string, string[]> = {
+  'Descartables y Bioseguridad': [
+    'Guantes de Látex - Talle S',
+    'Guantes de Látex - Talle M',
+    'Guantes de Látex - Talle L',
+    'Guantes de Látex - Talle XL',
+    'Guantes de Nitrilo - Talle S',
+    'Guantes de Nitrilo - Talle M',
+    'Guantes de Nitrilo - Talle L',
+    'Guantes de Nitrilo - Talle XL',
+    'Traje Biológico / Tyvek - Talle S',
+    'Traje Biológico / Tyvek - Talle M',
+    'Traje Biológico / Tyvek - Talle L',
+    'Traje Biológico / Tyvek - Talle XL',
+    'Traje Biológico / Tyvek - Talle XXL',
+    'Barbijos / Mascarillas Descartables',
+    'Barbijos N95 / KN95',
+    'Cofias Descartables',
+    'Cubrezapatos / Botas Descartables',
+    'Antiparras de Protección',
+    'Bolsas de Residuos Patológicos',
+  ],
+  'Higiene y Desinfección': [
+    'Alcohol Líquido 70%',
+    'Alcohol Líquido 96%',
+    'Alcohol en Gel',
+    'Lavandina / Hipoclorito',
+    'Desinfectante de Superficies',
+    'Jabón Líquido Antibacterial',
+    'Rolletes / Toallas de Papel',
+    'Bolsas de Residuos Consorcio',
+  ],
+  'Soportes Ópticos (CD / DVD)': [
+    'Discos CD-R (Tubo / Pack)',
+    'Discos DVD-R (Tubo / Pack)',
+    'Sobres para Discos CD/DVD',
+    'Estuches / Cajas para CD/DVD',
+  ],
+  'Papelería y Librería': [
+    'Resma de Hojas A4',
+    'Resma de Hojas Oficio',
+    'Sobres Papel Madera / Oficio',
+    'Carpetas / Biblioratos',
+    'Lapiceras / Marcadores',
+    'Cuadernos / Actas',
+  ],
+  'Insumos Periciales y Reactivos': [
+    'Bolsas de Residuos / Evidencia',
+    'Precintos y Fajas de Seguridad',
+    'Sobres Kraft para Evidencia',
+    'Hisopos Estériles',
+    'Reactivos Reveladores de Huellas',
+    'Cinta de Embalar / Seguridad',
+  ],
+  'Insumos Informáticos': [
+    'Tóner / Tinta de Impresora',
+    'Pendrive / Memoria USB',
+    'Disco Externo / SSD',
+    'Cables / Adaptadores',
+  ],
+  'Indumentaria y Protección': [
+    'Chaleco Reflectivo - Talle M',
+    'Chaleco Reflectivo - Talle L',
+    'Chaleco Reflectivo - Talle XL',
+    'Guantes de Trabajo / Tácticos',
+    'Botines / Calzado de Seguridad',
+    'Capas / Pilotos de Lluvia',
+  ],
+  'Otros Insumos': [],
+};
+
+export const ELEMENTOS_SUGERIDOS_ENTREGA: string[] = Array.from(
+  new Set(Object.values(ELEMENTOS_POR_CATEGORIA_DEFAULT).flat())
+);
 
 export const OFICINAS_CENTRAL_SUGERIDAS: string[] = [
   'Dirección General / Jefatura',
@@ -67,11 +135,88 @@ export const UNIDADES_ENTREGA_DEFAULT: string[] = [
   'Paquetes',
   'Litros',
   'Botellas',
+  'Bidones',
   'Tubos',
   'Resmas',
   'Kits',
   'Pares',
 ];
+
+export function getElementosPorCategoriaMap(config?: {
+  tiposElementosCatalogo?: string[];
+  elementosPorCategoriaCatalogo?: Record<string, string[]>;
+}): Record<string, string[]> {
+  const result: Record<string, string[]> = {};
+
+  const categoriasBase = Array.isArray(config?.tiposElementosCatalogo) && config!.tiposElementosCatalogo.length > 0
+    ? config!.tiposElementosCatalogo
+    : TIPOS_ELEMENTO_ENTREGA_DEFAULT;
+
+  const customMap = config?.elementosPorCategoriaCatalogo;
+  const hasCustomMap = customMap && typeof customMap === 'object' && Object.keys(customMap).length > 0;
+
+  // Primero cargamos lo configurado por el usuario si existe, o los defaults
+  if (hasCustomMap) {
+    Object.entries(customMap!).forEach(([cat, items]) => {
+      const cleanCat = String(cat || '').trim();
+      if (!cleanCat) return;
+      const seen = new Set<string>();
+      const list: string[] = [];
+      (Array.isArray(items) ? items : []).forEach((it) => {
+        const cleanIt = String(it || '').trim();
+        if (!cleanIt) return;
+        const k = cleanIt.toLowerCase();
+        if (!seen.has(k)) {
+          seen.add(k);
+          list.push(cleanIt);
+        }
+      });
+      result[cleanCat] = list;
+    });
+  } else {
+    Object.entries(ELEMENTOS_POR_CATEGORIA_DEFAULT).forEach(([cat, items]) => {
+      result[cat] = [...items];
+    });
+  }
+
+  // Aseguramos que toda categoría presente en tiposElementosCatalogo exista como clave
+  categoriasBase.forEach((cat) => {
+    const cleanCat = String(cat || '').trim();
+    if (!cleanCat) return;
+    if (!(cleanCat in result)) {
+      const foundKey = Object.keys(result).find((k) => k.toLowerCase() === cleanCat.toLowerCase());
+      if (!foundKey) {
+        result[cleanCat] = ELEMENTOS_POR_CATEGORIA_DEFAULT[cleanCat]
+          ? [...ELEMENTOS_POR_CATEGORIA_DEFAULT[cleanCat]]
+          : [];
+      }
+    }
+  });
+
+  return result;
+}
+
+export function getElementosDeCategoria(
+  config:
+    | {
+        tiposElementosCatalogo?: string[];
+        elementosPorCategoriaCatalogo?: Record<string, string[]>;
+        elementosEntregaCatalogo?: string[];
+      }
+    | undefined,
+  categoria: string
+): string[] {
+  const cleanCat = String(categoria || '').trim();
+  if (!cleanCat) return [];
+  const map = getElementosPorCategoriaMap(config);
+  const exact = map[cleanCat];
+  if (Array.isArray(exact)) return exact;
+  const matchedKey = Object.keys(map).find(
+    (k) => k.toLowerCase() === cleanCat.toLowerCase()
+  );
+  if (matchedKey) return map[matchedKey];
+  return [];
+}
 
 function normalizeText(value?: string): string {
   return String(value || '')

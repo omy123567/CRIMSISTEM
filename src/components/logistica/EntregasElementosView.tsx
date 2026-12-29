@@ -145,6 +145,32 @@ export const EntregasElementosView: React.FC<EntregasElementosViewProps> = ({
     });
   };
 
+  const handleAddElementoEnCategoria = async (nuevoValor: string, categoria?: string) => {
+    const clean = nuevoValor.trim();
+    if (!clean || !onSaveConfig) return;
+    const prevFlat = Array.isArray(config.elementosEntregaCatalogo)
+      ? config.elementosEntregaCatalogo
+      : [];
+    const nextFlat = prevFlat.some((t) => t.trim().toLowerCase() === clean.toLowerCase())
+      ? prevFlat
+      : [...prevFlat, clean];
+
+    const cleanCat = (categoria || '').trim();
+    const prevMap = { ...(config.elementosPorCategoriaCatalogo || {}) };
+    if (cleanCat) {
+      const currCatList = Array.isArray(prevMap[cleanCat]) ? prevMap[cleanCat] : [];
+      if (!currCatList.some((t) => t.trim().toLowerCase() === clean.toLowerCase())) {
+        prevMap[cleanCat] = [...currCatList, clean];
+      }
+    }
+
+    await onSaveConfig({
+      ...config,
+      elementosEntregaCatalogo: nextFlat,
+      elementosPorCategoriaCatalogo: prevMap,
+    });
+  };
+
   const handleAddStringCatalog = async (
     key: 'elementosEntregaCatalogo' | 'oficinasInternasCatalogo' | 'unidadesMedidaCatalogo',
     nuevoValor: string
@@ -852,10 +878,11 @@ export const EntregasElementosView: React.FC<EntregasElementosViewProps> = ({
         delegacionesList={delegacionesList}
         tiposCatalogo={tiposDisponibles}
         elementosCatalogo={config.elementosEntregaCatalogo || []}
+        elementosPorCategoriaCatalogo={config.elementosPorCategoriaCatalogo}
         oficinasCatalogo={config.oficinasInternasCatalogo || []}
         unidadesCatalogo={config.unidadesMedidaCatalogo || []}
         onAddTipo={handleAddTipoCatalogo}
-        onAddElemento={(v) => handleAddStringCatalog('elementosEntregaCatalogo', v)}
+        onAddElemento={handleAddElementoEnCategoria}
         onAddOficina={(v) => handleAddStringCatalog('oficinasInternasCatalogo', v)}
         onAddUnidad={(v) => handleAddStringCatalog('unidadesMedidaCatalogo', v)}
         activeDelegacionId={activeDelegacionId}

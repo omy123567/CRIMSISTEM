@@ -57,6 +57,7 @@ export const PersonnelModal: React.FC<PersonnelModalProps> = ({
       chaleco: {
         serieNro: '',
         talla: 'M',
+        lote: '',
         secuestradoORetenido: false,
         causaSecuestro: '',
       },
@@ -613,7 +614,7 @@ export const PersonnelModal: React.FC<PersonnelModalProps> = ({
                   </h3>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Chaleco Serie N°</label>
                     <input
@@ -648,6 +649,22 @@ export const PersonnelModal: React.FC<PersonnelModalProps> = ({
                       { value: 'XXL', label: 'XXL' },
                     ]}
                   />
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Lote</label>
+                    <input
+                      type="text"
+                      value={formData.chaleco.lote || ''}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          chaleco: { ...formData.chaleco, lote: e.target.value },
+                        })
+                      }
+                      placeholder="Ej. L-2026-04"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                    />
+                  </div>
                 </div>
 
                 {/* Retención chaleco */}

@@ -77,6 +77,8 @@ import {
   SECTORES_DEPENDENCIA_DEFAULT,
   TIPOS_ELEMENTO_ENTREGA_DEFAULT,
   ELEMENTOS_SUGERIDOS_ENTREGA,
+  ELEMENTOS_POR_CATEGORIA_DEFAULT,
+  TALLAS_ELEMENTO_DEFAULT,
   OFICINAS_CENTRAL_SUGERIDAS,
   UNIDADES_ENTREGA_DEFAULT,
 } from './utils/entregasUtils';
@@ -185,6 +187,14 @@ const ensureConfigLicencias = (conf: ConfiguracionSistema): ConfiguracionSistema
       conf.elementosEntregaCatalogo && conf.elementosEntregaCatalogo.length > 0
         ? conf.elementosEntregaCatalogo
         : ELEMENTOS_SUGERIDOS_ENTREGA,
+    elementosPorCategoriaCatalogo:
+      conf.elementosPorCategoriaCatalogo && Object.keys(conf.elementosPorCategoriaCatalogo).length > 0
+        ? conf.elementosPorCategoriaCatalogo
+        : ELEMENTOS_POR_CATEGORIA_DEFAULT,
+    tallasElementosCatalogo:
+      conf.tallasElementosCatalogo && conf.tallasElementosCatalogo.length > 0
+        ? conf.tallasElementosCatalogo
+        : TALLAS_ELEMENTO_DEFAULT,
     oficinasInternasCatalogo:
       conf.oficinasInternasCatalogo && conf.oficinasInternasCatalogo.length > 0
         ? conf.oficinasInternasCatalogo
@@ -3839,6 +3849,7 @@ export default function App() {
               currentUser={currentUser || undefined}
               onSaveItem={handleSaveElementoDisponible}
               onDeleteItem={handleDeleteElementoDisponible}
+              onSaveConfig={handleSaveConfig}
               onEntregarElemento={(item) => {
                 setPreselectedStockItem(item);
                 setActiveTab('entregas-elementos');

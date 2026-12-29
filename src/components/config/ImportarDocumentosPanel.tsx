@@ -37,24 +37,41 @@ interface FieldDef {
 
 const TARGET_FIELDS: Record<TargetImportType, FieldDef[]> = {
   personal: [
-    { key: 'apellidoYNombre', label: 'Apellido y Nombre', required: true, aliases: ['apellido', 'nombre', 'apellido y nombre', 'efectivo', 'personal', 'agente', 'nombres', 'apenom'] },
-    { key: 'dni', label: 'DNI', aliases: ['dni', 'documento', 'nro dni', 'n° dni', 'doc', 'cuil'] },
+    { key: 'apellidoYNombre', label: 'Apellido y Nombre', required: true, aliases: ['apellido y nombre', 'apellido', 'nombre', 'efectivo', 'personal', 'agente', 'nombres', 'apenom'] },
+    { key: 'dni', label: 'DNI', aliases: ['dni', 'nro dni', 'n° dni', 'documento', 'doc', 'cuil'] },
     { key: 'jerarquia', label: 'Jerarquía', aliases: ['jerarquia', 'jerarquía', 'grado', 'rango', 'cargo'] },
-    { key: 'plaza', label: 'Plaza / Legajo', aliases: ['plaza', 'legajo', 'credencial', 'lp', 'nro legajo'] },
+    { key: 'plaza', label: 'Plaza / Legajo', aliases: ['plaza', 'legajo', 'nro legajo', 'lp', 'plaza legajo'] },
     { key: 'telefono', label: 'Teléfono', aliases: ['telefono', 'teléfono', 'celular', 'cel', 'tel', 'contacto'] },
     { key: 'email', label: 'Correo', aliases: ['email', 'correo', 'mail'] },
     { key: 'seccionGrupo', label: 'Grupo / Sección', aliases: ['grupo', 'seccion', 'sección', 'guardia', 'brigada', 'area', 'área', 'oficina', 'turno'] },
     { key: 'domicilio', label: 'Domicilio', aliases: ['domicilio', 'direccion', 'dirección', 'barrio'] },
-    { key: 'fechaNacimiento', label: 'Fecha Nacimiento', aliases: ['nacimiento', 'fecha nacimiento', 'f. nac', 'fnac'] },
+    { key: 'fechaNacimiento', label: 'Fecha Nacimiento', aliases: ['fecha nacimiento', 'fecha de nacimiento', 'nacimiento', 'f nac', 'fnac'] },
+    { key: 'estadoCivil', label: 'Estado Civil', aliases: ['estado civil', 'est civil'] },
+    { key: 'fechaIngreso', label: 'Fecha de Ingreso a la Institución', aliases: ['fecha de ingreso a la institucion', 'fecha de ingreso', 'fecha ingreso', 'f ingreso', 'ingreso'] },
     { key: 'sexo', label: 'Sexo (M/F)', aliases: ['sexo', 'genero', 'género'] },
-    { key: 'estado', label: 'Estado', aliases: ['estado', 'situacion', 'situación'] },
+    { key: 'estado', label: 'Estado', aliases: ['estado', 'estado de revista', 'situacion', 'situación'] },
+    { key: 'licenciaNro', label: 'Licencia de Conducir N°', aliases: ['licencia de conducir n', 'licencia de conducir', 'licencia n', 'nro licencia', 'registro conducir', 'carnet conducir', 'licencia'] },
+    { key: 'licenciaCategoria', label: 'Categoría Licencia', aliases: ['categoria licencia', 'categoria habilitada', 'cat licencia', 'categoria'] },
+    { key: 'licenciaVencimiento', label: 'Fecha de Vencimiento', aliases: ['fecha de vencimiento', 'fecha vencimiento', 'vencimiento licencia', 'vto licencia', 'vencimiento', 'vto'] },
+    { key: 'obraSocialNro', label: 'Obra Social N° / Afiliado', aliases: ['obra social n afiliado', 'obra social n', 'obra social', 'nro afiliado', 'afiliado', 'iosp'] },
+    { key: 'credencialNro', label: 'Credencial Policial N°', aliases: ['credencial policial n', 'credencial policial', 'credencial n', 'nro credencial', 'credencial'] },
+    { key: 'armamentoProvisto', label: 'Armamento Provisto a Cargo', aliases: ['armamento provisto a cargo', 'armamento provisto', 'armamento', 'arma'] },
+    { key: 'armaMarca', label: 'Marca', aliases: ['marca arma', 'arma marca', 'marca'] },
+    { key: 'armaModelo', label: 'Modelo', aliases: ['modelo arma', 'arma modelo', 'modelo'] },
+    { key: 'armaSerie', label: 'Serie N°', aliases: ['serie n', 'nro serie', 'serie arma', 'arma serie', 'serie armamento', 'serie'] },
+    { key: 'armaCalibre', label: 'Calibre', aliases: ['calibre arma', 'arma calibre', 'calibre', 'cal'] },
+    { key: 'chalecoSerie', label: 'Chaleco Serie N°', aliases: ['chaleco serie n', 'chaleco serie', 'serie chaleco', 'nro chaleco', 'chaleco'] },
+    { key: 'chalecoTalla', label: 'Talla', aliases: ['talla chaleco', 'chaleco talla', 'talle chaleco', 'chaleco talle', 'talla', 'talle'] },
+    { key: 'chalecoLote', label: 'Lote', aliases: ['lote chaleco', 'chaleco lote', 'nro lote chaleco', 'lote', 'nro lote'] },
     { key: 'observaciones', label: 'Observaciones', aliases: ['observaciones', 'obs', 'notas', 'detalle'] },
   ],
   'elementos-disponibles': [
     { key: 'elemento', label: 'Elemento / Insumo', required: true, aliases: ['elemento', 'insumo', 'nombre', 'articulo', 'artículo', 'producto', 'descripcion', 'descripción'] },
     { key: 'tipo', label: 'Categoría / Tipo', aliases: ['tipo', 'categoria', 'categoría', 'rubro'] },
+    { key: 'talla', label: 'Talla / Talle', aliases: ['talla', 'talle', 'medida talle'] },
+    { key: 'variante', label: 'Variante / Subtipo', aliases: ['variante', 'subtipo', 'presentacion', 'presentación', 'formato'] },
     { key: 'stockDisponible', label: 'Cantidad / Stock', required: true, aliases: ['cantidad', 'stock', 'disponible', 'cant', 'unidades', 'existencia'] },
-    { key: 'unidad', label: 'Unidad de Medida', aliases: ['unidad', 'medida', 'presentacion', 'presentación'] },
+    { key: 'unidad', label: 'Unidad de Medida', aliases: ['unidad', 'medida', 'unidad de medida'] },
     { key: 'fechaVencimiento', label: 'Fecha Vencimiento', aliases: ['vencimiento', 'vence', 'fecha vencimiento', 'fv', 'caducidad'] },
     { key: 'lote', label: 'Lote', aliases: ['lote', 'nro lote', 'serie'] },
     { key: 'stockMinimo', label: 'Stock Mínimo', aliases: ['minimo', 'mínimo', 'stock minimo', 'alerta'] },
@@ -116,13 +133,31 @@ function autoMapColumns(headers: string[], targetType: TargetImportType): Record
   const fields = TARGET_FIELDS[targetType];
   const usedCols = new Set<string>();
 
+  // Pasada 1: coincidencias exactas por etiqueta o alias
   for (const field of fields) {
+    const nLabel = normalizeText(field.label);
     const found = headers.find((h) => {
       if (usedCols.has(h)) return false;
       const nh = normalizeText(h);
+      if (nh === nLabel) return true;
+      return field.aliases.some((alias) => nh === normalizeText(alias));
+    });
+    if (found) {
+      mapping[field.key] = found;
+      usedCols.add(found);
+    }
+  }
+
+  // Pasada 2: coincidencias parciales (evitando colisión con "chaleco serie" vs "serie")
+  for (const field of fields) {
+    if (mapping[field.key]) continue;
+    const found = headers.find((h) => {
+      if (usedCols.has(h)) return false;
+      const nh = normalizeText(h);
+      if (field.key === 'armaSerie' && nh.includes('chaleco')) return false;
       return field.aliases.some((alias) => {
         const na = normalizeText(alias);
-        return nh === na || nh.includes(na) || na.includes(nh);
+        return nh.includes(na) || na.includes(nh);
       });
     });
     if (found) {
@@ -336,9 +371,37 @@ export const ImportarDocumentosPanel: React.FC<ImportarDocumentosPanelProps> = (
     const headersRow = fields.map((f) => f.label);
     const sampleRow =
       targetType === 'personal'
-        ? ['PEREZ Juan Carlos', '34567890', 'Oficial Principal', '1234', '3704123456', 'jperez@policia.gov.ar', 'Guardia A', 'Av. 25 de Mayo 123', '1990-05-14', 'M', 'Activo', '']
+        ? [
+            'PEREZ Juan Carlos',
+            '34567890',
+            'Oficial Principal',
+            '1234',
+            '3704123456',
+            'jperez@policia.gov.ar',
+            'Guardia A',
+            'Av. 25 de Mayo 123',
+            '1990-05-14',
+            'Soltero/a',
+            '2015-03-01',
+            'M',
+            'Activo',
+            'B-34567890',
+            'B1 Particular',
+            '2029-05-14',
+            'IOSP-192834',
+            'POL-0892',
+            'Bersa Thunder 9 Pro',
+            'Bersa',
+            'Thunder 9 Pro',
+            'F92810',
+            '9x19 mm',
+            'RB2-9901',
+            'M',
+            'L-2026-04',
+            '',
+          ]
         : targetType === 'elementos-disponibles'
-        ? ['Guantes de Látex (Caja x 100)', 'Descartables / Bioseguridad', '50', 'Cajas', '2027-06-30', 'LOT-2026-01', '10', 'Depósito Central', 'Dirección Logística', '']
+        ? ['Guantes de Látex - Talle M', 'Descartables y Bioseguridad', 'M', 'Caja x 100 un.', '50', 'Cajas', '2027-06-30', 'LOT-2026-01', '10', 'Depósito Central', 'Dirección Logística', '']
         : ['Escritorio de Melamina', 'Mobiliario', '2', 'N/A', 'Standard', '', 'INV-001', 'Oficina Central', 'Bueno', ''];
     const ws = XLSX.utils.aoa_to_sheet([headersRow, sampleRow]);
     const wb = XLSX.utils.book_new();
@@ -398,6 +461,11 @@ export const ImportarDocumentosPanel: React.FC<ImportarDocumentosPanelProps> = (
             ? 'M'
             : 'M';
 
+          const armamentoProvisto = getValue(row, 'armamentoProvisto');
+          const armaMarcaRaw = getValue(row, 'armaMarca');
+          const armaModeloRaw = getValue(row, 'armaModelo');
+          const credencialRaw = getValue(row, 'credencialNro');
+
           const person: Personal = {
             id: `per-imp-${Date.now()}-${idx}`,
             apellidoYNombre: nombre,
@@ -406,27 +474,29 @@ export const ImportarDocumentosPanel: React.FC<ImportarDocumentosPanelProps> = (
             jerarquia: getValue(row, 'jerarquia') || config.jerarquias?.[0] || 'Agente',
             plaza: getValue(row, 'plaza'),
             fechaNacimiento: normalizeDateString(getValue(row, 'fechaNacimiento')),
-            estadoCivil: '',
+            fechaIngreso: normalizeDateString(getValue(row, 'fechaIngreso')) || undefined,
+            estadoCivil: getValue(row, 'estadoCivil'),
             domicilio: getValue(row, 'domicilio'),
             email: getValue(row, 'email'),
             telefono: getValue(row, 'telefono'),
             seccionGrupo: getValue(row, 'seccionGrupo') || '',
             estado: (getValue(row, 'estado') as Personal['estado']) || 'Activo',
-            licenciaNro: '',
-            licenciaCategoria: '',
-            licenciaVencimiento: '',
-            obraSocialNro: '',
-            credencialNro: getValue(row, 'plaza'),
+            licenciaNro: getValue(row, 'licenciaNro'),
+            licenciaCategoria: getValue(row, 'licenciaCategoria'),
+            licenciaVencimiento: normalizeDateString(getValue(row, 'licenciaVencimiento')),
+            obraSocialNro: getValue(row, 'obraSocialNro'),
+            credencialNro: credencialRaw || getValue(row, 'plaza'),
             armamento: {
-              marca: '',
-              modelo: '',
-              serieNro: '',
-              calibre: '',
+              marca: armaMarcaRaw || armamentoProvisto,
+              modelo: armaModeloRaw,
+              serieNro: getValue(row, 'armaSerie'),
+              calibre: getValue(row, 'armaCalibre'),
               secuestradoORetenido: false,
             },
             chaleco: {
-              serieNro: '',
-              talla: '',
+              serieNro: getValue(row, 'chalecoSerie'),
+              talla: getValue(row, 'chalecoTalla'),
+              lote: getValue(row, 'chalecoLote') || undefined,
               secuestradoORetenido: false,
             },
             observaciones: getValue(row, 'observaciones'),
@@ -458,6 +528,8 @@ export const ImportarDocumentosPanel: React.FC<ImportarDocumentosPanelProps> = (
             id: `eldisp-imp-${Date.now()}-${idx}`,
             tipo: getValue(row, 'tipo') || config.tiposElementosCatalogo?.[0] || 'Insumos Generales',
             elemento: nombre,
+            talla: getValue(row, 'talla') || undefined,
+            variante: getValue(row, 'variante') || undefined,
             lote: getValue(row, 'lote') || undefined,
             stockTotalIngresado: cant,
             stockDisponible: cant,

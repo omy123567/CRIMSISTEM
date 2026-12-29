@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { X, Boxes, Save, Calendar, MapPin, Package } from 'lucide-react';
 import {
   ConfiguracionSistema,
@@ -7,8 +7,10 @@ import {
 } from '../../types/police';
 import {
   TIPOS_ELEMENTO_ENTREGA_DEFAULT,
-  ELEMENTOS_SUGERIDOS_ENTREGA,
+  TALLAS_ELEMENTO_DEFAULT,
   UNIDADES_ENTREGA_DEFAULT,
+  getElementosDeCategoria,
+  getElementosPorCategoriaMap,
 } from '../../utils/entregasUtils';
 import { SearchableSelect } from '../common/SearchableSelect';
 
@@ -20,6 +22,7 @@ interface ElementoDisponibleModalProps {
   delegacionesList: DelegacionPolicial[];
   activeDelegacionId: string;
   onSave: (item: ElementoDisponible) => Promise<void> | void;
+  onSaveConfig?: (updated: ConfiguracionSistema) => Promise<void> | void;
 }
 
 export const ElementoDisponibleModal: React.FC<ElementoDisponibleModalProps> = ({
@@ -30,28 +33,13 @@ export const ElementoDisponibleModal: React.FC<ElementoDisponibleModalProps> = (
   delegacionesList,
   activeDelegacionId,
   onSave,
+  onSaveConfig,
 }) => {
-  const tiposOptions = (
-    config.tiposElementosCatalogo?.length
-      ? config.tiposElementosCatalogo
-      : TIPOS_ELEMENTO_ENTREGA_DEFAULT
-  ).map((t) => ({ value: t, label: t }));
-
-  const elementosOptions = (
-    config.elementosEntregaCatalogo?.length
-      ? config.elementosEntregaCatalogo
-      : ELEMENTOS_SUGERIDOS_ENTREGA
-  ).map((e) => ({ value: e, label: e }));
-
-  const unidadesOptions = (
-    config.unidadesMedidaCatalogo?.length
-      ? config.unidadesMedidaCatalogo
-      : UNIDADES_ENTREGA_DEFAULT
-  ).map((u) => ({ value: u, label: u }));
-
   const [codigo, setCodigo] = useState('');
   const [tipo, setTipo] = useState('');
   const [elemento, setElemento] = useState('');
+  const [talla, setTalla] = useState('');
+  const [variante, setVariante] = useState('');
   const [marcaPresentacion, setMarcaPresentacion] = useState('');
   const [lote, setLote] = useState('');
   const [stockDisponible, setStockDisponible] = useState('0');
@@ -66,12 +54,109 @@ export const ElementoDisponibleModal: React.FC<ElementoDisponibleModalProps> = (
   const [delegacionId, setDelegacionId] = useState(activeDelegacionId);
   const [error, setError] = useState<string | null>(null);
 
+  const tiposList = useMemo(() => {
+    const base =
+      config.tiposElementosCatalogo?.length
+        ? config.tiposElementosCatalogo
+        : TIPOS_ELEMENTO_ENTREGA_DEFAULT;
+    const set = new Set<string>(base.map((t) => t.trim()).filter(Boolean));
+    if (tipo.trim()) set.add(tipo.trim());
+    return Array.from(set);
+  }, [config.tiposElementosCatalogo, tipo]);
+
+  const tiposOptions = tiposList.map((t) => ({ value: t, label: t }));
+
+  // Al seleccionar una categoría se muestran EXCLUSIVAMENTE los elementos de esa categoría
+  const elementosDeCategoria = useMemo(() => {
+    const list = getElementosDeCategoria(config, tipo);
+    const set = new Set<string>(list);
+    if (elemento.trim()) set.add(elemento.trim());
+    return Array.from(set);
+  }, [config, tipo, elemento]);
+
+  const elementosOptions = elementosDeCategoria.map((e) => ({ value: e, label: e }));
+
+  const tallasOptions = useMemo(() => {
+    const base =
+      config.tallasElementosCatalogo?.length
+        ? config.tallasElementosCatalogo
+        : TALLAS_ELEMENTO_DEFAULT;
+    const set = new Set<string>(base);
+    if (talla.trim()) set.add(talla.trim());
+    return [
+      { value: '', label: '— No aplica —' },
+      ...Array.from(set).map((t) => ({ value: t, label: t })),
+    ];
+  }, [config.tallasElementosCatalogo, talla]);
+
+  const unidadesOptions = (
+    config.unidadesMedidaCatalogo?.length
+      ? config.unidadesMedidaCatalogo
+      : UNIDADES_ENTREGA_DEFAULT
+  ).map((u) => ({ value: u, label: u }));
+
+  const handleAddCategoriaToCatalog = async (nuevaCat: string) => {
+    const clean = nuevaCat.trim();
+    if (!clean || !onSaveConfig) return;
+    const prevCats = Array.isArray(config.tiposElementosCatalogo) && config.tiposElementosCatalogo.length > 0
+      ? config.tiposElementosCatalogo
+      : TIPOS_ELEMENTO_ENTREGA_DEFAULT;
+    if (prevCats.some((c) => c.toLowerCase() === clean.toLowerCase())) return;
+    const prevMap = getElementosPorCategoriaMap(config);
+    await onSaveConfig({
+      ...config,
+      tiposElementosCatalogo: [...prevCats, clean],
+      elementosPorCategoriaCatalogo: {
+        ...prevMap,
+        [clean]: prevMap[clean] || [],
+      },
+    });
+  };
+
+  const handleAddElementoToCatalog = async (nuevoEl: string) => {
+    const clean = nuevoEl.trim();
+    const cat = tipo.trim();
+    if (!clean || !cat || !onSaveConfig) return;
+    const prevMap = getElementosPorCategoriaMap(config);
+    const currList = prevMap[cat] || [];
+    if (currList.some((e) => e.toLowerCase() === clean.toLowerCase())) return;
+    const nextMap = { ...prevMap, [cat]: [...currList, clean] };
+    const flatAll = Array.from(new Set(Object.values(nextMap).flat().filter(Boolean)));
+    const prevCats = Array.isArray(config.tiposElementosCatalogo) && config.tiposElementosCatalogo.length > 0
+      ? config.tiposElementosCatalogo
+      : TIPOS_ELEMENTO_ENTREGA_DEFAULT;
+    const nextCats = prevCats.some((c) => c.toLowerCase() === cat.toLowerCase())
+      ? prevCats
+      : [...prevCats, cat];
+    await onSaveConfig({
+      ...config,
+      tiposElementosCatalogo: nextCats,
+      elementosPorCategoriaCatalogo: nextMap,
+      elementosEntregaCatalogo: flatAll,
+    });
+  };
+
+  const handleAddUnidadToCatalog = async (nuevaUn: string) => {
+    const clean = nuevaUn.trim();
+    if (!clean || !onSaveConfig) return;
+    const prev = Array.isArray(config.unidadesMedidaCatalogo) && config.unidadesMedidaCatalogo.length > 0
+      ? config.unidadesMedidaCatalogo
+      : UNIDADES_ENTREGA_DEFAULT;
+    if (prev.some((u) => u.toLowerCase() === clean.toLowerCase())) return;
+    await onSaveConfig({
+      ...config,
+      unidadesMedidaCatalogo: [...prev, clean],
+    });
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     if (itemToEdit) {
       setCodigo(itemToEdit.codigo || '');
       setTipo(itemToEdit.tipo || '');
       setElemento(itemToEdit.elemento || '');
+      setTalla(itemToEdit.talla || '');
+      setVariante(itemToEdit.variante || '');
       setMarcaPresentacion(itemToEdit.marcaPresentacion || '');
       setLote(itemToEdit.lote || '');
       setStockDisponible(String(itemToEdit.stockDisponible ?? 0));
@@ -86,8 +171,14 @@ export const ElementoDisponibleModal: React.FC<ElementoDisponibleModalProps> = (
       setDelegacionId(itemToEdit.delegacionId || activeDelegacionId);
     } else {
       setCodigo('');
-      setTipo(tiposOptions[0]?.value || 'Descartables / Bioseguridad');
+      setTipo(
+        (config.tiposElementosCatalogo?.length
+          ? config.tiposElementosCatalogo[0]
+          : TIPOS_ELEMENTO_ENTREGA_DEFAULT[0]) || 'Descartables y Bioseguridad'
+      );
       setElemento('');
+      setTalla('');
+      setVariante('');
       setMarcaPresentacion('');
       setLote('');
       setStockDisponible('1');
@@ -116,6 +207,8 @@ export const ElementoDisponibleModal: React.FC<ElementoDisponibleModalProps> = (
       setError('Debe indicar el nombre del elemento o insumo.');
       return;
     }
+    const cleanTipo = tipo.trim() || 'Otros Insumos';
+    const cleanElemento = elemento.trim();
     const disp = Math.max(0, Number(stockDisponible) || 0);
     const total = itemToEdit
       ? Math.max(disp, Number(stockTotalIngresado) || disp)
@@ -127,8 +220,10 @@ export const ElementoDisponibleModal: React.FC<ElementoDisponibleModalProps> = (
     await onSave({
       id: itemToEdit?.id || `eldisp-${Date.now()}`,
       codigo: codigo.trim() || undefined,
-      tipo: tipo.trim() || 'Insumos Generales',
-      elemento: elemento.trim(),
+      tipo: cleanTipo,
+      elemento: cleanElemento,
+      talla: talla.trim() || undefined,
+      variante: variante.trim() || undefined,
       marcaPresentacion: marcaPresentacion.trim() || undefined,
       lote: lote.trim() || undefined,
       stockTotalIngresado: total,
@@ -161,7 +256,7 @@ export const ElementoDisponibleModal: React.FC<ElementoDisponibleModalProps> = (
                 {itemToEdit ? 'Editar Elemento en Stock' : 'Nuevo Elemento Disponible en Stock'}
               </h2>
               <p className="text-xs text-slate-300">
-                Discrimine cantidades, unidad, lote, ubicación y vencimiento si corresponde.
+                Discrimine por categoría, elemento, talla, variante (líquido/gel), lote y vencimiento.
               </p>
             </div>
           </div>
@@ -186,21 +281,65 @@ export const ElementoDisponibleModal: React.FC<ElementoDisponibleModalProps> = (
               <label className="block font-bold text-slate-700 mb-1">Categoría / Tipo *</label>
               <SearchableSelect
                 value={tipo}
-                onChange={setTipo}
+                onChange={(val) => {
+                  const prevCat = tipo;
+                  setTipo(val);
+                  if (val !== prevCat) {
+                    const nextEls = getElementosDeCategoria(config, val);
+                    if (elemento && !nextEls.includes(elemento)) {
+                      setElemento('');
+                    }
+                  }
+                }}
                 options={tiposOptions}
-                placeholder="Buscar o escribir tipo..."
+                placeholder="Buscar o agregar categoría..."
+                allowCustom={true}
+                onAddOption={onSaveConfig ? handleAddCategoriaToCatalog : undefined}
+                addOptionLabel="Guardar categoría en catálogo"
+              />
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between gap-2">
+                <span>Elemento / Insumo *</span>
+                <span className="text-[10px] font-normal text-slate-500">
+                  {elementosDeCategoria.length} en esta categoría
+                </span>
+              </label>
+              <SearchableSelect
+                value={elemento}
+                onChange={setElemento}
+                options={elementosOptions}
+                placeholder={
+                  elementosDeCategoria.length > 0
+                    ? 'Elegir o agregar elemento...'
+                    : 'Escribir nuevo elemento para esta categoría...'
+                }
+                allowCustom={true}
+                onAddOption={onSaveConfig ? handleAddElementoToCatalog : undefined}
+                addOptionLabel={`Guardar en "${tipo || 'categoría'}"`}
+              />
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Talla / Talle (opcional)</label>
+              <SearchableSelect
+                value={talla}
+                onChange={setTalla}
+                options={tallasOptions}
+                placeholder="XS, S, M, L, XL, XXL..."
                 allowCustom={true}
               />
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Elemento / Insumo *</label>
-              <SearchableSelect
-                value={elemento}
-                onChange={setElemento}
-                options={elementosOptions}
-                placeholder="Buscar o escribir elemento..."
-                allowCustom={true}
+              <label className="block font-bold text-slate-700 mb-1">Variante / Tipo específico (opcional)</label>
+              <input
+                type="text"
+                value={variante}
+                onChange={(e) => setVariante(e.target.value)}
+                placeholder="Ej. Líquido 70%, En Gel, Sin polvo..."
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:ring-2 focus:ring-emerald-600"
               />
             </div>
 
@@ -265,6 +404,8 @@ export const ElementoDisponibleModal: React.FC<ElementoDisponibleModalProps> = (
                 options={unidadesOptions}
                 placeholder="Unidad..."
                 allowCustom={true}
+                onAddOption={onSaveConfig ? handleAddUnidadToCatalog : undefined}
+                addOptionLabel="Guardar unidad en catálogo"
               />
             </div>
 

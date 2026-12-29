@@ -23,9 +23,9 @@ import {
 import { formatFechaDDMMAAAA } from '../charlas/CharlaModal';
 import {
   TIPOS_ELEMENTO_ENTREGA_DEFAULT,
-  ELEMENTOS_SUGERIDOS_ENTREGA,
   OFICINAS_CENTRAL_SUGERIDAS,
   UNIDADES_ENTREGA_DEFAULT,
+  getElementosDeCategoria,
 } from '../../utils/entregasUtils';
 import { SearchableSelect } from '../common/SearchableSelect';
 
@@ -38,10 +38,11 @@ interface EntregaElementoModalProps {
   delegacionesList: DelegacionPolicial[];
   tiposCatalogo?: string[];
   elementosCatalogo?: string[];
+  elementosPorCategoriaCatalogo?: Record<string, string[]>;
   oficinasCatalogo?: string[];
   unidadesCatalogo?: string[];
   onAddTipo?: (tipo: string) => Promise<void> | void;
-  onAddElemento?: (elemento: string) => Promise<void> | void;
+  onAddElemento?: (elemento: string, tipo?: string) => Promise<void> | void;
   onAddOficina?: (oficina: string) => Promise<void> | void;
   onAddUnidad?: (unidad: string) => Promise<void> | void;
   activeDelegacionId: string;
@@ -66,6 +67,7 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
   delegacionesList,
   tiposCatalogo = [],
   elementosCatalogo = [],
+  elementosPorCategoriaCatalogo,
   oficinasCatalogo = [],
   unidadesCatalogo = [],
   onAddTipo,
@@ -121,15 +123,23 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
   }, [tiposCatalogo, tipo]);
 
   const elementosDisponibles = useMemo(() => {
+    const porCat = getElementosDeCategoria(
+      {
+        tiposElementosCatalogo: tiposCatalogo,
+        elementosPorCategoriaCatalogo,
+        elementosEntregaCatalogo: elementosCatalogo,
+      },
+      tipo
+    );
     const map = new Map<string, string>();
-    [...ELEMENTOS_SUGERIDOS_ENTREGA, ...elementosCatalogo, elemento].forEach((el) => {
+    [...porCat, elemento].forEach((el) => {
       const clean = String(el || '').trim();
       if (!clean) return;
       const key = clean.toLowerCase();
       if (!map.has(key)) map.set(key, clean);
     });
     return Array.from(map.values());
-  }, [elementosCatalogo, elemento]);
+  }, [tiposCatalogo, elementosPorCategoriaCatalogo, elementosCatalogo, tipo, elemento]);
 
   const oficinasDisponibles = useMemo(() => {
     const map = new Map<string, string>();
@@ -538,7 +548,23 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
                 <SearchableSelect
                   label="Tipo *"
                   value={tipo}
-                  onChange={(val) => setTipo(val)}
+                  onChange={(val) => {
+                    const prev = tipo;
+                    setTipo(val);
+                    if (val !== prev) {
+                      const nextEls = getElementosDeCategoria(
+                        {
+                          tiposElementosCatalogo: tiposCatalogo,
+                          elementosPorCategoriaCatalogo,
+                          elementosEntregaCatalogo: elementosCatalogo,
+                        },
+                        val
+                      );
+                      if (elemento && !nextEls.includes(elemento)) {
+                        setElemento('');
+                      }
+                    }
+                  }}
                   options={tiposDisponibles}
                   placeholder="Buscar o agregar tipo..."
                   allowCustom={true}
@@ -553,10 +579,10 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
                   value={elemento}
                   onChange={(val) => setElemento(val)}
                   options={elementosDisponibles}
-                  placeholder="Buscar o escribir elemento..."
+                  placeholder="Elegir o agregar elemento..."
                   allowCustom={true}
-                  onAddOption={onAddElemento}
-                  addOptionLabel="Guardar elemento en catálogo"
+                  onAddOption={onAddElemento ? (el) => onAddElemento(el, tipo) : undefined}
+                  addOptionLabel={`Guardar en "${tipo || 'categoría'}"`}
                   required
                 />
               </div>
