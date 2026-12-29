@@ -35,103 +35,272 @@ Sis.Pol. es una aplicación web progresiva (**PWA**) de arquitectura cliente-ser
    - El restablecimiento (o creación inicial si no hay cuentas) se realiza exclusivamente desde consola del servidor con: `npm run reset-superadmin`, con registro en auditoría.
 
 ### 2.2 Navegación y Comportamiento Transversal
-- **Barra superior**: selector de delegación activa (según permisos), fecha/hora actual, centro de notificaciones/novedades y menú de usuario (cambio de contraseña, 2FA, dispositivos de confianza y cierre de sesión).
-- **Menú lateral dinámico**: organizado en **4 accesos directos** y **6 carpetas desplegables** (personalizable desde *Configuración → Módulos y Submódulos*). Los módulos sin permiso y las carpetas vacías se ocultan automáticamente.
-- **Paginación uniforme**: visualización configurable de **20, 50 o 100** registros por ventana en los módulos.
+- **Barra superior (`Navbar`)**: selector de delegación activa (según permisos), fecha/hora actual, centro de notificaciones/novedades, botón de instalación PWA y menú de usuario (cambio de contraseña, 2FA, dispositivos de confianza y cierre de sesión).
+- **Menú lateral dinámico (`Sidebar`)**: organizado en **4 accesos directos** y **6 carpetas desplegables** (personalizable desde *Configuración → Módulos y Submódulos*). Los módulos sin permiso y las carpetas vacías se ocultan automáticamente.
+- **Paginación uniforme (`PaginationBar`)**: visualización configurable de **20, 50 o 100** registros por página en los módulos.
 - **Buscadores integrados (`SearchableSelect`)**: búsqueda tolerante a mayúsculas y tildes, con opción de agregar nuevos valores a catálogos dinámicos evitando duplicados normalizados.
+- **Filtros plegables (`CollapsibleFilterBar`)**: búsqueda combinada, contador de filtros activos y limpieza rápida.
+- **Paneles estadísticos (`ModuleStatsPanel`)**: KPIs y gráficos interactivos (`recharts`) reutilizables con exportación PDF.
+- **Editor de imágenes y vista previa de adjuntos (`ImageEditorModal`, `FilePreviewModal`)**: previsualización de archivos e imágenes adjuntas dentro del sistema sin salir de la pantalla.
 - **Motor PDF centralizado (`pdfExportBus` → `PdfPreviewModal`)**:
-  - Permite elegir orientación (vertical/horizontal), tamaño de papel, vista previa e inclusión de gráficos de resumen.
+  - Permite elegir orientación (vertical/horizontal), tamaño de papel (`A4`, `Oficio`, `Legal`, `Letter`), vista previa en canvas e inclusión de gráficos de resumen.
   - **Confirmación de firmante**: toma el personal marcado con `esFirmante = true` (priorizando la delegación del documento). Si hay **1 firmante**, se selecciona automáticamente; si hay **más de 1**, bloquea la descarga e impresión hasta que el usuario elija quién firma (o seleccione *Firma genérica*).
   - En fichas individuales de legajo y nóminas de personal firma la autoridad / personal a cargo, no el efectivo consultado.
-- **Componentes transversales adicionales**: alertas de cumpleaños en Personal, notificaciones en tiempo real dentro de la sesión, programador de backups en cliente y modales de seguridad de cuenta (cambio de contraseña y 2FA).
 
 ---
 
-## 3. Catálogo Completo de Módulos (30 módulos)
+## 3. Explicación Detallada de Todos los Módulos del Sistema (30 módulos)
 
-### A. Accesos Directos (fuera de carpetas)
-1. **Dashboard Ejecutivo (`dashboard`)**  
-   Indicadores operativos (KPIs), gráficos (`recharts`), filtros temporales y exportación de reportes ejecutivos y generales por delegación en PDF.
-2. **Parte de Novedades (`guardias`)**  
-   Apertura y cierre de turnos por delegación y grupo: fecha/hora de inicio y fin, nómina del grupo con **funciones en blanco** (selector buscable con guardado en catálogo sin duplicados), inclusión o quita opcional de personal administrativo, alertas de efectivos de licencia, médicos forenses de turno (opcional) y móviles afectados con odómetro.
-3. **Novedades y Avisos (`novedades-delegaciones`)**  
-   Mensajería operativa entre delegaciones (incluye avisos automáticos por traslados de personal), con adjuntos, confirmación de lectura por usuario y clasificación por prioridad.
-4. **Casos Falta de Oficio (`falta-oficio`)**  
-   Registro y seguimiento de requerimientos o urgencias preliminares pendientes de oficio judicial formal.
+A continuación se detalla cada uno de los **30 módulos** agrupados exactamente como aparecen en el menú lateral: **4 accesos directos** y **6 carpetas**.
 
-### B. Carpeta: Intervenciones y Siniestros
-5. **Intervenciones (`intervenciones`)**  
-   Registro separado de **Labores Criminalísticas (LC)** y **Siniestros / Hechos Viales**. Incluye contadores/numeradores oficiales (visibles y editables **solo** con permiso `puedeResetearContadores`), alta dinámica de dependencia solicitante y referencias (`Despiste, Vuelco`, etc.) y vinculación con Accidentología, Personas y Vehículos.
-6. **Inspecciones Oculares (`inspecciones`)**  
-   Actuaciones criminalísticas (I.O.) con correlativo propio, confirmación de cantidad de fotografías (`puedeConfirmarFotografias`) y redacción asistida de *Labor Criminalística* vía proxy IA en servidor (`gemini-3.8-flash`) con fallback determinístico offline.
-7. **Accidentología (`accidentologia`)**  
-   Consolidación y seguimiento de siniestros viales (colisiones, despistes, vuelcos, atropellos, etc.), incluidos hechos con personal policial involucrado.
-8. **Causas c/ Personal Policial (`causas-policiales`)**  
-   Seguimiento específico de hechos o causas judiciales/administrativas con efectivos policiales involucrados.
-9. **Personas (`personas`)**  
-   Padrón de involucrados (denunciantes, víctimas, testigos, imputados, conductores, acompañantes, aprehendidos, examinados forenses) vinculados a intervenciones.
-10. **Vehículos (`vehiculos`)**  
-    Registro de rodados intervinientes en siniestros viales e inspecciones oculares.
+---
 
-### C. Carpeta: Área Pericial y Judicial
-11. **Expedientes Judiciales (`expedientes`)**  
-    Oficios, requerimientos judiciales, fiscalías/juzgados, tareas pendientes, PPI y estado de entrega.
-12. **Informes Técnicos (`informes-tecnicos`)**  
-    Dictámenes técnicos, oficios, carátula, juzgado, profesional a cargo y estado de elevación.
-13. **Forense Policial (`forense`)**  
-    Médicos forenses de turno y registro de personas examinadas.
-14. **Licenciado (`licenciados`)**  
-    Gestión de turnos y actuaciones de personal profesional.
-15. **Control de Folios (`numerario`)**  
-    Series correlativas de documentos oficiales. Las 6 series base son: **Memorandum**, **Nota V**, **Oficio J**, **Oficio V**, **Memorandum R** *(restringido a perfiles `jefe` y `mayoria_judicial`)* y **Radiograma**.
-16. **Memos y Notas (`memos-notas`)**  
-    Emisión, seguimiento y archivo de memorándums, notas, oficios y anexos con visibilidad granular por perfil de folio, ocultamiento por usuario (`ocultoParaUsuariosIds`) y tipos ocultos (`tiposMemosOcultos`).
+### Grupo A — Accesos Directos (fuera de carpetas)
 
-### D. Carpeta: Personal y Guardia
-17. **Personal y Legajos (`personal`)**  
-    Legajos completos: datos personales, estado civil, fecha de ingreso y antigüedad automática, obra social, credencial policial, **licencia de conducir multicategoría** (clases A, B, D, C y E/G con resumen y estado vigente/por vencer/vencida), **armamento provisto** (selectores de marca, modelo filtrado por marca, calibre y serie), **chaleco** (serie, talla y lote), **designación de firmantes oficiales** (`Director`, `Subdirector`, `Jefe`, `Segundo Jefe`, etc.) con filtro dedicado, cumpleaños y traslados inter-delegación.  
-    - *Sin permisos de detalle/edición*, el usuario ve únicamente **Modo Solo Lista** (sin DNI, armamento, chalecos, legajos ni edición).
-18. **Grupos (`grupos`)**  
-    Secciones o grupos de guardia y sus integrantes. Sin permisos de detalle/edición, muestra únicamente listado básico.
-19. **Licencia Policial (`licencias`)**  
-    Régimen de licencias (Art. 7, 11, 15, 42, 47), saldos anuales, interrupciones y calendario de feriados (importable desde URL o imagen OCR vía servidor con `gemini-4-hydrogen`).
-20. **Recargos Operativos (`recargos`)**  
-    Servicios extraordinarios, refuerzos y operativos especiales (con permiso específico para recargar a otras delegaciones).
+#### 1. Dashboard Ejecutivo (`dashboard`)
+- **Para qué sirve**: ofrece una vista ejecutiva consolidada del estado operativo y administrativo de la delegación activa (o de varias delegaciones si el usuario tiene acceso).
+- **Qué muestra / gestiona**: tarjetas de KPIs (dotación de personal, guardias, intervenciones LC y Siniestros Viales, inspecciones oculares, expedientes judiciales, casos falta de oficio, móviles operativos y alertas), gráficos estadísticos (`recharts`), widget de próximos cumpleaños (`BirthdayDashboardWidget`) y resumen de alertas preventivas (RTO, service, licencias).
+- **Funciones principales**: cambio de filtros por período/delegación, acceso rápido a módulos y generación de **Reportes Generales de Delegaciones en PDF** (`ReporteGeneralDelegacionesModal`) combinando datos multi-módulo.
+- **Permisos y restricciones**: respeta los módulos y delegaciones permitidas al usuario; solo expone información de las colecciones autorizadas.
 
-### E. Carpeta: Logística y Patrimonio
-21. **Parque Automotor (`moviles`)**  
-    Control de flota policial, estado operativo, odómetro, reparaciones mecánicas y alertas configurables de **RTO** y **service** por kilometraje.
-22. **Inventario y Cambio de Jefe (`inventario`)**  
-    Bienes patrimoniales de la dependencia, planilla manual PDF, importación y confección de **Actas de Cambio de Jefe** (entrega y recepción formal de jefatura).
-23. **Reparaciones y Mantenimiento (`reparaciones-dependencia`)**  
-    Reparaciones, mantenimiento y mejoras edilicias de la dependencia.
-24. **Entrega de Elementos (`entregas-elementos`)**  
-    Registro de provisión de insumos y elementos a delegaciones u oficinas internas (por defecto habilitado a Dirección General o mediante `puedeEntregarElementos`), con descuento/reposición automática en el stock de *Elementos Disponibles*.
-25. **Elementos Disponibles (`elementos-disponibles`)**  
-    Control de stock discriminado por categoría, elemento/subtipo, tallas (guantes, trajes biológicos, etc.), alcohol líquido/gel, lotes y vencimientos. **Persistido y sincronizado en el servidor central** con aislamiento por delegación.
+#### 2. Parte de Novedades (`guardias`)
+- **Para qué sirve**: es el libro digital diario de cada turno de guardia (brigada, pericial, prevención, servicios técnicos, administrativa, etc.) de una delegación.
+- **Qué datos registra**: tipo de guardia, dependencia/delegación, grupo/sección, fecha y hora exacta de inicio y fin, nómina de efectivos con su función principal y secundaria opcional, médicos forenses de turno (habilitable por checkbox), móviles afectados con estado y odómetro, conteo de racionamiento, intervenciones del turno (Criminalística / Accidentológica), registros de tareas de Cibercrimen, observaciones generales y estado de cierre (`cerrado`).
+- **Funciones principales**:
+  - Al abrir un turno nuevo o cargar la nómina de un grupo, **todas las funciones arrancan en blanco** y se seleccionan/agregan mediante `SearchableSelect` guardándose en el catálogo sin duplicados.
+  - Checkbox para **agregar efectivos de otro grupo** y opción de **incluir/quitar personal administrativo** en la nómina.
+  - Alerta visual automática del personal que se encuentra **de licencia policial** en la fecha del turno.
+  - Sub-modales dedicados para gestionar personal (`GestionPersonalGuardiaModal`), forenses (`GestionForenseGuardiaModal`), móviles (`GestionMovilesGuardiaModal`), Cibercrimen (`GestionCibercrimenGuardiaModal`), intervenciones (`IntervencionModal`), vista previa visual (`ParteVisualPreview`), tabla (`GuardiasTableView`) y control de numeradores (`ControlNumeradorModal`).
+  - Generación de PDF oficial del parte y cierre de guardia.
+- **Integraciones**: actualiza odómetro/reparaciones en *Parque Automotor*, sincroniza hechos viales con *Accidentología*, alimenta *Personas*, *Vehículos* y *Causas c/ Personal Policial*, y verifica licencias contra *Licencia Policial*.
+- **Permisos y restricciones**: editar partes cerrados requiere `puedeModificarActuacionesCargadas` (o Administrador/Superusuario). Los controles de numeradores solo son visibles y editables con `puedeResetearContadores`.
 
-### F. Carpeta: Charlas y Academias
-26. **Charlas y Prevención (`charlas-prevencion`)**  
-    Agenda y registro de charlas de prevención comunitaria, localidad, disertante y estado.
-27. **Charlas de Academia (`charlas-academia`)**  
-    Capacitaciones internas, temas, disertantes e informes.
+#### 3. Novedades y Avisos (`novedades-delegaciones`)
+- **Para qué sirve**: canal formal de comunicaciones internas y avisos operativos entre delegaciones policiales (o difusión general a `TODAS`).
+- **Qué datos registra**: mensaje, delegación origen y destino (o `TODAS`), prioridad (`Normal`, `Alta`, `Urgente`, `Informativa`), usuario emisor, fecha/hora, archivos adjuntos con hash de integridad SHA-256, registro de usuarios que leyeron el aviso y marca automática si se trata de un traslado de personal (`esTrasladoPersonal`).
+- **Funciones principales**: emisión de avisos, adjunto de documentación, filtrado por prioridad/delegación/texto, marcado como leído, estadísticas de comunicaciones (incluyendo KPI de *Urgentes / Alta*) y exportación PDF.
+- **Integraciones**: recibe avisos automáticos cuando se traslada un efectivo desde *Personal y Legajos*.
+- **Permisos y restricciones**: emitir nuevos avisos requiere `puedeEmitirNovedades` y no ser usuario `Solo Lectura` (los usuarios `Solo Lectura` pueden consultar y marcar lectura). Aislado por delegaciones participantes (o `TODAS`).
 
-### G. Carpeta: Administración y Sistema
-28. **Gestión de Usuarios (`usuarios`)**  
-    Alta, edición y administración de cuentas, roles personalizados, permisos por solapas, visibilidad de secciones de Configuración, contraseñas y segundo factor (2FA).
-29. **Configuración & Membrete (`config`)**  
-    Organizado en **9 secciones** asignables individualmente (`configSeccionesPermitidas`):
-    - **Respaldos / Backup**: descarga simple JSON/ZIP (SHA-256 y cifrado AES-256-GCM opcional) y copia automática programada cada `X` días.
-    - **Importar Excel / Word**: carga masiva desde `.xlsx`, `.xls`, `.csv`, `.docx` y `.txt` eligiendo delegación destino (campos completos de Personal, Elementos Disponibles e Inventario).
-    - **Datos por Período**: exportación y depuración filtrada por rango de fechas (preserva cuentas, delegaciones y auditoría).
-    - **Delegaciones Policiales** *(exclusivo Superusuario)*: alta/edición de delegaciones y designación de una como **Principal**.
-    - **Membrete Oficial**: logos, líneas institucionales, siglas y pie de página para PDFs.
-    - **Catálogos Dinámicos**: jerarquías, juzgados, vías, dependencias, funciones de guardia, referencias/causas y categorías/elementos de stock (con validación antiduplicados normalizada).
-    - **Numeradores**: correlativos anuales de Criminalística (LC), Accidentología e I.O.
-    - **Módulos y Submódulos**: orden, carpetas, nombres y visibilidad del menú lateral.
-    - **RTO & Servis Móviles**: alertas preventivas de vencimiento RTO y frecuencia de service.
-30. **Auditoría del Sistema (`auditoria`)**  
-    Registro cronológico de eventos críticos sellado con `integrityHash` SHA-256. **Exclusivo de Superusuario** tanto en UI como en `/api/audit`.
+#### 4. Casos Falta de Oficio (`falta-oficio`)
+- **Para qué sirve**: lleva el control de requerimientos o actuaciones urgentes preliminares atendidas **antes** de recibir el oficio judicial formal.
+- **Qué datos registra**: fecha de registro, origen de la intervención, dependencia solicitante, tipo de requerimiento, tarea realizada, resumen/observaciones, personal policial involucrado (opcional) y estado (`Pendiente`, `Oficio Recepcionado`, `Agrupado`), con vínculo al oficio asignado y fecha de recepción.
+- **Funciones principales**: carga rápida (`FaltaOficioModal`), seguimiento de pendientes, **agrupación de múltiples casos** para convertirlos en un único expediente formal (`AgrupacionModal`), filtros, paginación y exportación PDF.
+- **Integraciones**: al recepcionarse el oficio o agruparse, se vincula directamente con *Expedientes Judiciales* y alimenta *Causas c/ Personal Policial* si involucra efectivos.
+- **Permisos y restricciones**: aislado por delegación; borrado restringido a `puedeEliminar`.
+
+---
+
+### Grupo B — Carpeta: Intervenciones y Siniestros
+
+#### 5. Intervenciones (`intervenciones`)
+- **Para qué sirve**: centraliza la consulta, carga y seguimiento de todas las intervenciones periciales registradas en guardias, separando **Labores Criminalísticas (LC)** de **Siniestros / Hechos Viales (Accidentológica)**.
+- **Qué datos registra**: número correlativo, código oficial (`Nº XXXX/2026-DPC`), tipo (`Criminalística` / `Accidentológica`), hecho, hora y vía de solicitud, fecha/hora/lugar de inspección, dependencia solicitante, referencia/causa (incluyendo `Despiste, Vuelco` y alta dinámica), lesiones, N° de I.O., perito y fotógrafo, confirmación de fotografías, personal policial involucrado, lista de involucrados/demorados, testigos, rodados intervinientes, síntesis del hecho y *Labor Criminalística*.
+- **Funciones principales**: formularios con buscadores dinámicos, redacción asistida de *Labor Criminalística*, control de lesiones (`TipoLesionesCell`), detalle por tipo (`DetalleIntervencionesTipoModal`), confirmación fotográfica, filtros y exportación PDF.
+- **Integraciones**: se sincroniza directamente con *Parte de Novedades*, *Accidentología*, *Personas*, *Vehículos*, *Inspecciones Oculares* y *Causas c/ Personal Policial*.
+- **Permisos y restricciones**: modificar intervenciones ya cargadas requiere `puedeModificarActuacionesCargadas`; confirmar fotografías requiere `puedeConfirmarFotografias`; ver/ajustar numeradores requiere `puedeResetearContadores`.
+
+#### 6. Inspecciones Oculares (`inspecciones`)
+- **Para qué sirve**: administra el registro formal de **Inspecciones Oculares (I.O.)** criminalísticas, periciales y técnicas.
+- **Qué datos registra**: N° de I.O. (`I.O. N° 001/2026`), fecha y hora, lugar/dirección, hecho, tipo (Criminalística, Accidentológica Vial, Balística, Incendio, Homicidio, etc.), dependencia solicitante, expediente vinculado, personal interviniente, perito, fotógrafo, cantidad de fotografías, estado de confirmación fotográfica, resumen, conclusiones, fotos adjuntas, personal policial involucrado y grupo de guardia.
+- **Funciones principales**: alta/edición (`InspeccionModal`), adjunto de fotos con editor visual, validación/confirmación de cantidad de fotografías por usuario autorizado, redacción asistida con IA (con fallback determinístico offline), sello de integridad SHA-256 en servidor, estadísticas y reportes PDF.
+- **Integraciones**: puede originarse desde un *Parte de Novedades* y vincularse a *Expedientes Judiciales* o *Informes Técnicos*; refleja casos con efectivos en *Causas c/ Personal Policial*.
+- **Permisos y restricciones**: edición posterior requiere `puedeModificarActuacionesCargadas`; confirmación fotográfica requiere `puedeConfirmarFotografias`.
+
+#### 7. Accidentología (`accidentologia`)
+- **Para qué sirve**: registro técnico y estadístico especializado en **siniestros viales**, especialmente aquellos con **personal policial involucrado**, con fichas divididas en 3 bloques periciales.
+- **Qué datos registra**:
+  - *Siniestro*: código (`Ene-01`, etc.), fecha, día, localidad, lugar, horario, dependencia, tipo de siniestro (colisión, despiste, vuelco, caída, atropello), zona, tipo y estado de calzada, señalización, ángulo visual, iluminación, clima y observaciones.
+  - *Datos generales del efectivo*: jerarquía, nombre, edad, destino, unidad regional, situación laboral/de servicio, vestimenta (uniformado/civil), tipo de lesiones, resultado de alcohotest y personal policial adicional.
+  - *Rodados y dinámica*: tipo de rodado policial y tercero, uso de casco, carácter (embistente/embestido), huellas (frenada/derrape), dinámica (caída/arrastre/impacto directo) y evidencias.
+  - Indicador automático de **datos pendientes** (`faltaDatos`) cuando faltan lesiones o alcohotest.
+- **Funciones principales**: alta/edición (`AccidentologiaModal`), autogeneración desde intervenciones viales del *Parte de Novedades*, vista de **reportes y estadísticas viales** (`AccidentologiaReportesView`), filtros y exportación PDF.
+- **Integraciones**: recibe datos automáticamente desde *Intervenciones / Parte de Novedades* y se vincula con *Vehículos* y *Causas c/ Personal Policial*.
+- **Permisos y restricciones**: aislado por delegación; lectura/escritura controlada por módulos `accidentologia` / `guardias`.
+
+#### 8. Causas c/ Personal Policial (`causas-policiales`)
+- **Para qué sirve**: consolida en una sola vista todos los hechos, causas o actuaciones del sistema en los que figura **personal policial involucrado** (como imputado, damnificado, testigo, conductor, aprehendido o involucrado).
+- **Qué datos consolida**: información extraída de *Intervenciones*, *Inspecciones Oculares*, *Expedientes Judiciales*, *Casos Falta de Oficio*, *Informes Técnicos*, *Accidentología* y registros de *Cibercrimen* de guardia, detallando jerarquía, plaza, nombre, DNI, rol, destino, unidad regional, lesiones, rodado y alcohotest.
+- **Funciones principales**: búsqueda y filtrado unificado por efectivo, rol, módulo de origen, delegación y fecha; estadísticas y exportación de informes PDF.
+- **Permisos y restricciones**: vista de consolidación alimentada por los módulos a los que el usuario tiene acceso y dentro de sus delegaciones permitidas.
+
+#### 9. Personas (`personas`)
+- **Para qué sirve**: padrón operativo unificado de todas las **personas civiles o policiales** registradas en intervenciones (denunciantes, damnificados/víctimas, testigos, imputados, demorados/aprehendidos, conductores, acompañantes, sospechosos, examinados).
+- **Qué datos muestra**: apellido y nombre, DNI, edad, condición/función en el hecho, domicilio, teléfono, tipo de lesión, asistencia médica / nosocomio, condición de personal policial (jerarquía, plaza, destino, alcohotest) y referencia al parte/intervención de origen.
+- **Funciones principales**: búsqueda rápida, filtros por condición/lesiones/fecha, historial de apariciones de una misma persona en distintos hechos y exportación PDF.
+- **Integraciones**: se nutre automáticamente de *Parte de Novedades / Intervenciones*.
+- **Permisos y restricciones**: solo muestra registros de las delegaciones autorizadas al usuario.
+
+#### 10. Vehículos (`vehiculos`)
+- **Para qué sirve**: padrón operativo de **rodados de terceros o involucrados** en siniestros viales e inspecciones oculares (no confundir con *Parque Automotor*, que gestiona la flota propia policial).
+- **Qué datos muestra**: identificador (`MÓVIL UNO`, `MÓVIL DOS`, etc.), dominio/patente, tipo, marca, modelo, propietario o conductor, chofer vinculado, circulación, zona de contacto, lesiones y referencia al hecho/intervención de origen.
+- **Funciones principales**: búsqueda por patente, marca, conductor o causa; filtros y exportación PDF.
+- **Integraciones**: se alimenta automáticamente desde las intervenciones registradas en *Parte de Novedades / Intervenciones* y *Accidentología*.
+- **Permisos y restricciones**: aislado por delegación autorizada.
+
+---
+
+### Grupo C — Carpeta: Área Pericial y Judicial
+
+#### 11. Expedientes Judiciales (`expedientes`)
+- **Para qué sirve**: control y trazabilidad completa de **oficios y expedientes judiciales** recibidos o instruidos por la dependencia.
+- **Qué datos registra**: N° de oficio, letra y año, N° y año de expediente, fecha de registro, carátula origen, juzgado/fiscalía, dependencia solicitante, tipo de oficio, tipo de requerimiento (escalamiento de datos, resguardo de evidencia, descarga de filmaciones, extracción forense, análisis informático, informe pericial, balística, planimetría, etc.), tarea realizada, personal a cargo/supervisor, vínculo opcional a una *Inspección Ocular*, estado de entrega (`Entregado` / `No entregado`), fecha y responsable de elevación, personal policial involucrado/PPI, y adjuntos del oficio y del recibo.
+- **Funciones principales**: alta/edición (`ExpedienteModal`), agrupación de casos falta de oficio (`AgrupacionModal`), adjuntos digitales con hash SHA-256, seguimiento de pendientes de entrega, filtros, estadísticas y reportes PDF.
+- **Integraciones**: se vincula con *Casos Falta de Oficio*, *Inspecciones Oculares* y *Causas c/ Personal Policial*.
+- **Permisos y restricciones**: aislado por delegación; borrado restringido a `puedeEliminar`.
+
+#### 12. Informes Técnicos (`informes-tecnicos`)
+- **Para qué sirve**: seguimiento administrativo y técnico de **dictámenes e informes periciales** confeccionados por licenciados y peritos.
+- **Qué datos registra**: fecha, fecha de recepción del oficio, N° de oficio, tipo y número/año de expediente, carátula, juzgado/fiscalía, dependencia interviniente, personal a cargo de la instrucción, licenciado a cargo, auxiliar asignado para diligenciamiento, vínculo a *Inspección Ocular*, adjuntos de oficio e informe pericial, texto de dictamen/conclusiones, fecha de elevación, receptor y cargo, estado (`En Confección`, `Elevado`, `Recepcionado`) y personal policial involucrado.
+- **Funciones principales**: gestión de estados de tramitación, adjunto y vista previa de oficios/informes, hash de integridad SHA-256, filtros, paginación y exportación PDF.
+- **Integraciones**: se vincula con *Personal*, *Licenciado*, *Inspecciones Oculares* y *Causas c/ Personal Policial*.
+- **Permisos y restricciones**: aislado por delegación.
+
+#### 13. Forense Policial (`forense`)
+- **Para qué sirve**: lleva el control de los **médicos forenses de turno** y la estadística de personas examinadas.
+- **Qué datos registra**: nombre del médico, turno, hora de ingreso/egreso, cantidad total de examinados, corte horario (`examinadosHastaHs`) y observaciones.
+- **Funciones principales**: registro directo de turnos y examinados, consulta consolidada, filtros y exportación PDF.
+- **Integraciones**: se vincula con los registros de médicos forenses cargados opcionalmente en *Parte de Novedades*.
+- **Permisos y restricciones**: aislado por delegación.
+
+#### 14. Licenciado (`licenciados`)
+- **Para qué sirve**: administra la nómina, guardias y productividad de los **profesionales licenciados** (en Criminalística, Accidentología Vial, Informática Forense, etc.).
+- **Qué datos registra**: vínculo opcional a *Personal y Legajos*, jerarquía, nombre, DNI, especialidad, matrícula profesional, turno, fecha, hora de ingreso/egreso, total de pericias/informes realizados, corte horario y observaciones.
+- **Funciones principales**: alta/edición de turnos profesionales, seguimiento de cantidad de pericias, filtros y exportación PDF.
+- **Integraciones**: trabaja junto con *Personal y Legajos* e *Informes Técnicos*.
+- **Permisos y restricciones**: aislado por delegación.
+
+#### 15. Control de Folios (`numerario`)
+- **Para qué sirve**: administra el **libro correlativo digital de folios** y series documentales oficiales de la dependencia, evitando saltos o duplicación de numeración.
+- **Qué datos registra**: series configurables (con nombre, prefijo, año, límite de folios, columnas, color, orden y `perfilesVisibles`) y folios asignados (número, año, categoría, fecha, asunto/referencia). Las 6 series predeterminadas son: **Memorandum**, **Nota V**, **Oficio J**, **Oficio V**, **Memorandum R** *(restringido a perfiles `jefe` y `mayoria_judicial`)* y **Radiograma**.
+- **Funciones principales**: asignación de folios (`AsignarFolioModal`), detalle (`DetalleFolioModal`), vista en libro (`LibroFoliosModal`), administración de series (`GestionSeriesModal`) y reinicio anual/controlado (`ReinicioSerieModal`).
+- **Integraciones**: comparte series y numeración directamente con *Memos y Notas*.
+- **Permisos y restricciones**: el servidor filtra series y folios según `perfilFolio` y `tiposMemosOcultos`. Solo usuarios **Jefe** (o Superusuario) pueden cambiar el orden de series o renumerar folios existentes.
+
+#### 16. Memos y Notas (`memos-notas`)
+- **Para qué sirve**: repositorio y control de despacho de **memorándums, notas, oficios, circulares y anexos** internos o externos.
+- **Qué datos registra**: tipo, serie y folio vinculado de *Control de Folios*, N° de folio/memo, año, fecha, asunto, destino, área remitente, estado (`Borrador`, `Emitido`, `Enviado`, `Recepcionado`, `Archivado`), prioridad (`Normal`, `Urgente`, `Reservado`), archivos adjuntos (con extracción de texto en `.docx`, `.txt` y `.pdf` para búsqueda por contenido), observaciones y lista de usuarios excluidos (`ocultoParaUsuariosIds`).
+- **Funciones principales**: alta/edición (`MemoNotaModal`), búsqueda incluso dentro del contenido de documentos adjuntos, configuración de visibilidad por tipo/usuario (`MemosTiposVisibilidadModal`), reportes filtrados PDF (`MemosReporteModal`) y hash de integridad SHA-256.
+- **Integraciones**: se vincula directamente con las series y folios de *Control de Folios*.
+- **Permisos y restricciones**: respeta `perfilFolio` (ej. `Memorandum R` oculto para perfil `comun`), `tiposMemosOcultos` y `ocultoParaUsuariosIds`, validados también en el servidor.
+
+---
+
+### Grupo D — Carpeta: Personal y Guardia
+
+#### 17. Personal y Legajos (`personal`)
+- **Para qué sirve**: padrón maestro y legajo digital de cada efectivo policial de la dependencia.
+- **Qué datos registra**: apellido y nombre, DNI, cédula provincial, sexo, jerarquía, plaza, fecha de nacimiento, estado civil, fecha de ingreso (con cálculo automático de antigüedad), domicilio, correo, teléfono, grupo/sección, estado de revista (`Activo`, `Licencia Médica`, `Licencia Anual`, `Comisión`, `Pasiva`, `Retirado`), foto, **obra social**, **credencial policial**, **licencia de conducir multicategoría** (clases A, B, D, C y E/G con resumen y estado vigente/por vencer/vencida), **armamento provisto** (marca, modelo filtrado por marca, calibre, serie y alerta de secuestro/retención), **chaleco balístico** (serie, talla, **lote** y alerta de retención), **designación de firmante oficial** (`esFirmante`, `cargoFirmante`: Director, Subdirector, Jefe, Segundo Jefe u otro), condición de licenciado/matrícula, documentos adjuntos e historial de traslados.
+- **Funciones principales**: 3 modos de vista (tarjetas, lista compacta y tabla), filtro dedicado **`Firmantes (X)`**, alertas y modal de cumpleaños (`UpcomingBirthdaysModal`), traslados entre delegaciones con notificación automática (`TrasladarPersonalModal`), formulario oficial en blanco para llenar a mano (PDF), legajo individual PDF y nómina PDF (firmados por autoridad/personal a cargo), generador de reportes categorizados (`ReportePersonalModal`) y estadísticas.
+- **Integraciones**: provee la nómina a *Guardias*, *Grupos*, *Licencia Policial*, *Recargos*, *Inventario* (armas/chalecos), *Memos/Actas*, *Charlas* y el selector global de **Firmantes** en todos los PDFs.
+- **Permisos y restricciones**: **sin** `puedeVerDetallePersonal` ni `puedeEditarPersonal`, el usuario entra en **Modo Solo Lista** (no ve DNI, armamento, chalecos, legajos ni puede editar). Crear/editar/trasladar/eliminar exige `puedeEditarPersonal` más los permisos CRUD correspondientes.
+
+#### 18. Grupos (`grupos`)
+- **Para qué sirve**: organiza el personal en **secciones o turnos de guardia** (Guardia A, Guardia B, Brigada, etc.) para agilizar la apertura de partes de novedades y recargos.
+- **Qué datos registra**: nombre, descripción, color identificativo, jefe de grupo, lista de IDs de integrantes, funciones sugeridas opcionales, estado activo y delegación.
+- **Funciones principales**: creación/edición (`GrupoModal`), asignación de efectivos, vista de nómina por grupo y estadísticas.
+- **Integraciones**: alimenta la precarga rápida de efectivos en *Parte de Novedades* y *Recargos Operativos*.
+- **Permisos y restricciones**: **sin** `puedeVerDetalleGrupos` ni `puedeEditarGrupos`, solo se visualiza el listado básico sin detalles, DNI ni edición.
+
+#### 19. Licencia Policial (`licencias`)
+- **Para qué sirve**: gestiona el régimen completo de **licencias policiales** con cálculo automático de días hábiles/corridos, feriados, traslados y saldos anuales.
+- **Qué datos registra**: datos heredados del efectivo (jerarquía, nombre, DNI, ingreso, antigüedad en años), tipo y subtipo reglamentario (Anual Art. 7, Invernal, Extraordinarias, Excepcionales, Art. 47 fallecimiento, maternidad, sin goce Art. 62, etc.), modo de cómputo (hábiles vs. corridos), autoridad de concesión, fecha de salida, días solicitados, días de viaje terrestre (Art. 11), fecha fin y reanudación automática (`08:00 hs`), imputación multi-año contra `SaldoLicenciaAnio`, registro de **interrupción** (Art. 15) con días gozados y restituidos, disposición y observaciones. Además administra el calendario de **feriados y días no laborables**.
+- **Funciones principales**: otorgamiento (`LicenciaModal`), interrupción con restitución de días (`InterrumpirLicenciaModal`), control de saldos anuales por efectivo, importación de feriados desde **URL** o **imagen OCR** vía servidor, filtros y exportación PDF.
+- **Integraciones**: notifica automáticamente en *Parte de Novedades* quién se encuentra de licencia en la fecha de la guardia.
+- **Permisos y restricciones**: aislado por delegación (feriados compartidos globalmente).
+
+#### 20. Recargos Operativos (`recargos`)
+- **Para qué sirve**: planifica y documenta **servicios extraordinarios, refuerzos y operativos especiales** asignados al personal policial.
+- **Qué datos registra**: fecha, hora de presentación obligatoria (reloj), rango horario desde/hasta con cálculo de horas, tipo de recargo (saturación, prevención bancaria, evento deportivo, custodia judicial, control vehicular, refuerzo, etc.), lugar de cobertura, indicador de si el efectivo se encuentra de guardia, grupo u oficina, personal asignado, estado (`Vigente`, `Finalizado`, `Suspendido`) y observaciones.
+- **Funciones principales**: alta/edición (`RecargoModal`), reporte filtrable PDF (`ReporteRecargosModal`), estadísticas y filtros.
+- **Integraciones**: consulta nómina de *Personal* y *Grupos*.
+- **Permisos y restricciones**: para cargar o asignar recargos a **otras delegaciones** se requiere el privilegio `puedeRecargarOtrasDelegaciones`.
+
+---
+
+### Grupo E — Carpeta: Logística y Patrimonio
+
+#### 21. Parque Automotor (`moviles`)
+- **Para qué sirve**: administra la **flota propia de móviles policiales**, su estado mecánico, documentación y mantenimiento preventivo.
+- **Qué datos registra**: tipo (patrullero, camioneta, utilitario, motovehículo), marca, modelo, dominio/patente, N° interno, dependencia asignada, kilometraje actual, condición (`Bueno`, `Regular`, `Malo`), estado operativo (`En Servicio`, `En Taller Mecánico`, `Fuera de Servicio`, `Baja definitiva`), último/próximo service, vencimiento de RTO, aseguradora/póliza/vencimiento de seguro, chasis, motor, año, combustible, chofer habitual, foto e historial de **reparaciones mecánicas** (fecha, km, tipo, taller, descripción, costo, repuestos, comprobante).
+- **Funciones principales**: alta/edición (`MovilModal`), carga de reparaciones (`ReparacionModal`), **ficha técnica individual en PDF** (`FichaTecnicaPdfModal`), reporte general de flota (`ReporteMovilesModal`) y **alertas preventivas** de RTO y service según umbrales de *Configuración*.
+- **Integraciones**: sincroniza kilometraje y novedades mecánicas desde *Parte de Novedades* y aporta datos a *Inventario y Cambio de Jefe*.
+- **Permisos y restricciones**: aislado por delegación.
+
+#### 22. Inventario y Cambio de Jefe (`inventario`)
+- **Para qué sirve**: gestiona el **patrimonio oficial de bienes** de la dependencia y permite confeccionar **Actas formales de Cambio de Jefe** con snapshot auditable del inventario y estado operativo.
+- **Qué datos registra**:
+  - *Bienes*: N° de inventario, categoría (equipamiento pericial, informática, mobiliario, armamento, vehículos, instrumental forense, libros oficiales, infraestructura, otros), denominación, marca/modelo, serie, cantidad, unidad, estado de conservación, situación patrimonial, ubicación/sector, responsable, fecha de alta, última verificación, valor estimado, origen (manual o sincronizado de otros módulos) y adjuntos.
+  - *Actas de Cambio de Jefe*: N° de acta, fecha/hora, tipo de cambio (titular, interino, parcial, apertura), estado (`Borrador / En Preparación`, `Cerrada y Firmada`, `Anulada`), jefe saliente, jefe entrante, veedor superior, situación operativa (efectivos activos/licencia, móviles, expedientes y falta de oficio pendientes, libros activos, llaves/sellos), listado verificado ítem por ítem (`Conforme`, `Con Observación`, `Faltante`), totales y adjuntos.
+- **Funciones principales**: alta individual (`InventarioBienModal`), carga masiva desde planilla (`CargaMasivaPlanillaModal`), confección de actas (`ActaCambioJefeModal`), sellado con hash SHA-256 al cerrar/firmar, planilla manual PDF y acta formal PDF.
+- **Integraciones**: puede reflejar bienes vinculados a *Parque Automotor*, armamento/chalecos de *Personal* y libros de *Control de Folios*.
+- **Permisos y restricciones**: aislado por delegación.
+
+#### 23. Reparaciones y Mantenimiento (`reparaciones-dependencia`)
+- **Para qué sirve**: documenta **trabajos edilicios, mantenimiento y mejoras** en la infraestructura de la dependencia.
+- **Qué datos registra**: fecha, tipo de trabajo (`Reparación`, `Mantenimiento`, `Mejora / Ampliación`, `Instalación / Servicio`), sector/área edilicia (desde catálogo configurable), tarea realizada, responsable o contratista, materiales utilizados, costo estimado, estado (`Finalizada`, `En Ejecución`, `Pendiente / Solicitada`), observaciones e imágenes/comprobantes adjuntos.
+- **Funciones principales**: alta/edición (`ReparacionDependenciaModal`), evidencia fotográfica, filtros, estadísticas y exportación PDF.
+- **Permisos y restricciones**: aislado por delegación.
+
+#### 24. Entrega de Elementos (`entregas-elementos`)
+- **Para qué sirve**: registra la **provisión y entrega oficial de insumos y elementos** (bioseguridad, higiene, descartables, librería, soportes ópticos, etc.) hacia otras delegaciones u oficinas internas.
+- **Qué datos registra**: fecha y hora, categoría/tipo, elemento, cantidad y unidad, tipo de destino (`Delegación Policial` u `Oficina / Sección Interna`), personal que recibe (nombre, jerarquía, DNI), personal que entrega, N° de remito, estado (`Entregado`, `Recibido Conforme`, `Pendiente`), observaciones y vínculo opcional al stock de *Elementos Disponibles* (`elementoDisponibleId`, `cantidadDescontadaStock`).
+- **Funciones principales**: alta/edición (`EntregaElementoModal`), **descuento automático** del stock al entregar y **reposición automática** si se edita o elimina la entrega, remito/reporte PDF y filtros.
+- **Integraciones**: descuenta/repone stock directamente en *Elementos Disponibles* y consulta nómina en *Personal*.
+- **Permisos y restricciones**: por defecto solo **Dirección General** (o usuarios con `puedeEntregarElementos`) pueden crear, editar o eliminar entregas; las delegaciones receptoras pueden visualizar las entregas destinadas a ellas.
+
+#### 25. Elementos Disponibles (`elementos-disponibles`)
+- **Para qué sirve**: control real de **stock disponible para entrega**, discriminando categorías, variantes y tallas antes de remitir insumos.
+- **Qué datos registra**: código/SKU opcional, categoría/tipo, nombre del elemento, **talla** (ej. guantes o trajes biológicos XS–XXL), **variante** (ej. alcohol líquido 70%, en gel, sin polvo), marca/presentación, N° de lote, stock total ingresado, stock disponible actual, unidad de medida, stock mínimo (alerta de reposición), fecha de ingreso, **fecha de vencimiento** (opcional), ubicación en depósito, proveedor/dependencia remitente y observaciones.
+- **Funciones principales**: alta/edición (`ElementoDisponibleModal`), filtros por categoría que muestran los elementos de esa categoría, alertas de bajo stock o vencimiento próximo/vencido, importación masiva desde *Configuración → Importar Excel/Word*, integración directa con *Entrega de Elementos* y reporte PDF de stock.
+- **Persistencia**: **totalmente persistido y sincronizado en el servidor central** (`server/dbManager.ts` + `server/security.ts`) con aislamiento estricto por delegación.
+- **Permisos y restricciones**: lectura permitida para módulos `elementos-disponibles`, `entregas-elementos` y `dashboard`; escritura para `elementos-disponibles` y `entregas-elementos`, respetando CRUD y delegación.
+
+---
+
+### Grupo F — Carpeta: Charlas y Academias
+
+#### 26. Charlas y Prevención (`charlas-prevencion`)
+- **Para qué sirve**: agenda y registra **charlas de prevención comunitaria** brindadas por la dependencia en escuelas, instituciones o localidades.
+- **Qué datos registra**: fecha y hora, localidad, lugar/institución, tema, disertante (vinculado a *Personal* o manual), delegación, estado (`Programada`, `Realizada`, `Reprogramada`, `Suspendida`), observaciones y archivos adjuntos.
+- **Funciones principales**: alta/edición (`CharlaModal`), seguimiento de agenda, adjuntos, filtros, estadísticas y exportación PDF.
+- **Permisos y restricciones**: aislado por delegación.
+
+#### 27. Charlas de Academia (`charlas-academia`)
+- **Para qué sirve**: documenta **academias y capacitaciones internas** dirigidas al personal policial o distintas delegaciones.
+- **Qué datos registra**: fecha y hora, tema, grupos/delegaciones participantes, uno o más disertantes (vinculados a *Personal* o carga manual), informe/acta de la reunión, delegación y adjuntos.
+- **Funciones principales**: alta/edición (`AcademiaModal`), gestión de múltiples disertantes y grupos participantes, adjuntos, filtros y exportación PDF.
+- **Permisos y restricciones**: aislado por delegación.
+
+---
+
+### Grupo G — Carpeta: Administración y Sistema
+
+#### 28. Gestión de Usuarios (`usuarios`)
+- **Para qué sirve**: administra las **cuentas de acceso**, **roles personalizados** y **permisos granulares** de todo el sistema.
+- **Qué gestiona**:
+  - *Usuarios*: alta/edición, delegación primaria y adicionales, rol vinculado, **asignación de permisos organizada por solapas** (módulos permitidos, acciones granulares, secciones visibles de Configuración, permisos de Personal/Grupos, permiso exclusivo de contadores, perfil de folio y tipos de memos ocultos).
+  - *Roles (`RolModal`)*: creación, edición y clonación de perfiles con color, descripción, módulos y las 21 acciones granulares.
+  - *Seguridad de cuentas (`AdminUserSecurityModals`)*: cambio de contraseña de terceros (`puedeCambiarPasswordOtros`) y configuración/reseteo de Google Authenticator 2FA (`puedeGestionar2faOtros`).
+- **Permisos y restricciones**: anti-escalada estricta en servidor (nadie puede auto-modificarse rol, delegaciones ni permisos); solo Superusuario crea/edita/elimina Superusuarios o Administradores y no se puede desactivar ni eliminar al último Superusuario activo.
+
+#### 29. Configuración & Membrete (`config`)
+- **Para qué sirve**: panel central de ajustes institucionales, mantenimiento, catálogos y respaldos, dividido en **9 secciones** cuya visibilidad se asigna individualmente por usuario (`configSeccionesPermitidas`):
+  1. **Respaldos / Backup**: descarga en 1 clic (`JSON` o `ZIP`), general o selectiva por módulos/delegación, verificación **SHA-256**, cifrado opcional **AES-256-GCM**, restauración segura y programación de recordatorio/backup automático cada `X` días.
+  2. **Importar Excel / Word (`ImportarDocumentosPanel`)**: carga masiva desde `.xlsx`, `.xls`, `.csv`, `.docx` y `.txt`, eligiendo la **delegación destino** y soportando todos los campos de Personal (incluidos estado civil, fecha de ingreso, licencia y vencimiento, obra social, credencial, armamento completo y chaleco con lote), Elementos Disponibles e Inventario.
+  3. **Datos por Período (`GestionPeriodoDatos`)**: exportación y depuración de registros operativos dentro de un rango de fechas (preserva cuentas, delegaciones y auditoría).
+  4. **Delegaciones Policiales (`DelegacionesManager`, `DelegacionModal`)** *(exclusivo Superusuario)*: alta, edición, desactivación y designación de una delegación como **Principal** (las delegaciones base no pueden eliminarse).
+  5. **Membrete Oficial**: configuración por delegación de logos izquierdo/derecho, leyendas institucionales, líneas de membrete (tamaño, negrita, subrayado, color), dirección, contacto y pie de página para todos los PDFs.
+  6. **Catálogos Dinámicos**: edición de listas desplegables sin valores fijos (jerarquías, juzgados, fiscalías, dependencias, vías, funciones de guardia, referencias/causas, tipos de lesión, tipos de guardia, médicos forenses, sectores edilicios, **categorías y elementos de stock** mediante `CategoriasElementosEditor`), con validación antiduplicados insensible a mayúsculas y tildes.
+  7. **Numeradores**: ajuste y reseteo de contadores anuales de Criminalística (LC), Accidentología e I.O. (sujeto a `puedeResetearContadores`).
+  8. **Módulos y Submódulos (`AdministrarModulosModal`)**: ordenamiento, creación de carpetas agrupadoras, renombrado y visibilidad de ítems del menú lateral (sujeto a `puedeAdministrarModulos`).
+  9. **RTO & Servis Móviles**: configuración de días de anticipación para alerta de RTO, intervalo de kilómetros entre services y margen previo de aviso.
+
+#### 30. Auditoría del Sistema (`auditoria`)
+- **Para qué sirve**: registro cronológico e inmutable de trazabilidad forense de todas las acciones relevantes realizadas en el sistema.
+- **Qué datos registra**: fecha/hora ISO, usuario (ID, username, nombre, rol), delegación, módulo, tipo de acción (`CREAR`, `MODIFICAR`, `ELIMINAR`, `LOGIN`, `RESETEO_CONTADOR`, `CAMBIO_PASSWORD`, `TRASLADO`, `OTRO`), descripción, detalles, IP de origen y `integrityHash` SHA-256 (hasta 25.000 eventos recientes en servidor).
+- **Funciones principales**: búsqueda, filtros por módulo/acción/usuario/fecha, purga controlada según días de retención (`diasRetencionAuditoria`) y exportación PDF.
+- **Permisos y restricciones**: **exclusivo de Superusuario** en frontend y backend (`/api/audit`). Ningún registro puede editarse ni eliminarse individualmente.
 
 ---
 
@@ -150,7 +319,7 @@ Sis.Pol. es una aplicación web progresiva (**PWA**) de arquitectura cliente-ser
 
 ### C. Urgencias Operativas y Alertas Preventivas
 - **Casos Falta de Oficio**: Actuaciones clasificadas como requerimientos urgentes preliminares.
-- **Alertas automáticas**: vencimiento o proximidad de **RTO / service** (Parque Automotor), **licencias de conducir** (Personal) y **personal de licencia vigente** (Parte de Guardia).
+- **Alertas automáticas**: vencimiento o proximidad de **RTO / service** (Parque Automotor), **licencias de conducir** (Personal), **stock mínimo o vencimiento** (Elementos Disponibles) y **personal de licencia vigente** (Parte de Guardia).
 
 ### D. Perfiles de Visibilidad de Folios (`PerfilAccesoFolio`)
 - **`comun`**: Acceso únicamente a series y documentos públicos/comunes.
