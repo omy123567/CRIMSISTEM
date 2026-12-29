@@ -35,7 +35,6 @@ import {
   Globe,
 } from 'lucide-react';
 import { PWAInstallButton } from '../common/PWAInstallButton';
-import { OfflineIndicator } from '../common/OfflineIndicator';
 import { formatFechaDDMMAAAA } from '../charlas/CharlaModal';
 import { getDiasHastaCharla } from '../charlas/CharlasPrevencionView';
 import {
@@ -97,20 +96,15 @@ export const Navbar: React.FC<NavbarProps> = ({
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
-      setCurrentTime(
-        now.toLocaleDateString('es-AR', {
-          weekday: 'short',
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        })
-      );
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const yyyy = now.getFullYear();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const min = String(now.getMinutes()).padStart(2, '0');
+      setCurrentTime(`${dd}/${mm}/${yyyy} ${hh}:${min}`);
     };
     updateTime();
-    const interval = setInterval(updateTime, 1000);
+    const interval = setInterval(updateTime, 15000);
 
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
@@ -265,9 +259,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header className="bg-slate-950 text-white border-b border-slate-800 border-t-2 border-t-blue-600 sticky top-0 z-40 shadow-md">
       <div className="w-full px-3 sm:px-5 lg:px-6">
-        <div className="flex items-center justify-between h-16 gap-2 sm:gap-3">
+        <div className="flex items-center justify-between h-16 gap-3 min-w-0">
           {/* Logo & Header Info con Nombre de Delegación correspondiente */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 shrink-0 max-w-[260px] xl:max-w-[300px] min-w-0">
             {onToggleSidebar && (
               <button
                 type="button"
@@ -301,64 +295,63 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
 
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-black text-sm tracking-widest text-white uppercase whitespace-nowrap">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-black text-sm tracking-wider text-white uppercase whitespace-nowrap">
                   CRIMINI-SISTEM
                 </span>
-                <span className="bg-sky-500/15 text-sky-300 text-[10px] px-1.5 py-0.5 rounded font-mono font-bold border border-sky-500/30 shrink-0">
+                <span className="hidden sm:inline-block bg-sky-500/15 text-sky-300 text-[10px] px-1.5 py-0.5 rounded font-mono font-bold border border-sky-500/30 shrink-0 max-w-[78px] truncate">
                   {activeDelegacion?.siglas || config.siglasDependencia || 'DPC'}
                 </span>
               </div>
-              <div className="text-[11px] text-slate-400 truncate max-w-[140px] sm:max-w-[220px] xl:max-w-[280px]">
+              <div className="text-[11px] text-slate-400 truncate max-w-[165px] xl:max-w-[210px]">
                 {activeDelegacion?.nombre || config.dependencia}
               </div>
             </div>
           </div>
 
-          {/* Centro: Barra Unificada de Delegación y Reloj Oficial */}
-          <div className="hidden lg:flex items-center bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 shadow-inner gap-2.5 min-w-0">
-            {puedeCambiarDelegacion ? (
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Building2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <span className="hidden xl:inline text-[10px] uppercase font-bold tracking-wider text-slate-400 shrink-0">
-                  Delegación:
-                </span>
-                <select
-                  value={activeDelegacionId}
-                  onChange={(e) => onSelectDelegacion(e.target.value)}
-                  aria-label="Seleccionar Delegación a visualizar"
-                  className="bg-slate-950 text-amber-300 text-xs font-semibold px-2 py-0.5 rounded border border-slate-700 focus:border-sky-500 focus:outline-none cursor-pointer max-w-[165px] xl:max-w-[225px] truncate"
-                >
-                  {delegacionesDisponibles.map((del) => (
-                    <option key={del.id} value={del.id} className="bg-slate-900 text-white">
-                      {del.nombre}
-                      {delegacionesDisponibles.length > 1 && principalDelegacion?.id === del.id
-                        ? ' ★ (Principal)'
-                        : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Building2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <span className="text-xs font-semibold text-slate-200 truncate max-w-[165px] xl:max-w-[225px]">
-                  {activeDelegacion?.nombre || 'Delegación Oficial'}
-                </span>
-              </div>
-            )}
+          {/* Centro: Barra Unificada de Delegación y Reloj Oficial (sin superposición) */}
+          <div className="hidden lg:flex flex-1 justify-center min-w-0 px-2">
+            <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 gap-2.5 max-w-full min-w-0 overflow-hidden">
+              {puedeCambiarDelegacion ? (
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Building2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <select
+                    value={activeDelegacionId}
+                    onChange={(e) => onSelectDelegacion(e.target.value)}
+                    aria-label="Seleccionar Delegación a visualizar"
+                    className="bg-slate-950 text-amber-300 text-xs font-semibold px-2 py-0.5 rounded border border-slate-700 focus:border-sky-500 focus:outline-none cursor-pointer w-[170px] xl:w-[220px] truncate"
+                  >
+                    {delegacionesDisponibles.map((del) => (
+                      <option key={del.id} value={del.id} className="bg-slate-900 text-white">
+                        {del.nombre}
+                        {delegacionesDisponibles.length > 1 && principalDelegacion?.id === del.id
+                          ? ' ★ (Principal)'
+                          : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Building2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <span className="text-xs font-semibold text-slate-200 truncate max-w-[180px] xl:max-w-[230px]">
+                    {activeDelegacion?.nombre || 'Delegación Oficial'}
+                  </span>
+                </div>
+              )}
 
-            <div className="w-px h-4 bg-slate-700 shrink-0" />
+              <div className="hidden xl:block w-px h-4 bg-slate-700 shrink-0" />
 
-            {/* Reloj Oficial */}
-            <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-200 shrink-0">
-              <Clock className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-              <span className="whitespace-nowrap">{currentTime}</span>
+              {/* Reloj Oficial */}
+              <div className="hidden xl:flex items-center gap-1.5 text-[11px] font-mono text-slate-300 shrink-0 whitespace-nowrap tabular-nums">
+                <Clock className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <span>{currentTime}</span>
+              </div>
             </div>
           </div>
 
-          {/* Controls: Selector móvil + Notificaciones + Offline + PWA + Usuario */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Controls: Selector móvil + Notificaciones + PWA + Usuario */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Selector de Delegación en pantallas medianas */}
             {puedeCambiarDelegacion && (
               <div className="lg:hidden flex items-center">
@@ -692,9 +685,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </div>
               )}
             </div>
-
-            {/* Indicador de Sincronización con Servidor Central / Modo Offline */}
-            <OfflineIndicator />
 
             {/* Botón de Instalación Multiplataforma (PWA Android, Windows, iOS, Mac, Linux) */}
             <PWAInstallButton />

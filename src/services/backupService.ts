@@ -50,6 +50,7 @@ export interface DatabaseCounts {
   actasCambioJefe: number;
   reparacionesDependencia: number;
   entregasElementos: number;
+  elementosDisponibles: number;
 }
 
 export interface BackupModuleCatalogItem {
@@ -84,6 +85,7 @@ export const BACKUP_MODULES_CATALOG: BackupModuleCatalogItem[] = [
   { id: 'actasCambioJefe', label: 'Actas de Cambio de Jefe', category: 'Administración', supportsDelegacionFilter: true },
   { id: 'reparacionesDependencia', label: 'Reparaciones y Mantenimiento Edilicio', category: 'Administración', supportsDelegacionFilter: true },
   { id: 'entregasElementos', label: 'Entrega de Elementos e Insumos', category: 'Administración', supportsDelegacionFilter: true },
+  { id: 'elementosDisponibles', label: 'Elementos Disponibles (Stock)', category: 'Administración', supportsDelegacionFilter: true },
   { id: 'novedadesDelegaciones', label: 'Novedades Inter-Delegaciones', category: 'Administración', supportsDelegacionFilter: true },
   { id: 'charlasPrevencion', label: 'Charlas de Prevención', category: 'Operativo', supportsDelegacionFilter: true },
   { id: 'charlasAcademia', label: 'Charlas de Academia', category: 'Operativo', supportsDelegacionFilter: true },
@@ -125,6 +127,7 @@ export const MODULOS_OPERATIVOS_PERIODO: ModuloPeriodoInfo[] = [
   { id: 'reparaciones', label: 'Reparaciones Mecánicas de Móviles', dateFields: ['fecha', 'createdAt'] },
   { id: 'reparacionesDependencia', label: 'Reparaciones y Mantenimiento Dependencia', dateFields: ['fecha', 'createdAt'] },
   { id: 'entregasElementos', label: 'Entrega de Elementos a Delegaciones y Oficinas', dateFields: ['fecha', 'createdAt'] },
+  { id: 'elementosDisponibles', label: 'Elementos Disponibles en Stock', dateFields: ['fechaIngreso', 'createdAt'] },
   { id: 'auditoria', label: 'Registros de Auditoría del Sistema', dateFields: ['fechaHora'] },
 ];
 
@@ -280,6 +283,7 @@ export async function getDatabaseCounts(): Promise<DatabaseCounts> {
     actasCambioJefe,
     reparacionesDependencia,
     entregasElementos,
+    elementosDisponibles,
   ] = await Promise.all([
     db.personal.count(),
     db.expedientes.count(),
@@ -312,6 +316,7 @@ export async function getDatabaseCounts(): Promise<DatabaseCounts> {
     db.actasCambioJefe.count(),
     db.reparacionesDependencia.count(),
     db.entregasElementos.count(),
+    db.elementosDisponibles.count(),
   ]);
 
   return {
@@ -346,6 +351,7 @@ export async function getDatabaseCounts(): Promise<DatabaseCounts> {
     actasCambioJefe,
     reparacionesDependencia,
     entregasElementos,
+    elementosDisponibles,
   };
 }
 
@@ -1321,6 +1327,7 @@ export async function vaciarBaseDeDatosCompleta(
     db.actasCambioJefe,
     db.reparacionesDependencia,
     db.entregasElementos,
+    db.elementosDisponibles,
   ];
 
   for (const table of tablasOperativas) {

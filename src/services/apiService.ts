@@ -52,6 +52,7 @@ const COLLECTIONS = [
   'actasCambioJefe',
   'reparacionesDependencia',
   'entregasElementos',
+  'elementosDisponibles',
 ] as const;
 
 type CollectionName = (typeof COLLECTIONS)[number];

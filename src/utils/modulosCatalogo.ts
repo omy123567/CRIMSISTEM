@@ -46,6 +46,7 @@ export const MODULOS_BASE_CATALOGO: ModuloCatalogoItem[] = [
   { id: 'inventario', label: 'Inventario y Cambio de Jefe', desc: 'Patrimonio, Bienes y Actas de Relevo', defaultColor: 'azul' },
   { id: 'reparaciones-dependencia', label: 'Reparaciones y Mantenimiento', desc: 'Reparaciones, Mantenimiento y Mejoras Edilicias', defaultColor: 'ambar' },
   { id: 'entregas-elementos', label: 'Entrega de Elementos', desc: 'Provisión de insumos a Delegaciones u Oficinas', defaultColor: 'ambar' },
+  { id: 'elementos-disponibles', label: 'Elementos Disponibles', desc: 'Stock, lotes y vencimientos para entrega', defaultColor: 'esmeralda' },
   { id: 'charlas-prevencion', label: 'Charlas y Prevención', desc: 'Prevención Comunitaria & Agenda', defaultColor: 'esmeralda' },
   { id: 'charlas-academia', label: 'Charlas de Academia', desc: 'Academias Internas, Disertantes e Informe', defaultColor: 'esmeralda' },
 
@@ -106,7 +107,7 @@ export const DEFAULT_CARPETAS_MODULOS: CarpetaDefaultDef[] = [
     desc: 'Flota automotor, inventario y mantenimiento edilicio',
     iconoPersonalizado: 'layers',
     colorTonalidad: 'ambar',
-    childrenIds: ['moviles', 'inventario', 'reparaciones-dependencia', 'entregas-elementos'],
+    childrenIds: ['moviles', 'inventario', 'reparaciones-dependencia', 'entregas-elementos', 'elementos-disponibles'],
   },
   {
     id: 'folder-charlas-academias',
@@ -328,6 +329,40 @@ export function standardizeModulosFolders(estructura?: ModuloEstructuraConfig[])
       sortedNext.splice(insertAfter + 1, 0, newEntItem);
     } else {
       sortedNext.push(newEntItem);
+    }
+
+    next = sortedNext.map((m, idx) => ({ ...m, orden: idx + 1 }));
+    next.forEach((it) => existingById.set(it.id, it));
+    changed = true;
+  }
+
+  if (!existingById.has('elementos-disponibles')) {
+    const dispCanon = canonicalById.get('elementos-disponibles')!;
+    const hasLogisticaFolder = next.some((m) => m.id === 'folder-logistica-patrimonio');
+    const newDispItem: ModuloEstructuraConfig = {
+      ...dispCanon,
+      padreId: hasLogisticaFolder ? 'folder-logistica-patrimonio' : null,
+    };
+
+    const sortedNext = [...next].sort((a, b) => (a.orden ?? 999) - (b.orden ?? 999)).map((m) => {
+      if (m.id === 'folder-logistica-patrimonio' && Array.isArray(m.modulosHijosIds)) {
+        return {
+          ...m,
+          modulosHijosIds: m.modulosHijosIds.includes('elementos-disponibles')
+            ? m.modulosHijosIds
+            : [...m.modulosHijosIds, 'elementos-disponibles'],
+        };
+      }
+      return m;
+    });
+
+    const entIdx = sortedNext.findIndex((m) => m.id === 'entregas-elementos');
+    const folderIdx = sortedNext.findIndex((m) => m.id === 'folder-logistica-patrimonio');
+    const insertAfter = entIdx >= 0 ? entIdx : folderIdx;
+    if (insertAfter >= 0) {
+      sortedNext.splice(insertAfter + 1, 0, newDispItem);
+    } else {
+      sortedNext.push(newDispItem);
     }
 
     next = sortedNext.map((m, idx) => ({ ...m, orden: idx + 1 }));

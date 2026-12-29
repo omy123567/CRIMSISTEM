@@ -33,6 +33,7 @@ import {
   ActaCambioJefe,
   ReparacionDependencia,
   EntregaElemento,
+  ElementoDisponible,
 } from '../types/police';
 import { DEFAULT_FERIADOS_ARGENTINA, DEFAULT_TIPOS_LICENCIA } from '../services/licenciaService';
 import { DEFAULT_TIPOS_MEMO, normalizeTipoKey } from '../utils/memosCatalogUtils';
@@ -81,6 +82,7 @@ export class SisPolDatabase extends Dexie {
   actasCambioJefe!: Table<ActaCambioJefe, string>;
   reparacionesDependencia!: Table<ReparacionDependencia, string>;
   entregasElementos!: Table<EntregaElemento, string>;
+  elementosDisponibles!: Table<ElementoDisponible, string>;
 
   constructor() {
     super('SisPolDB');
@@ -150,6 +152,9 @@ export class SisPolDatabase extends Dexie {
     });
     this.version(17).stores({
       entregasElementos: 'id, fecha, hora, tipo, elemento, destinoTipo, destinoDelegacionId, destinoOficina, estadoEntrega, delegacionId, createdAt',
+    });
+    this.version(18).stores({
+      elementosDisponibles: 'id, codigo, tipo, elemento, lote, stockDisponible, fechaVencimiento, delegacionId, createdAt',
     });
   }
 }
@@ -1266,6 +1271,13 @@ export async function seedInitialDataIfEmpty() {
         nextMods.push('entregas-elementos');
         rolChanged = true;
       }
+      if (
+        nextMods.includes('entregas-elementos') &&
+        !nextMods.includes('elementos-disponibles')
+      ) {
+        nextMods.push('elementos-disponibles');
+        rolChanged = true;
+      }
       if (rolChanged) {
         await db.roles.put({
           ...existingRol,
@@ -1357,5 +1369,6 @@ export async function wipeAllOperationalData() {
     db.actasCambioJefe.clear(),
     db.reparacionesDependencia.clear(),
     db.entregasElementos.clear(),
+    db.elementosDisponibles.clear(),
   ]);
 }

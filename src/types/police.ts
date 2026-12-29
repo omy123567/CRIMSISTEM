@@ -717,6 +717,12 @@ export interface ConfiguracionSistema {
   // Retención y depuración de registros de auditoría (configurable solo por superadmin)
   diasRetencionAuditoria?: number; // ej. 30, 60, 90, 180, 365 días
 
+  // Respaldo automático programado cada X días
+  backupAutoHabilitado?: boolean;
+  backupIntervaloDias?: number; // ej. 1, 3, 7, 15, 30 días
+  backupUltimoFecha?: string; // ISO date string del último respaldo
+  backupAutoFormato?: 'json' | 'zip';
+
   // Delegación a la que pertenece esta configuración
   delegacionId?: string;
 }
@@ -1181,8 +1187,33 @@ export interface EntregaElemento {
   nroRemito?: string;
   estadoEntrega: EstadoEntregaElemento | string;
   observaciones?: string;
+  elementoDisponibleId?: string; // Vínculo opcional con módulo Elementos Disponibles
+  cantidadDescontadaStock?: number; // Unidades descontadas automáticamente del stock
   delegacionId: string; // Delegación emisora (por defecto Dirección General)
   delegacionOrigenNombre?: string;
+  creadoPorUsuario?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface ElementoDisponible {
+  id: string;
+  codigo?: string; // Código interno / SKU opcional
+  tipo: string; // Categoría (Bioseguridad, Librería, Higiene, etc.)
+  elemento: string; // Nombre del elemento / insumo
+  marcaPresentacion?: string; // Ej: "Caja x 100 un.", "Bidón 5L"
+  lote?: string; // Número de lote opcional
+  stockTotalIngresado: number; // Acumulado histórico ingresado
+  stockDisponible: number; // Stock real actual disponible para entregar
+  unidad: string; // Unidades, Cajas, Paquetes, Litros, Resmas, etc.
+  stockMinimo?: number; // Alerta de reposición
+  fechaIngreso?: string; // YYYY-MM-DD
+  fechaVencimiento?: string; // YYYY-MM-DD (opcional)
+  ubicacionDeposito?: string; // Ej: "Estante A2 - Depósito Central"
+  proveedorOrigen?: string; // Proveedor o dependencia remitente
+  observaciones?: string;
+  delegacionId: string;
+  delegacionNombre?: string;
   creadoPorUsuario?: string;
   createdAt: string;
   updatedAt?: string;

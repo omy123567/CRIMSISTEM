@@ -174,6 +174,7 @@ export function getDefaultTonalidadForModule(moduleId: string): TonalidadModulo 
     case 'charlas-prevencion':
     case 'charlas-academia':
     case 'folder-charlas-academias':
+    case 'elementos-disponibles':
       return 'esmeralda';
     case 'guardias':
     case 'moviles':

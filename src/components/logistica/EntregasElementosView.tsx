@@ -5,6 +5,7 @@ import {
   DelegacionPolicial,
   ConfiguracionSistema,
   UsuarioSistema,
+  ElementoDisponible,
 } from '../../types/police';
 import {
   PackagePlus,
@@ -55,6 +56,9 @@ interface EntregasElementosViewProps {
   onSaveConfig?: (cfg: ConfiguracionSistema) => Promise<void> | void;
   onSaveEntrega: (item: EntregaElemento) => Promise<void> | void;
   onDeleteEntrega: (id: string) => Promise<void> | void;
+  elementosDisponiblesList?: ElementoDisponible[];
+  preselectedStockItem?: ElementoDisponible | null;
+  onClearPreselectedStockItem?: () => void;
 }
 
 function getDestinoLabel(item: EntregaElemento): string {
@@ -78,6 +82,9 @@ export const EntregasElementosView: React.FC<EntregasElementosViewProps> = ({
   onSaveConfig,
   onSaveEntrega,
   onDeleteEntrega,
+  elementosDisponiblesList = [],
+  preselectedStockItem = null,
+  onClearPreselectedStockItem,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroTipo, setFiltroTipo] = useState('todos');
@@ -833,10 +840,11 @@ export const EntregasElementosView: React.FC<EntregasElementosViewProps> = ({
 
       {/* Modal de Alta / Edición */}
       <EntregaElementoModal
-        isOpen={isModalOpen}
+        isOpen={isModalOpen || Boolean(preselectedStockItem)}
         onClose={() => {
           setIsModalOpen(false);
           setEditingItem(null);
+          if (onClearPreselectedStockItem) onClearPreselectedStockItem();
         }}
         onSave={onSaveEntrega}
         editingItem={editingItem}
@@ -853,6 +861,8 @@ export const EntregasElementosView: React.FC<EntregasElementosViewProps> = ({
         activeDelegacionId={activeDelegacionId}
         activeDelegacionNombre={activeDelegacionNombre}
         currentUsername={currentUser?.apellidoYNombre || currentUser?.username}
+        elementosDisponiblesList={elementosDisponiblesList}
+        preselectedStockItem={preselectedStockItem}
       />
 
       {/* Modal de Detalle */}

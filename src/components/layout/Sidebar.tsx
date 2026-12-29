@@ -31,6 +31,7 @@ import {
   Files,
   PackageCheck,
   PackagePlus,
+  Boxes,
   Wrench,
 } from 'lucide-react';
 import { UsuarioSistema, ConfiguracionSistema, ModuloEstructuraConfig, TonalidadModulo } from '../../types/police';
@@ -66,6 +67,7 @@ export type ActiveTab =
   | 'inventario'
   | 'reparaciones-dependencia'
   | 'entregas-elementos'
+  | 'elementos-disponibles'
   | 'usuarios'
   | 'auditoria'
   | 'config';
@@ -258,6 +260,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Entrega de Elementos',
       icon: PackagePlus,
       desc: 'Provisión de insumos a Delegaciones u Oficinas',
+    },
+    {
+      id: 'elementos-disponibles',
+      label: 'Elementos Disponibles',
+      icon: Boxes,
+      desc: 'Stock, lotes y vencimientos para entrega',
     },
     {
       id: 'usuarios',

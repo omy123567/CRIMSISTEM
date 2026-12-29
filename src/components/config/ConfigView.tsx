@@ -65,6 +65,7 @@ import { evaluarFortalezaPassword } from '../../services/securityClient';
 import { db } from '../../db/database';
 import { GestionPeriodoDatos } from './GestionPeriodoDatos';
 import { DelegacionesManager } from './DelegacionesManager';
+import { ImportarDocumentosPanel } from './ImportarDocumentosPanel';
 import {
   CONFIG_SECCIONES_CATALOGO,
   ConfigSectionId,
@@ -137,6 +138,8 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
     switch (id) {
       case 'backup':
         return <HardDrive className={className} />;
+      case 'importar':
+        return <FileSpreadsheet className={className} />;
       case 'periodo':
         return <Archive className={className} />;
       case 'delegaciones':
@@ -202,6 +205,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
     BACKUP_MODULES_CATALOG.map((m) => m.id)
   );
   const [showSelectiveModules, setShowSelectiveModules] = useState(false);
+  const [showAdvancedBackup, setShowAdvancedBackup] = useState(false);
 
   // Carga de 5 registros ficticios por módulo
   const [seedTargetDelegacionId, setSeedTargetDelegacionId] = useState<string>(
@@ -418,6 +422,9 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
       a.download = `SisPol_Backup_${scopeTag}_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
+      const updatedCfg = { ...formData, backupUltimoFecha: new Date().toISOString() };
+      setFormData(updatedCfg);
+      onSaveConfig(updatedCfg);
       setBackupStatusMsg({
         text: `Copia de seguridad JSON (${exportModulosSeleccionados.length} módulos) con verificación SHA-256 descargada.`,
       });
@@ -455,6 +462,9 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
       setIsEncryptModalOpen(false);
       setEncryptPass('');
       setEncryptConfirm('');
+      const updatedCfg = { ...formData, backupUltimoFecha: new Date().toISOString() };
+      setFormData(updatedCfg);
+      onSaveConfig(updatedCfg);
       setBackupStatusMsg({
         text: 'Copia de seguridad cifrada con AES-256-GCM + SHA-256 descargada correctamente.',
       });
@@ -480,6 +490,9 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
       a.download = `SisPol_Respaldo_Integral_${new Date().toISOString().slice(0, 10)}.zip`;
       a.click();
       URL.revokeObjectURL(url);
+      const updatedCfg = { ...formData, backupUltimoFecha: new Date().toISOString() };
+      setFormData(updatedCfg);
+      onSaveConfig(updatedCfg);
       setBackupStatusMsg({
         text: 'Paquete ZIP integral (JSON + Planillas Excel CSV + Adjuntos + SHA-256) descargado.',
       });
@@ -841,9 +854,19 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
             Configuración Institucional, Catálogos & Backups
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Seleccione una sección para administrar membretes, catálogos, numeradores, estructura, delegaciones o respaldos según los permisos de su cuenta.
+            Administre respaldos automáticos, importe listas de Excel o Word y configure su delegación.
           </p>
         </div>
+        {allowedSections.includes('importar') && (
+          <button
+            type="button"
+            onClick={() => setActiveSection('importar')}
+            className="flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Importar Excel / Word</span>
+          </button>
+        )}
       </div>
 
       {/* Barra de Navegación Segmentada de Configuración (según permisos del usuario) */}
@@ -911,20 +934,238 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
         </div>
       )}
 
-      {/* SECCIÓN 1: ESTADO DE LA BASE DE DATOS & CENTRO AVANZADO DE BACKUP / EXPORTACIÓN */}
+      {/* SECCIÓN IMPORTAR DESDE EXCEL / CSV / WORD */}
+      {activeSection === 'importar' && allowedSections.includes('importar') && (
+        <ImportarDocumentosPanel
+          config={formData}
+          delegacionesList={delegacionesList}
+          activeDelegacionId={selectedDelegacionId}
+          currentUser={currentUser}
+          onReloadAllData={onReloadAllData}
+        />
+      )}
+
+      {/* SECCIÓN 1: BACKUP SIMPLE Y PROGRAMADO + OPCIONES AVANZADAS */}
       {activeSection === 'backup' && allowedSections.includes('backup') && (
         <div className="space-y-5">
-          {/* PANEL DE ESTADO DE LA BASE DE DATOS LOCAL Y RESPALDOS MEJORADOS */}
+          {/* PANEL SIMPLE: RESPALDO EN 1 CLIC + PROGRAMACIÓN AUTOMÁTICA */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Tarjeta 1: Descargar Backup Completo */}
+            <div className="bg-white p-5 rounded-xl border border-slate-200 flex flex-col justify-between gap-4">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-800 flex items-center justify-center shrink-0">
+                    <Download className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Hacer Copia de Seguridad Ahora
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Guarde todos sus datos en un archivo seguro en su equipo.
+                    </p>
+                  </div>
+                </div>
+                <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+                  <span>Último respaldo registrado:</span>
+                  <span className="font-mono font-bold text-slate-900">
+                    {formData.backupUltimoFecha
+                      ? new Date(formData.backupUltimoFecha).toLocaleDateString('es-AR')
+                      : 'Sin registro'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportJson}
+                  disabled={isProcessing}
+                  className="flex-1 min-w-[180px] flex items-center justify-center gap-2 bg-blue-900 hover:bg-blue-950 disabled:opacity-50 text-white font-bold text-xs px-4 py-2.5 rounded-lg cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Descargar Backup Completo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportZip}
+                  disabled={isProcessing}
+                  className="flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-semibold text-xs px-4 py-2.5 rounded-lg cursor-pointer"
+                >
+                  <Archive className="w-4 h-4" />
+                  <span>Descargar ZIP</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Tarjeta 2: Programar Backup Automático cada X días */}
+            <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-800 flex items-center justify-center shrink-0">
+                    <Calendar className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Backup Automático Programado
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Defina cada cuántos días recordar o ejecutar la copia.
+                    </p>
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800 shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(formData.backupAutoHabilitado)}
+                    onChange={(e) => {
+                      const updated = {
+                        ...formData,
+                        backupAutoHabilitado: e.target.checked,
+                        backupIntervaloDias: formData.backupIntervaloDias || 7,
+                        backupAutoFormato: formData.backupAutoFormato || 'json',
+                      };
+                      setFormData(updated);
+                      onSaveConfig(updated);
+                    }}
+                    className="w-4 h-4 text-emerald-700 rounded"
+                  />
+                  <span>{formData.backupAutoHabilitado ? 'Activo' : 'Desactivado'}</span>
+                </label>
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-semibold text-slate-700 mr-1">Cada:</span>
+                  {[1, 3, 7, 15, 30].map((dias) => {
+                    const active = (formData.backupIntervaloDias || 7) === dias;
+                    return (
+                      <button
+                        key={dias}
+                        type="button"
+                        onClick={() => {
+                          const updated = {
+                            ...formData,
+                            backupIntervaloDias: dias,
+                            backupAutoHabilitado: true,
+                          };
+                          setFormData(updated);
+                          onSaveConfig(updated);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${
+                          active
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-400'
+                        }`}
+                      >
+                        {dias === 1 ? '1 día' : `${dias} días`}
+                      </button>
+                    );
+                  })}
+                  <div className="flex items-center gap-1 ml-1">
+                    <input
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={formData.backupIntervaloDias || 7}
+                      onChange={(e) => {
+                        const val = Math.max(1, Math.min(365, Number(e.target.value) || 1));
+                        const updated = { ...formData, backupIntervaloDias: val };
+                        setFormData(updated);
+                        onSaveConfig(updated);
+                      }}
+                      className="w-16 px-2 py-1 border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-900 text-center"
+                    />
+                    <span className="text-xs text-slate-500">días</span>
+                  </div>
+                </div>
+
+                {formData.backupAutoHabilitado && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-xs text-emerald-950">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold">Formato:</span>
+                      <select
+                        value={formData.backupAutoFormato || 'json'}
+                        onChange={(e) => {
+                          const updated = {
+                            ...formData,
+                            backupAutoFormato: e.target.value as 'json' | 'zip',
+                          };
+                          setFormData(updated);
+                          onSaveConfig(updated);
+                        }}
+                        className="bg-white border border-emerald-300 rounded px-2 py-0.5 text-xs font-bold"
+                      >
+                        <option value="json">JSON Completo</option>
+                        <option value="zip">ZIP Integral</option>
+                      </select>
+                    </div>
+                    <span className="font-mono font-bold">
+                      Próximo:{' '}
+                      {(() => {
+                        const base = formData.backupUltimoFecha
+                          ? new Date(formData.backupUltimoFecha)
+                          : new Date();
+                        base.setDate(base.getDate() + (formData.backupIntervaloDias || 7));
+                        return base.toLocaleDateString('es-AR');
+                      })()}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Restauración Simple para Superusuario */}
+          {isSuperusuario && (
+            <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-amber-950">Restaurar desde una Copia de Seguridad</h3>
+                <p className="text-xs text-amber-900">
+                  El sistema revisará el archivo y le mostrará una vista previa antes de aplicar cambios.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <label className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold text-xs px-3.5 py-2 rounded-lg cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Subir JSON</span>
+                  <input type="file" accept=".json,application/json" onChange={handleImportJsonFile} className="hidden" />
+                </label>
+                <label className="flex items-center gap-1.5 bg-amber-700 hover:bg-amber-800 text-white font-semibold text-xs px-3.5 py-2 rounded-lg cursor-pointer">
+                  <Archive className="w-3.5 h-3.5" />
+                  <span>Subir ZIP</span>
+                  <input type="file" accept=".zip,application/zip" onChange={handleImportZipFile} className="hidden" />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* Toggle para Opciones Avanzadas */}
+          <div className="flex items-center justify-between bg-white border border-slate-200 rounded-xl px-4 py-3">
+            <div>
+              <span className="text-xs font-bold text-slate-900 block">Opciones Avanzadas de Base de Datos</span>
+              <span className="text-[11px] text-slate-500">Contadores por tabla, cifrado AES-256, exportación por módulo y filtrado por delegación.</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAdvancedBackup((v) => !v)}
+              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {showAdvancedBackup ? 'Ocultar avanzadas' : 'Mostrar avanzadas'}
+            </button>
+          </div>
+
+          {showAdvancedBackup && (
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-5">
             <div className="flex items-center justify-between border-b pb-3">
               <div className="flex items-center gap-2">
                 <HardDrive className="w-5 h-5 text-blue-900" />
                 <div>
                   <h2 className="text-sm font-bold text-slate-900">
-                    Estado de la Base de Datos & Centro Avanzado de Backup / Exportación
+                    Contadores, Cifrado AES-256 y Exportación Selectiva
                   </h2>
                   <p className="text-[11px] text-slate-500">
-                    Respaldo completo o selectivo con verificación SHA-256, cifrado AES-256-GCM, planillas CSV para Excel y vista previa antes de restaurar.
+                    Herramientas avanzadas con verificación SHA-256 y exportación por módulo individual.
                   </p>
                 </div>
               </div>
@@ -1254,6 +1495,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
           </div>
         </div>
       </div>
+          )}
 
       {isSuperusuario && (
         <>

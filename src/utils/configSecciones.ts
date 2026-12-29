@@ -2,6 +2,7 @@ import { UsuarioSistema } from '../types/police';
 
 export type ConfigSectionId =
   | 'backup'
+  | 'importar'
   | 'periodo'
   | 'delegaciones'
   | 'membrete'
@@ -22,9 +23,15 @@ export interface ConfigSeccionMeta {
 export const CONFIG_SECCIONES_CATALOGO: ConfigSeccionMeta[] = [
   {
     id: 'backup',
-    tabLabel: 'Base de Datos & Backup',
-    title: 'Estado de la Base de Datos & Centro Avanzado de Backup / Exportación',
-    shortDesc: 'Contadores, respaldos SHA-256, cifrado AES-256, planillas CSV y restauración',
+    tabLabel: 'Respaldos / Backup',
+    title: 'Respaldos de Datos y Copia Automática Programada',
+    shortDesc: 'Descarga simple en 1 clic, backup automático cada X días y restauración segura',
+  },
+  {
+    id: 'importar',
+    tabLabel: 'Importar Excel / Word',
+    title: 'Importador de Listas desde Excel, CSV o Word',
+    shortDesc: 'Carga rápida de personal, elementos disponibles e inventario desde .xlsx, .xls, .csv o .docx',
   },
   {
     id: 'periodo',
@@ -103,6 +110,7 @@ export function getDefaultConfigSectionsForUser(
   const allowed: ConfigSectionId[] = [];
 
   if (isAdmin && !isSoloLectura) allowed.push('backup');
+  if ((isAdmin || isJefe) && !isSoloLectura) allowed.push('importar');
   if ((isAdmin || canDelete) && !isSoloLectura) allowed.push('periodo');
   if ((isAdmin || isJefe) && !isSoloLectura) allowed.push('membrete');
   if (!isSoloLectura) allowed.push('catalogos');
@@ -121,24 +129,11 @@ export function getAllowedConfigSections(
     return CONFIG_SECCIONES_CATALOGO.map((s) => s.id);
   }
 
-  const isSoloLectura = Boolean(
-    user.esSoloLectura || user.rol === 'Solo Lectura (Auditor / Consulta)'
-  );
-
-  const canResetear = Boolean(
-    !isSoloLectura &&
-      (user.puedeResetearContadores || user.accionesPersonalizadas?.puedeResetearContadores)
-  );
-
   if (Array.isArray(user.configSeccionesPermitidas)) {
     const allowedSet = new Set(
       user.configSeccionesPermitidas.filter((id): id is ConfigSectionId => {
         if (!VALID_CONFIG_SECTION_IDS.has(id as ConfigSectionId)) return false;
         if (id === 'delegaciones') return false; // Solo Superusuario
-        if (id === 'numeradores' && !canResetear) return false;
-        if (isSoloLectura && (id === 'backup' || id === 'periodo' || id === 'numeradores' || id === 'estructura')) {
-          return false;
-        }
         return true;
       })
     );

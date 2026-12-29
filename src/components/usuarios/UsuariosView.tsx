@@ -133,6 +133,7 @@ export const MODULOS_DISPONIBLES = [
   { id: 'inventario', label: 'Inventario y Cambio de Jefe', desc: 'Patrimonio, Bienes y Actas de Relevo' },
   { id: 'reparaciones-dependencia', label: 'Reparaciones y Mantenimiento', desc: 'Reparaciones, Mantenimiento y Mejoras Edilicias' },
   { id: 'entregas-elementos', label: 'Entrega de Elementos', desc: 'Provisión de insumos a Delegaciones u Oficinas' },
+  { id: 'elementos-disponibles', label: 'Elementos Disponibles', desc: 'Stock, lotes y vencimientos para entrega' },
   { id: 'usuarios', label: 'Gestión de Usuarios', desc: 'Administración de Cuentas' },
   { id: 'auditoria', label: 'Auditoría del Sistema', desc: 'Trazabilidad y registro de eventos (Superusuario)' },
   { id: 'config', label: 'Configuración & Membrete', desc: 'Ajustes de Delegación' },
@@ -212,6 +213,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
 
   // Modales Usuario
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [userModalTab, setUserModalTab] = useState<'cuenta' | 'operativos' | 'modulos' | 'config'>('cuenta');
   const [editingUser, setEditingUser] = useState<UsuarioSistema | null>(null);
   const [passwordTargetUser, setPasswordTargetUser] = useState<UsuarioSistema | null>(null);
   const [twoFactorTargetUser, setTwoFactorTargetUser] = useState<UsuarioSistema | null>(null);
@@ -406,6 +408,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
     setFormActivo(true);
     setShowPassword(true);
     setFormError(null);
+    setUserModalTab('cuenta');
     setIsModalOpen(true);
   };
 
@@ -480,6 +483,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
     );
     setFormPerfilFolio(user.perfilFolio || '');
     setFormActivo(user.activo);
+    setUserModalTab('cuenta');
     setIsModalOpen(true);
   };
 
@@ -1742,9 +1746,9 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
       {/* MODAL CREAR / EDITAR USUARIO */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in duration-200">
             {/* Header Modal */}
-            <div className="bg-slate-900 text-white p-4 flex items-center justify-between border-b border-slate-800">
+            <div className="bg-slate-900 text-white p-4 flex items-center justify-between border-b border-slate-800 shrink-0">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 bg-blue-800 rounded-xl text-blue-200">
                   <UserPlus className="w-5 h-5" />
@@ -1754,26 +1758,59 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                     {editingUser ? `Editar Usuario: @${editingUser.username}` : 'Registrar Nuevo Usuario Institucional'}
                   </h2>
                   <p className="text-xs text-slate-300">
-                    Definición de rol, delegación asignada, permisos por módulo y privilegios por acciones.
+                    Organice cuenta, permisos operativos, módulos habilitados y configuración por solapas.
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800"
+                className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
+            {/* Solapas / Tabs del Usuario */}
+            <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 pt-2 flex items-center gap-1.5 overflow-x-auto shrink-0">
+              {[
+                { id: 'cuenta' as const, label: '1. Cuenta y Rol', icon: User },
+                { id: 'operativos' as const, label: '2. Permisos Operativos', icon: KeyRound },
+                { id: 'modulos' as const, label: `3. Módulos (${formModulosPermitidos.length}/${MODULOS_DISPONIBLES.length})`, icon: Layers },
+                { id: 'config' as const, label: '4. Configuración y Folios', icon: Shield },
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const active = userModalTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setUserModalTab(tab.id)}
+                    className={`flex items-center gap-1.5 px-3 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'border-blue-700 text-blue-900 bg-white rounded-t-lg'
+                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
             {/* Formulario */}
-            <form onSubmit={handleSaveForm} className="p-5 sm:p-6 overflow-y-auto space-y-4 text-xs">
+            <form onSubmit={handleSaveForm} className="flex flex-col flex-1 min-h-0">
+              <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-4 text-xs">
               {formError && (
                 <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-800 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
                   <span>{formError}</span>
                 </div>
               )}
+
+              {userModalTab === 'cuenta' && (
+              <div className="space-y-4">
 
               {/* Apellido y Nombre & Correo */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2079,6 +2116,32 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                   </span>
                 </div>
               </div>
+              </div>
+              )}
+
+              {userModalTab === 'operativos' && (
+              <div className="space-y-4">
+              {formEsSoloLectura && (
+                <div className="p-3 bg-purple-50 border border-purple-300 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-purple-950">
+                  <div className="flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-purple-700 shrink-0" />
+                    <span>
+                      El modo <strong>Solo Lectura</strong> está activo, por eso las casillas de carga, edición y borrado están bloqueadas.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormEsSoloLectura(false);
+                      setFormPuedeCrear(true);
+                      setFormPuedeModificar(true);
+                    }}
+                    className="px-3 py-1.5 bg-purple-700 hover:bg-purple-800 text-white rounded-lg font-bold text-[11px] cursor-pointer shrink-0"
+                  >
+                    Habilitar edición ahora
+                  </button>
+                </div>
+              )}
 
               {/* Permisos Granulares y Estado */}
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
@@ -2669,10 +2732,13 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                   </label>
                 </div>
               </div>
+              </div>
+              )}
 
               {/* Módulos Permitidos agrupados por Carpeta */}
-              <div className="space-y-2 pt-1">
-                <div className="flex items-center justify-between">
+              {userModalTab === 'modulos' && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="font-bold text-slate-900 block">
                       Módulos Permitidos en el Sistema * ({formModulosPermitidos.length}/{MODULOS_DISPONIBLES.length})
@@ -2692,7 +2758,7 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                   </button>
                 </div>
 
-                <div className="max-h-64 overflow-y-auto p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                   {buildModulosAgrupadosParaSelector(config?.estructuraModulos).map((grupo) => {
                     const modIds = grupo.modulos.map((m) => m.id);
                     const selectedCount = modIds.filter((id) =>
@@ -2762,200 +2828,317 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                   })}
                 </div>
               </div>
+              )}
 
-              {/* Secciones Permitidas dentro de Configuración */}
-              {formRol !== 'superusuario' && formModulosPermitidos.includes('config') && (
-                <div className="p-3.5 bg-slate-100/90 border border-slate-300 rounded-xl space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
-                        <Shield className="w-3.5 h-3.5 text-blue-800" />
-                        <span>Opciones Visibles en Configuración</span>
-                      </span>
-                      <span className="text-[11px] text-slate-600 block mt-0.5">
-                        Restringe qué pestañas puede ver este usuario dentro del módulo Configuración.
+              {/* Solapa 4: Configuración y Folios */}
+              {userModalTab === 'config' && (
+              <div className="space-y-4">
+              {formRol === 'superusuario' ? (
+                <div className="p-4 bg-purple-50 border border-purple-200 rounded-xl text-purple-950 text-xs">
+                  El rol <strong>Superusuario</strong> tiene acceso completo a todas las secciones de Configuración y a todos los tipos/series de Control de Folios.
+                </div>
+              ) : (
+                <>
+                  {/* Secciones Permitidas dentro de Configuración */}
+                  {!formModulosPermitidos.includes('config') ? (
+                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <span className="font-bold text-slate-900 text-xs block">
+                          El módulo Configuración no está habilitado para este usuario
+                        </span>
+                        <span className="text-[11px] text-slate-600">
+                          Habilítelo para elegir qué pestañas podrá ver dentro de Configuración (Respaldos, Importar Excel/Word, Catálogos, etc.).
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormModulosPermitidos((prev) =>
+                            prev.includes('config') ? prev : [...prev, 'config']
+                          )
+                        }
+                        className="px-3.5 py-2 bg-blue-900 hover:bg-blue-800 text-white rounded-lg text-xs font-bold cursor-pointer shrink-0"
+                      >
+                        Habilitar Configuración
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                            <Shield className="w-3.5 h-3.5 text-blue-800" />
+                            <span>Opciones Visibles en Configuración</span>
+                          </span>
+                          <span className="text-[11px] text-slate-600 block mt-0.5">
+                            Haga clic en cualquier opción para activarla o desactivarla libremente.
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFormConfigSeccionesPermitidas(
+                                CONFIG_SECCIONES_CATALOGO.filter(
+                                  (sec) => !sec.requiresSuperusuario
+                                ).map((sec) => sec.id)
+                              )
+                            }
+                            className="text-blue-700 hover:underline font-bold cursor-pointer"
+                          >
+                            Marcar todas
+                          </button>
+                          <span className="text-slate-300">•</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (formConfigSeccionesPermitidas === undefined) {
+                                const defaults = getDefaultConfigSectionsForUser({
+                                  rol: formRol,
+                                  esSoloLectura: formEsSoloLectura,
+                                  puedeEliminar: formPuedeEliminar,
+                                  puedeAdministrarModulos: formPuedeAdministrarModulos,
+                                  puedeResetearContadores: formPuedeResetearContadores,
+                                });
+                                setFormConfigSeccionesPermitidas(defaults);
+                              } else {
+                                setFormConfigSeccionesPermitidas(undefined);
+                              }
+                            }}
+                            className="text-slate-600 hover:underline font-semibold cursor-pointer"
+                          >
+                            {formConfigSeccionesPermitidas === undefined
+                              ? 'Modo automático (clic para fijar)'
+                              : 'Volver a automático por Rol'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {(() => {
+                        const isCustom = formConfigSeccionesPermitidas !== undefined;
+                        const activeList = isCustom
+                          ? formConfigSeccionesPermitidas
+                          : getDefaultConfigSectionsForUser({
+                              rol: formRol,
+                              esSoloLectura: formEsSoloLectura,
+                              puedeEliminar: formPuedeEliminar,
+                              puedeAdministrarModulos: formPuedeAdministrarModulos,
+                              puedeResetearContadores: formPuedeResetearContadores,
+                            });
+                        return (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                            {CONFIG_SECCIONES_CATALOGO.filter((sec) => !sec.requiresSuperusuario).map(
+                              (sec) => {
+                                const checked = activeList.includes(sec.id);
+                                return (
+                                  <label
+                                    key={sec.id}
+                                    className={`p-2.5 rounded-lg border flex items-start gap-2.5 cursor-pointer text-xs transition-colors ${
+                                      checked
+                                        ? 'bg-blue-50/70 border-blue-400 text-blue-950 font-semibold'
+                                        : 'bg-white border-slate-200 text-slate-800 hover:border-blue-300'
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => {
+                                        const base = isCustom
+                                          ? [...formConfigSeccionesPermitidas!]
+                                          : [...activeList];
+                                        const isEnabling = !base.includes(sec.id);
+                                        const next = isEnabling
+                                          ? [...base, sec.id]
+                                          : base.filter((x) => x !== sec.id);
+                                        setFormConfigSeccionesPermitidas(next);
+                                        if (sec.id === 'numeradores' && isEnabling) {
+                                          setFormPuedeResetearContadores(true);
+                                        }
+                                      }}
+                                      className="w-4 h-4 text-blue-700 rounded mt-0.5 shrink-0"
+                                    />
+                                    <div className="min-w-0">
+                                      <span className="block truncate">{sec.tabLabel}</span>
+                                      <span className="text-[10px] font-normal text-slate-600 block truncate">
+                                        {sec.shortDesc}
+                                      </span>
+                                    </div>
+                                  </label>
+                                );
+                              }
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
+
+                  {/* Visibilidad de Tipos y Series de Control de Folios en Memos y Notas */}
+                  <div className="p-4 bg-cyan-50/60 border border-cyan-200 rounded-xl space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-cyan-950 text-xs flex items-center gap-1.5">
+                          <EyeOff className="w-3.5 h-3.5 text-cyan-800" />
+                          <span>Memos y Notas: Ocultar Tipos / Series de Control de Folios</span>
+                        </span>
+                        <span className="text-[11px] text-cyan-900 block mt-0.5">
+                          Si un tipo figura restringido por perfil, cambie el perfil de folio aquí arriba para habilitarlo.
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-mono font-bold text-cyan-900 bg-cyan-100 px-2 py-0.5 rounded">
+                        {formTiposMemosOcultos.length} oculto(s)
                       </span>
                     </div>
+
+                    <div className="max-w-md">
+                      <SearchableSelect
+                        value={formPerfilFolio}
+                        onChange={(val) => setFormPerfilFolio((val || '') as '' | PerfilAccesoFolio)}
+                        options={[
+                          {
+                            value: '',
+                            label: `Perfil automático (${getPerfilFolioLabel(
+                              resolveUserFolioPerfil({ ...currentUser, rol: formRol, perfilFolio: undefined })
+                            )})`,
+                          },
+                          ...PERFILES_ACCESO_FOLIO_INFO.map((p) => ({
+                            value: p.id,
+                            label: `${p.label} — ${p.desc}`,
+                          })),
+                        ]}
+                        allowCustom={false}
+                        size="sm"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pt-1">
+                      {buildUnifiedTiposMemosOptions(
+                        config || DEFAULT_CONFIG,
+                        seriesNumerarioList
+                      ).map((opt) => {
+                        const simUser: UsuarioSistema = {
+                          ...currentUser,
+                          rol: formRol,
+                          perfilFolio: formPerfilFolio || undefined,
+                          tiposMemosOcultos: formTiposMemosOcultos,
+                        };
+                        const effectivePerfil = resolveUserFolioPerfil(simUser);
+                        const hiddenByProfile = !opt.perfilesVisibles.includes(effectivePerfil);
+                        const isHidden = isTipoMemoHiddenForUser(
+                          opt,
+                          simUser,
+                          undefined,
+                          seriesNumerarioList,
+                          config || DEFAULT_CONFIG
+                        );
+                        return (
+                          <label
+                            key={opt.key}
+                            className={`p-2 rounded-lg border flex items-center justify-between gap-2 text-[11px] ${
+                              hiddenByProfile
+                                ? 'bg-amber-50 border-amber-300 text-amber-950 font-semibold cursor-not-allowed'
+                                : isHidden
+                                ? 'bg-red-50 border-red-300 text-red-950 font-bold cursor-pointer'
+                                : 'bg-white border-slate-200 text-slate-800 cursor-pointer hover:border-cyan-400'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={isHidden}
+                                disabled={hiddenByProfile}
+                                onChange={() => {
+                                  setFormTiposMemosOcultos((prev) => {
+                                    if (isHidden) {
+                                      return prev.filter(
+                                        (h) =>
+                                          h !== opt.key &&
+                                          h !== opt.serieFolioId &&
+                                          h !== `serie:${opt.serieFolioId}` &&
+                                          normalizeTipoKey(h) !== normalizeTipoKey(opt.nombre) &&
+                                          normalizeTipoKey(h) !== `tipo:${normalizeTipoKey(opt.nombre)}`
+                                      );
+                                    }
+                                    return [...prev, opt.key];
+                                  });
+                                }}
+                                className="w-3.5 h-3.5 accent-red-600 shrink-0"
+                              />
+                              <span className="truncate">{opt.nombre}</span>
+                            </div>
+                            <span className="text-[9px] text-slate-500 shrink-0">
+                              {hiddenByProfile
+                                ? `Perfil: ${getPerfilFolioLabel(effectivePerfil)}`
+                                : opt.esDeControlFolios
+                                ? 'Folio'
+                                : 'Tipo'}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              )}
+              </div>
+              )}
+              </div>
+
+              {/* Footer Modal */}
+              <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2.5 shrink-0">
+                <div className="flex items-center gap-1.5">
+                  {userModalTab !== 'cuenta' && (
                     <button
                       type="button"
                       onClick={() => {
-                        if (formConfigSeccionesPermitidas === undefined) {
-                          const defaults = getDefaultConfigSectionsForUser({
-                            rol: formRol,
-                            esSoloLectura: formEsSoloLectura,
-                            puedeEliminar: formPuedeEliminar,
-                            puedeAdministrarModulos: formPuedeAdministrarModulos,
-                            puedeResetearContadores: formPuedeResetearContadores,
-                          });
-                          setFormConfigSeccionesPermitidas(defaults);
-                        } else {
-                          setFormConfigSeccionesPermitidas(undefined);
-                        }
+                        const order: Array<'cuenta' | 'operativos' | 'modulos' | 'config'> = [
+                          'cuenta',
+                          'operativos',
+                          'modulos',
+                          'config',
+                        ];
+                        const idx = order.indexOf(userModalTab);
+                        if (idx > 0) setUserModalTab(order[idx - 1]);
                       }}
-                      className="text-[11px] font-bold text-blue-700 hover:underline cursor-pointer"
+                      className="px-3 py-2 border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 rounded-lg font-semibold text-xs cursor-pointer"
                     >
-                      {formConfigSeccionesPermitidas === undefined
-                        ? 'Personalizar manualmente'
-                        : 'Volver a automático por Rol'}
+                      Anterior
                     </button>
-                  </div>
-
-                  {(() => {
-                    const isCustom = formConfigSeccionesPermitidas !== undefined;
-                    const activeList = isCustom
-                      ? formConfigSeccionesPermitidas
-                      : getDefaultConfigSectionsForUser({
-                          rol: formRol,
-                          esSoloLectura: formEsSoloLectura,
-                          puedeEliminar: formPuedeEliminar,
-                          puedeAdministrarModulos: formPuedeAdministrarModulos,
-                          puedeResetearContadores: formPuedeResetearContadores,
-                        });
-                    return (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
-                        {CONFIG_SECCIONES_CATALOGO.filter((sec) => !sec.requiresSuperusuario).map(
-                          (sec) => {
-                            const checked = activeList.includes(sec.id);
-                            return (
-                              <label
-                                key={sec.id}
-                                className={`p-2 rounded-lg border flex items-start gap-2 cursor-pointer text-xs transition-colors ${
-                                  checked
-                                    ? 'bg-white border-blue-400 text-slate-900 font-semibold'
-                                    : 'bg-slate-50 border-slate-200 text-slate-500'
-                                }`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => {
-                                    const base = isCustom
-                                      ? [...formConfigSeccionesPermitidas!]
-                                      : [...activeList];
-                                    const next = base.includes(sec.id)
-                                      ? base.filter((x) => x !== sec.id)
-                                      : [...base, sec.id];
-                                    setFormConfigSeccionesPermitidas(next);
-                                  }}
-                                  className="w-3.5 h-3.5 text-blue-700 rounded mt-0.5"
-                                />
-                                <div className="min-w-0">
-                                  <span className="block truncate">{sec.tabLabel}</span>
-                                  <span className="text-[10px] font-normal text-slate-500 block truncate">
-                                    {sec.shortDesc}
-                                  </span>
-                                </div>
-                              </label>
-                            );
-                          }
-                        )}
-                      </div>
-                    );
-                  })()}
+                  )}
+                  {userModalTab !== 'config' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const order: Array<'cuenta' | 'operativos' | 'modulos' | 'config'> = [
+                          'cuenta',
+                          'operativos',
+                          'modulos',
+                          'config',
+                        ];
+                        const idx = order.indexOf(userModalTab);
+                        if (idx < order.length - 1) setUserModalTab(order[idx + 1]);
+                      }}
+                      className="px-3 py-2 border border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100 rounded-lg font-bold text-xs cursor-pointer"
+                    >
+                      Siguiente solapa
+                    </button>
+                  )}
                 </div>
-              )}
-
-              {/* Visibilidad de Tipos y Series de Control de Folios en Memos y Notas */}
-              {formRol !== 'superusuario' && (
-                <div className="p-3.5 bg-cyan-50/70 border border-cyan-200 rounded-xl space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <span className="font-bold text-cyan-950 text-xs flex items-center gap-1.5">
-                        <EyeOff className="w-3.5 h-3.5 text-cyan-800" />
-                        <span>Memos y Notas: Ocultar Tipos / Series de Control de Folios</span>
-                      </span>
-                      <span className="text-[11px] text-cyan-900 block mt-0.5">
-                        Marque los tipos de Memos/Notas o series de Control de Folios que desea ocultar o quitar para este usuario.
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-mono font-bold text-cyan-900 bg-cyan-100 px-2 py-0.5 rounded">
-                      {formTiposMemosOcultos.length} oculto(s)
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto pt-1">
-                    {buildUnifiedTiposMemosOptions(
-                      config || DEFAULT_CONFIG,
-                      seriesNumerarioList
-                    ).map((opt) => {
-                      const simUser: UsuarioSistema = {
-                        ...currentUser,
-                        rol: formRol,
-                        perfilFolio: formPerfilFolio || undefined,
-                        tiposMemosOcultos: formTiposMemosOcultos,
-                      };
-                      const effectivePerfil = resolveUserFolioPerfil(simUser);
-                      const hiddenByProfile = !opt.perfilesVisibles.includes(effectivePerfil);
-                      const isHidden = isTipoMemoHiddenForUser(
-                        opt,
-                        simUser,
-                        undefined,
-                        seriesNumerarioList,
-                        config || DEFAULT_CONFIG
-                      );
-                      return (
-                        <label
-                          key={opt.key}
-                          className={`p-2 rounded-lg border flex items-center justify-between gap-2 text-[11px] ${
-                            hiddenByProfile
-                              ? 'bg-amber-50 border-amber-300 text-amber-950 font-semibold cursor-not-allowed opacity-85'
-                              : isHidden
-                              ? 'bg-red-50 border-red-300 text-red-950 font-bold cursor-pointer'
-                              : 'bg-white border-slate-200 text-slate-700 cursor-pointer'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <input
-                              type="checkbox"
-                              checked={isHidden}
-                              disabled={hiddenByProfile}
-                              onChange={() => {
-                                setFormTiposMemosOcultos((prev) => {
-                                  if (isHidden) {
-                                    return prev.filter(
-                                      (h) =>
-                                        h !== opt.key &&
-                                        h !== opt.serieFolioId &&
-                                        h !== `serie:${opt.serieFolioId}` &&
-                                        normalizeTipoKey(h) !== normalizeTipoKey(opt.nombre) &&
-                                        normalizeTipoKey(h) !== `tipo:${normalizeTipoKey(opt.nombre)}`
-                                    );
-                                  }
-                                  return [...prev, opt.key];
-                                });
-                              }}
-                              className="w-3.5 h-3.5 accent-red-600 shrink-0"
-                            />
-                            <span className="truncate">{opt.nombre}</span>
-                          </div>
-                          <span className="text-[9px] text-slate-500 shrink-0">
-                            {hiddenByProfile
-                              ? `Por perfil (${getPerfilFolioLabel(effectivePerfil)})`
-                              : opt.esDeControlFolios
-                              ? 'Folio'
-                              : 'Tipo'}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsModalOpen(false)}
+                    className="px-4 py-2 border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 rounded-lg font-semibold text-xs cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2 bg-blue-900 hover:bg-blue-800 text-white rounded-lg font-bold text-xs shadow-xs cursor-pointer"
+                  >
+                    {editingUser ? 'Guardar Cambios' : 'Crear Usuario'}
+                  </button>
                 </div>
-              )}
-
-              {/* Footer Modal */}
-              <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 border border-slate-300 text-slate-700 hover:bg-slate-100 rounded-lg font-semibold text-xs cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-blue-900 hover:bg-blue-800 text-white rounded-lg font-bold text-xs shadow-xs cursor-pointer"
-                >
-                  {editingUser ? 'Guardar Cambios' : 'Crear Usuario'}
-                </button>
               </div>
             </form>
           </div>

@@ -34,6 +34,7 @@ import {
   ActaCambioJefe,
   ReparacionDependencia,
   EntregaElemento,
+  ElementoDisponible,
 } from './types/police';
 
 import { Navbar } from './components/layout/Navbar';
@@ -67,6 +68,8 @@ import { MemosNotasView } from './components/memos/MemosNotasView';
 import { InventarioView } from './components/inventario/InventarioView';
 import { ReparacionesDependenciaView } from './components/reparaciones/ReparacionesDependenciaView';
 import { EntregasElementosView } from './components/logistica/EntregasElementosView';
+import { ElementosDisponiblesView } from './components/logistica/ElementosDisponiblesView';
+import { exportGeneralJsonBackup, exportZipBackup } from './services/backupService';
 import { ReporteGeneralDelegacionesModal } from './components/common/ReporteGeneralDelegacionesModal';
 import { ReporteGeneralDataset } from './services/reportesGeneralesService';
 import {
@@ -302,6 +305,9 @@ export default function App() {
   const [actasCambioJefeList, setActasCambioJefeList] = useState<ActaCambioJefe[]>([]);
   const [reparacionesDependenciaList, setReparacionesDependenciaList] = useState<ReparacionDependencia[]>([]);
   const [entregasElementosList, setEntregasElementosList] = useState<EntregaElemento[]>([]);
+  const [elementosDisponiblesList, setElementosDisponiblesList] = useState<ElementoDisponible[]>([]);
+  const [preselectedStockItem, setPreselectedStockItem] = useState<ElementoDisponible | null>(null);
+  const [autoBackupDismissed, setAutoBackupDismissed] = useState(false);
 
   // Delegación activa en visualización
   const hasManualDelegacionSelectionRef = useRef<boolean>(false);
@@ -377,6 +383,7 @@ export default function App() {
         actasJefe,
         repDeps,
         entregasElem,
+        elementosDisp,
       ] = await Promise.all([
         db.personal.toArray(),
         db.grupos.toArray(),
@@ -408,6 +415,7 @@ export default function App() {
         db.actasCambioJefe.toArray(),
         db.reparacionesDependencia.toArray(),
         db.entregasElementos.toArray(),
+        db.elementosDisponibles.toArray(),
       ]);
 
       setPersonalList(pers);
@@ -440,6 +448,7 @@ export default function App() {
       setActasCambioJefeList(actasJefe);
       setReparacionesDependenciaList(repDeps);
       setEntregasElementosList(entregasElem);
+      setElementosDisponiblesList(elementosDisp);
 
       // Si el usuario ya está logueado, sincronizar su sesión fresca sin contraseñas en claro
       if (currentUser) {
@@ -835,6 +844,28 @@ export default function App() {
         (e.destinoTipo === 'Delegación Policial' && e.destinoDelegacionId === activeDelegacionId)
     );
   }, [entregasElementosList, activeDelegacionId]);
+
+  const filteredElementosDisponibles = useMemo(() => {
+    return elementosDisponiblesList.filter(
+      (e) => (e.delegacionId || 'del-laguna-blanca') === activeDelegacionId
+    );
+  }, [elementosDisponiblesList, activeDelegacionId]);
+
+  const backupAutoDue = useMemo(() => {
+    if (!config?.backupAutoHabilitado || autoBackupDismissed) return false;
+    if (
+      !currentUser ||
+      (currentUser.rol !== 'superusuario' && currentUser.rol !== 'Administrador')
+    ) {
+      return false;
+    }
+    const intervalDays = Math.max(1, Number(config.backupIntervaloDias) || 7);
+    if (!config.backupUltimoFecha) return true;
+    const last = new Date(config.backupUltimoFecha).getTime();
+    if (Number.isNaN(last)) return true;
+    const diffDays = (Date.now() - last) / (1000 * 60 * 60 * 24);
+    return diffDays >= intervalDays;
+  }, [config?.backupAutoHabilitado, config?.backupIntervaloDias, config?.backupUltimoFecha, autoBackupDismissed, currentUser]);
 
   const puedeVerReportesGenerales = Boolean(
     currentUser && (currentUser.rol === 'superusuario' || currentUser.puedeVerOtrasDelegaciones)
@@ -2554,6 +2585,7 @@ export default function App() {
       return;
     }
 
+    const prevEntrega = entregasElementosList.find((e) => e.id === entrega.id);
     const entity: EntregaElemento = {
       ...entrega,
       delegacionId: entrega.delegacionId || activeDelegacionId,
@@ -2569,6 +2601,41 @@ export default function App() {
       }
       return [entity, ...prev];
     });
+
+    // Sincronización automática de stock con Elementos Disponibles
+    const adjustments = new Map<string, number>();
+    if (prevEntrega?.elementoDisponibleId) {
+      const restoreQty = Number(prevEntrega.cantidadDescontadaStock ?? prevEntrega.cantidad ?? 0);
+      adjustments.set(
+        prevEntrega.elementoDisponibleId,
+        (adjustments.get(prevEntrega.elementoDisponibleId) || 0) + restoreQty
+      );
+    }
+    if (entity.elementoDisponibleId) {
+      const deductQty = Number(entity.cantidadDescontadaStock ?? entity.cantidad ?? 0);
+      adjustments.set(
+        entity.elementoDisponibleId,
+        (adjustments.get(entity.elementoDisponibleId) || 0) - deductQty
+      );
+    }
+    if (adjustments.size > 0) {
+      for (const [stockId, delta] of adjustments.entries()) {
+        if (delta === 0) continue;
+        const stockItem = await db.elementosDisponibles.get(stockId);
+        if (stockItem) {
+          const updatedStock: ElementoDisponible = {
+            ...stockItem,
+            stockDisponible: Math.max(0, Number(stockItem.stockDisponible || 0) + delta),
+            updatedAt: new Date().toISOString(),
+          };
+          await db.elementosDisponibles.put(updatedStock);
+          await saveItemToServer('elementosDisponibles', updatedStock).catch(() => {});
+          setElementosDisponiblesList((prev) =>
+            prev.map((x) => (x.id === updatedStock.id ? updatedStock : x))
+          );
+        }
+      }
+    }
 
     const destinoDesc =
       entity.destinoTipo === 'Oficina / Sección Interna'
@@ -2598,11 +2665,72 @@ export default function App() {
     await deleteItemFromServer('entregasElementos', id);
     setEntregasElementosList((prev) => prev.filter((e) => e.id !== id));
 
+    if (target?.elementoDisponibleId) {
+      const restoreQty = Number(target.cantidadDescontadaStock ?? target.cantidad ?? 0);
+      const stockItem = await db.elementosDisponibles.get(target.elementoDisponibleId);
+      if (stockItem && restoreQty > 0) {
+        const updatedStock: ElementoDisponible = {
+          ...stockItem,
+          stockDisponible: Number(stockItem.stockDisponible || 0) + restoreQty,
+          updatedAt: new Date().toISOString(),
+        };
+        await db.elementosDisponibles.put(updatedStock);
+        await saveItemToServer('elementosDisponibles', updatedStock).catch(() => {});
+        setElementosDisponiblesList((prev) =>
+          prev.map((x) => (x.id === updatedStock.id ? updatedStock : x))
+        );
+      }
+    }
+
     await registrarAuditoria({
       currentUser: currentUser || undefined,
       modulo: 'Entrega de Elementos',
       accion: 'ELIMINAR',
       descripcion: `Eliminó entrega "${target?.elemento || id}" (${target?.fecha || ''})`,
+      delegacionId: target?.delegacionId || activeDelegacionId,
+    });
+  };
+
+  // --- CRUD ELEMENTOS DISPONIBLES (STOCK) ---
+  const handleSaveElementoDisponible = async (item: ElementoDisponible) => {
+    const isNew = !elementosDisponiblesList.some((e) => e.id === item.id);
+    if (isNew ? !verificarPermisoCrear() : !verificarPermisoModificar()) return;
+    const entity: ElementoDisponible = {
+      ...item,
+      delegacionId: item.delegacionId || activeDelegacionId,
+      creadoPorUsuario: item.creadoPorUsuario || currentUser?.apellidoYNombre || currentUser?.username,
+    };
+    await db.elementosDisponibles.put(entity);
+    await saveItemToServer('elementosDisponibles', entity).catch(() => {});
+    setElementosDisponiblesList((prev) => {
+      const idx = prev.findIndex((e) => e.id === entity.id);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = entity;
+        return copy;
+      }
+      return [entity, ...prev];
+    });
+    await registrarAuditoria({
+      currentUser: currentUser || undefined,
+      modulo: 'Elementos Disponibles',
+      accion: isNew ? 'CREAR' : 'MODIFICAR',
+      descripcion: `${isNew ? 'Registró' : 'Actualizó'} stock de "${entity.elemento}" (${entity.stockDisponible} ${entity.unidad})`,
+      delegacionId: entity.delegacionId,
+    });
+  };
+
+  const handleDeleteElementoDisponible = async (id: string) => {
+    if (!verificarPermisoEliminar()) return;
+    const target = elementosDisponiblesList.find((e) => e.id === id);
+    await db.elementosDisponibles.delete(id);
+    await deleteItemFromServer('elementosDisponibles', id).catch(() => {});
+    setElementosDisponiblesList((prev) => prev.filter((e) => e.id !== id));
+    await registrarAuditoria({
+      currentUser: currentUser || undefined,
+      modulo: 'Elementos Disponibles',
+      accion: 'ELIMINAR',
+      descripcion: `Eliminó elemento en stock "${target?.elemento || id}"`,
       delegacionId: target?.delegacionId || activeDelegacionId,
     });
   };
@@ -3295,6 +3423,57 @@ export default function App() {
         )}
 
         <main className="flex-1 p-3 sm:p-5 lg:p-6 min-w-0 overflow-y-auto">
+          {backupAutoDue && (
+            <div className="mb-4 p-3.5 bg-amber-50 border border-amber-300 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
+              <span>
+                <strong>Backup programado pendiente:</strong> Ya pasaron{' '}
+                {config.backupIntervaloDias || 7} día(s) desde la última copia de seguridad.
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const fmt = config.backupAutoFormato || 'json';
+                      if (fmt === 'zip') {
+                        const blob = await exportZipBackup();
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `SisPol_Respaldo_Auto_${new Date().toISOString().slice(0, 10)}.zip`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      } else {
+                        const str = await exportGeneralJsonBackup();
+                        const blob = new Blob([str], { type: 'application/json' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `SisPol_Backup_Auto_${new Date().toISOString().slice(0, 10)}.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }
+                      await handleSaveConfig({ ...config, backupUltimoFecha: new Date().toISOString() });
+                      showNotice('Copia de seguridad programada descargada correctamente.');
+                    } catch {
+                      showNotice('No se pudo generar el backup automático.', true);
+                    }
+                  }}
+                  className="px-3 py-1.5 bg-amber-700 hover:bg-amber-800 text-white rounded-lg font-bold cursor-pointer"
+                >
+                  Descargar ahora
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAutoBackupDismissed(true)}
+                  className="px-2.5 py-1.5 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg font-semibold cursor-pointer"
+                >
+                  Más tarde
+                </button>
+              </div>
+            </div>
+          )}
+
           {activeTab === 'dashboard' && (
             <DashboardView
               personalList={filteredPersonal}
@@ -3645,6 +3824,25 @@ export default function App() {
               onSaveConfig={handleSaveConfig}
               onSaveEntrega={handleSaveEntregaElemento}
               onDeleteEntrega={handleDeleteEntregaElemento}
+              elementosDisponiblesList={filteredElementosDisponibles}
+              preselectedStockItem={preselectedStockItem}
+              onClearPreselectedStockItem={() => setPreselectedStockItem(null)}
+            />
+          )}
+
+          {activeTab === 'elementos-disponibles' && (
+            <ElementosDisponiblesView
+              itemsList={filteredElementosDisponibles}
+              config={config}
+              delegacionesList={delegacionesList}
+              activeDelegacionId={activeDelegacionId}
+              currentUser={currentUser || undefined}
+              onSaveItem={handleSaveElementoDisponible}
+              onDeleteItem={handleDeleteElementoDisponible}
+              onEntregarElemento={(item) => {
+                setPreselectedStockItem(item);
+                setActiveTab('entregas-elementos');
+              }}
             />
           )}
 

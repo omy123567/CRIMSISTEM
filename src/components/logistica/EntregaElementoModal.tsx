@@ -5,6 +5,7 @@ import {
   EstadoEntregaElemento,
   Personal,
   DelegacionPolicial,
+  ElementoDisponible,
 } from '../../types/police';
 import {
   PackagePlus,
@@ -46,6 +47,8 @@ interface EntregaElementoModalProps {
   activeDelegacionId: string;
   activeDelegacionNombre?: string;
   currentUsername?: string;
+  elementosDisponiblesList?: ElementoDisponible[];
+  preselectedStockItem?: ElementoDisponible | null;
 }
 
 const ESTADOS_ENTREGA: EstadoEntregaElemento[] = [
@@ -72,6 +75,8 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
   activeDelegacionId,
   activeDelegacionNombre,
   currentUsername,
+  elementosDisponiblesList = [],
+  preselectedStockItem = null,
 }) => {
   const now = new Date();
   const todayIso = now.toISOString().slice(0, 10);
@@ -99,6 +104,7 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
   const [nroRemito, setNroRemito] = useState('');
   const [estadoEntrega, setEstadoEntrega] = useState<string>('Entregado');
   const [observaciones, setObservaciones] = useState('');
+  const [elementoDisponibleId, setElementoDisponibleId] = useState('');
 
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -183,14 +189,16 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
       setNroRemito(editingItem.nroRemito || '');
       setEstadoEntrega(editingItem.estadoEntrega || 'Entregado');
       setObservaciones(editingItem.observaciones || '');
+      setElementoDisponibleId(editingItem.elementoDisponibleId || '');
     } else {
       const d = new Date();
       setFecha(d.toISOString().slice(0, 10));
       setHora(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
-      setTipo(TIPOS_ELEMENTO_ENTREGA_DEFAULT[0]);
-      setElemento('');
+      setTipo(preselectedStockItem?.tipo || TIPOS_ELEMENTO_ENTREGA_DEFAULT[0]);
+      setElemento(preselectedStockItem?.elemento || '');
       setCantidad('1');
-      setUnidad('Cajas');
+      setUnidad(preselectedStockItem?.unidad || 'Cajas');
+      setElementoDisponibleId(preselectedStockItem?.id || '');
       setDestinoTipo('Delegación Policial');
       const firstOtherDel =
         delegacionesList.find((del) => del.id !== activeDelegacionId && del.activo !== false) ||
@@ -206,7 +214,7 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
       setEstadoEntrega('Entregado');
       setObservaciones('');
     }
-  }, [isOpen, editingItem, activeDelegacionId, delegacionesList, currentUsername]);
+  }, [isOpen, editingItem, activeDelegacionId, delegacionesList, currentUsername, preselectedStockItem]);
 
   if (!isOpen) return null;
 
@@ -311,6 +319,8 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
         nroRemito: nroRemito.trim() || undefined,
         estadoEntrega: estadoEntrega || 'Entregado',
         observaciones: observaciones.trim() || undefined,
+        elementoDisponibleId: elementoDisponibleId || undefined,
+        cantidadDescontadaStock: elementoDisponibleId ? parsedCant : undefined,
         delegacionId: editingItem?.delegacionId || activeDelegacionId,
         delegacionOrigenNombre: editingItem?.delegacionOrigenNombre || activeDelegacionNombre,
         creadoPorUsuario: editingItem?.creadoPorUsuario || currentUsername,
@@ -361,6 +371,64 @@ export const EntregaElementoModal: React.FC<EntregaElementoModalProps> = ({
               <span>{error}</span>
             </div>
           )}
+
+          {/* Vínculo opcional con Elementos Disponibles (descuenta stock automáticamente) */}
+          {elementosDisponiblesList.length > 0 && (() => {
+            const selectedStock = elementosDisponiblesList.find((s) => s.id === elementoDisponibleId);
+            const qtyNum = Number(cantidad.replace(',', '.')) || 0;
+            const prevSame =
+              editingItem && editingItem.elementoDisponibleId === elementoDisponibleId
+                ? Number(editingItem.cantidadDescontadaStock ?? editingItem.cantidad ?? 0)
+                : 0;
+            const maxAllowed = selectedStock ? Number(selectedStock.stockDisponible || 0) + prevSame : 0;
+            const exceedsStock = Boolean(selectedStock && qtyNum > maxAllowed);
+
+            return (
+              <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-2">
+                <label className="block font-bold text-emerald-950 flex items-center gap-1.5">
+                  <Package className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Descontar desde Stock Disponible (Opcional)</span>
+                </label>
+                <SearchableSelect
+                  size="sm"
+                  value={elementoDisponibleId}
+                  onChange={(val) => {
+                    setElementoDisponibleId(val);
+                    const found = elementosDisponiblesList.find((s) => s.id === val);
+                    if (found) {
+                      setTipo(found.tipo || tipo);
+                      setElemento(found.elemento || '');
+                      setUnidad(found.unidad || unidad);
+                    }
+                  }}
+                  options={[
+                    { value: '', label: '— Sin descontar de stock (carga manual) —' },
+                    ...elementosDisponiblesList.map((s) => ({
+                      value: s.id,
+                      label: `${s.elemento} • Stock: ${s.stockDisponible} ${s.unidad}${s.fechaVencimiento ? ` • Vence: ${formatFechaDDMMAAAA(s.fechaVencimiento)}` : ''}`,
+                    })),
+                  ]}
+                  allowCustom={false}
+                />
+                {selectedStock && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="text-emerald-900">
+                      Disponible actual:{' '}
+                      <strong className="font-mono">
+                        {selectedStock.stockDisponible} {selectedStock.unidad}
+                      </strong>
+                      {selectedStock.lote ? ` • Lote ${selectedStock.lote}` : ''}
+                    </span>
+                    {exceedsStock && (
+                      <span className="text-amber-800 font-bold">
+                        Atención: la cantidad ({qtyNum}) supera el stock disponible ({maxAllowed}).
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Fila 1: Fecha, Hora, Estado, N° Remito */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
