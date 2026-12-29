@@ -1,10 +1,19 @@
 import React, { useState } from 'react';
 import { Personal, ConfiguracionSistema } from '../../types/police';
-import { X, Shield, AlertTriangle, Upload, Eye, Trash2, CheckCircle2, Printer, ArrowRightLeft, Building2, FileText, Calendar } from 'lucide-react';
+import { X, Shield, AlertTriangle, Upload, Eye, Trash2, CheckCircle2, Printer, ArrowRightLeft, Building2, FileText, Calendar, Bike, Car, Truck, Layers, PenTool } from 'lucide-react';
 import { generarPdfLegajoPersonal } from '../../services/pdfService';
 import { FilePreviewModal, PreviewAttachmentItem } from '../common/FilePreviewModal';
 import { calcularAniosAntiguedad, getDiasEscalaArt7, formatFechaDisplay } from '../../services/licenciaService';
 import { SearchableSelect } from '../common/SearchableSelect';
+import {
+  LICENCIA_CATEGORIAS_OPTIONS,
+  ARMAMENTO_MARCAS_DEFAULT,
+  ARMAMENTO_MODELOS_POR_MARCA,
+  ARMAMENTO_CALIBRES_DEFAULT,
+  CARGOS_FIRMANTE_DEFAULT,
+  parseLicenciaCategorias,
+  getLicenciaEstado,
+} from '../../utils/personalCatalogUtils';
 
 interface PersonnelModalProps {
   personal?: Personal | null;
@@ -24,7 +33,16 @@ export const PersonnelModal: React.FC<PersonnelModalProps> = ({
   const isEditing = Boolean(personal);
 
   const [formData, setFormData] = useState<Personal>(() => {
-    if (personal) return { ...personal };
+    if (personal) {
+      const parsedCats = parseLicenciaCategorias(personal);
+      return {
+        ...personal,
+        licenciaCategorias: parsedCats,
+        licenciaCategoria: parsedCats.length > 0 ? parsedCats.join(', ') : personal.licenciaCategoria || '',
+        esFirmante: Boolean(personal.esFirmante),
+        cargoFirmante: personal.cargoFirmante || '',
+      };
+    }
     return {
       id: 'pers-' + Date.now(),
       apellidoYNombre: '',
@@ -42,8 +60,11 @@ export const PersonnelModal: React.FC<PersonnelModalProps> = ({
       seccionGrupo: config.gruposGuardia[0] || 'Guardia A',
       estado: 'Activo',
       licenciaNro: '',
-      licenciaCategoria: 'B1 Particular',
+      licenciaCategoria: 'Automóvil / Pick-up (Clase B)',
+      licenciaCategorias: ['Automóvil / Pick-up (Clase B)'],
       licenciaVencimiento: '',
+      esFirmante: false,
+      cargoFirmante: '',
       obraSocialNro: '',
       credencialNro: '',
       armamento: {
@@ -372,6 +393,47 @@ export const PersonnelModal: React.FC<PersonnelModalProps> = ({
                 />
               </div>
 
+              {/* Autoridad / Firmante Oficial */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-900 select-none">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formData.esFirmante)}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          esFirmante: e.target.checked,
+                          cargoFirmante: e.target.checked
+                            ? formData.cargoFirmante || 'Jefe'
+                            : '',
+                        })
+                      }
+                      className="w-4 h-4 text-blue-900 rounded"
+                    />
+                    <PenTool className="w-3.5 h-3.5 text-blue-800" />
+                    <span>Designar como Firmante Oficial (Jefe / Segundo Jefe / Director / Subdirector)</span>
+                  </label>
+                </div>
+                {formData.esFirmante && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <SearchableSelect
+                      label="Cargo de Firmante *"
+                      allowCustom={true}
+                      value={formData.cargoFirmante || ''}
+                      onChange={(val) => setFormData({ ...formData, cargoFirmante: val })}
+                      options={CARGOS_FIRMANTE_DEFAULT}
+                      placeholder="Elegir o escribir cargo..."
+                    />
+                    <div className="flex items-end">
+                      <p className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded-lg p-2.5 w-full">
+                        Si hay más de un firmante designado, el sistema preguntará quién firma antes de emitir cada documento PDF.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {isEditing && formData.historialTraslados && formData.historialTraslados.length > 0 && (
                 <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3.5 space-y-2">
                   <div className="flex items-center gap-1.5 font-bold text-indigo-950 text-xs">
@@ -396,45 +458,149 @@ export const PersonnelModal: React.FC<PersonnelModalProps> = ({
             </div>
           )}
 
-          {activeTab === 'licencia' && (
+          {activeTab === 'licencia' && (() => {
+            const selectedCats = Array.isArray(formData.licenciaCategorias)
+              ? formData.licenciaCategorias
+              : parseLicenciaCategorias(formData);
+            const estadoLic = getLicenciaEstado(formData.licenciaVencimiento);
+            const toggleCat = (val: string) => {
+              const exists = selectedCats.includes(val);
+              const next = exists
+                ? selectedCats.filter((c) => c !== val)
+                : [...selectedCats, val];
+              setFormData({
+                ...formData,
+                licenciaCategorias: next,
+                licenciaCategoria: next.join(', '),
+              });
+            };
+            const renderCatIcon = (icon: string, active: boolean) => {
+              const cls = 'w-5 h-5';
+              const wrapCls = `w-10 h-10 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-500'
+              }`;
+              return (
+                <div className={wrapCls}>
+                  {icon === 'bike' ? (
+                    <Bike className={cls} />
+                  ) : icon === 'car' ? (
+                    <Car className={cls} />
+                  ) : icon === 'shield' ? (
+                    <Shield className={cls} />
+                  ) : icon === 'truck' ? (
+                    <Truck className={cls} />
+                  ) : (
+                    <Layers className={cls} />
+                  )}
+                </div>
+              );
+            };
+            return (
             <div className="space-y-4">
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
-                <h3 className="font-bold text-slate-800 text-sm mb-3">Licencia Nacional de Conducir</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Licencia de Conducir N°</label>
-                    <input
-                      type="text"
-                      value={formData.licenciaNro}
-                      onChange={(e) => setFormData({ ...formData, licenciaNro: e.target.value })}
-                      placeholder="Ej. B-34567890"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                    />
-                  </div>
-
-                  <SearchableSelect
-                    label="Categoría Habilitada"
-                    allowCustom={true}
-                    value={formData.licenciaCategoria}
-                    onChange={(val) => setFormData({ ...formData, licenciaCategoria: val })}
-                    options={[
-                      'A1 / A2 Motovehículos',
-                      'B1 Particular Autos',
-                      'B2 Camionetas / Utilitarios',
-                      'C1 / C2 Camiones',
-                      { value: 'D1 / D2 Transporte / Móvil Policial', label: 'D1 / D2 Transporte Policial' },
-                      { value: 'E Especial', label: 'E Especial Maquinaria' },
-                    ]}
+              <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-4">
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm mb-3">
+                    Licencia de Conducir y Documentación
+                  </h3>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    N° de Licencia / Registro de Conducir
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.licenciaNro}
+                    onChange={(e) => setFormData({ ...formData, licenciaNro: e.target.value })}
+                    placeholder="Ej. B-34567890 o Habilitado"
+                    className="w-full px-3 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 focus:outline-none text-sm"
                   />
+                </div>
 
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Fecha de Vencimiento</label>
+                <div className="space-y-2">
+                  <div className="font-bold text-slate-900 text-xs">
+                    Categorías de Licencia Habilitadas (*)
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Seleccione con las casillas todas las categorías para las que está habilitado:
+                  </p>
+                  <div className="space-y-2">
+                    {LICENCIA_CATEGORIAS_OPTIONS.map((opt) => {
+                      const active = selectedCats.includes(opt.value);
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => toggleCat(opt.value)}
+                          className={`w-full text-left flex items-center gap-3 p-3 rounded-xl border-2 transition-all cursor-pointer ${
+                            active
+                              ? 'border-slate-800 bg-slate-50/70'
+                              : 'border-slate-200 bg-white hover:border-slate-300'
+                          }`}
+                        >
+                          <div
+                            className={`w-5 h-5 rounded flex items-center justify-center border-2 shrink-0 transition-colors ${
+                              active
+                                ? 'bg-slate-900 border-slate-900 text-white'
+                                : 'bg-white border-slate-400'
+                            }`}
+                          >
+                            {active && (
+                              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                                <polyline points="20 6 9 17 4 12" />
+                              </svg>
+                            )}
+                          </div>
+                          {renderCatIcon(opt.icon, active)}
+                          <div className="min-w-0">
+                            <div className={`text-xs font-bold ${active ? 'text-slate-900' : 'text-slate-800'}`}>
+                              {opt.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              {opt.description}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Resumen de Categorías */}
+                <div className="border border-slate-300 rounded-xl p-3 bg-slate-50/60">
+                  <div className="text-[10px] font-bold uppercase text-slate-500 mb-1">
+                    Resumen de Categorías
+                  </div>
+                  <div className="text-xs font-semibold text-slate-900 min-h-[18px]">
+                    {selectedCats.length > 0 ? selectedCats.join(', ') : 'Ninguna categoría seleccionada'}
+                  </div>
+                </div>
+
+                {/* Fecha de Vencimiento y Estado Licencia */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+                  <div className="sm:col-span-7">
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Fecha de Vencimiento
+                    </label>
                     <input
                       type="date"
                       value={formData.licenciaVencimiento}
                       onChange={(e) => setFormData({ ...formData, licenciaVencimiento: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                      className="w-full px-3 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 focus:outline-none font-mono"
                     />
+                  </div>
+                  <div className="sm:col-span-5 flex flex-col justify-end">
+                    <div
+                      className={`rounded-xl border px-3 py-2 text-center h-[42px] flex flex-col items-center justify-center ${
+                        estadoLic.status === 'vigente'
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                          : estadoLic.status === 'por-vencer'
+                          ? 'bg-amber-50 border-amber-300 text-amber-800'
+                          : estadoLic.status === 'vencida'
+                          ? 'bg-rose-50 border-rose-300 text-rose-800'
+                          : 'bg-slate-50 border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      <span className="text-xs font-bold leading-tight">{estadoLic.label}</span>
+                      <span className="text-[10px] leading-tight opacity-80">{estadoLic.sublabel}</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -466,7 +632,8 @@ export const PersonnelModal: React.FC<PersonnelModalProps> = ({
                 </div>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {activeTab === 'equipamiento' && (
             <div className="space-y-4">
@@ -489,33 +656,44 @@ export const PersonnelModal: React.FC<PersonnelModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Marca</label>
-                    <input
-                      type="text"
+                    <SearchableSelect
+                      label="Marca"
+                      allowCustom={true}
                       value={formData.armamento.marca}
-                      onChange={(e) =>
+                      onChange={(val) => {
+                        const modelos = ARMAMENTO_MODELOS_POR_MARCA[val] || [];
                         setFormData({
                           ...formData,
-                          armamento: { ...formData.armamento, marca: e.target.value },
-                        })
-                      }
+                          armamento: {
+                            ...formData.armamento,
+                            marca: val,
+                            modelo:
+                              formData.armamento.modelo && modelos.length > 0 && !modelos.includes(formData.armamento.modelo)
+                                ? ''
+                                : formData.armamento.modelo,
+                          },
+                        });
+                      }}
+                      options={ARMAMENTO_MARCAS_DEFAULT}
                       placeholder="Bersa, Taurus, Glock..."
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Modelo</label>
-                    <input
-                      type="text"
+                    <SearchableSelect
+                      label="Modelo"
+                      allowCustom={true}
                       value={formData.armamento.modelo}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setFormData({
                           ...formData,
-                          armamento: { ...formData.armamento, modelo: e.target.value },
+                          armamento: { ...formData.armamento, modelo: val },
                         })
                       }
-                      placeholder="Thunder 9, TPR 9..."
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                      options={
+                        ARMAMENTO_MODELOS_POR_MARCA[formData.armamento.marca] ||
+                        Array.from(new Set(Object.values(ARMAMENTO_MODELOS_POR_MARCA).flat()))
+                      }
+                      placeholder="Thunder 9 Pro, TPR 9..."
                     />
                   </div>
                   <div>
@@ -534,18 +712,18 @@ export const PersonnelModal: React.FC<PersonnelModalProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Calibre</label>
-                    <input
-                      type="text"
+                    <SearchableSelect
+                      label="Calibre"
+                      allowCustom={true}
                       value={formData.armamento.calibre}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setFormData({
                           ...formData,
-                          armamento: { ...formData.armamento, calibre: e.target.value },
+                          armamento: { ...formData.armamento, calibre: val },
                         })
                       }
+                      options={ARMAMENTO_CALIBRES_DEFAULT}
                       placeholder="9x19 mm, .40..."
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
                     />
                   </div>
                 </div>

@@ -39,7 +39,12 @@ export interface Personal {
   // Licencia de conducir
   licenciaNro: string;
   licenciaCategoria: string;
+  licenciaCategorias?: string[];
   licenciaVencimiento: string;
+
+  // Autoridad firmante oficial (Jefe, Segundo Jefe, Director, Subdirector, u otro)
+  esFirmante?: boolean;
+  cargoFirmante?: string;
 
   // Obra social
   obraSocialNro: string;

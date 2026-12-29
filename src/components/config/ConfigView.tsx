@@ -373,7 +373,10 @@ export const ConfigView: React.FC<ConfigViewProps> = ({
       fallbacks[activeCatalogTab] ||
       [];
 
-    if (currentList.some((item) => item.toLowerCase() === nuevoItemCatalogo.trim().toLowerCase())) {
+    const normalize = (v: string) =>
+      v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const nuevoLimpio = nuevoItemCatalogo.trim();
+    if (currentList.some((item) => normalize(item) === normalize(nuevoLimpio))) {
       setBackupStatusMsg({
         text: 'El valor ya existe en este catálogo (se evitan duplicados).',
         isError: true,

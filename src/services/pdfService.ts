@@ -15,7 +15,7 @@ import {
   InformeTecnico,
   PdfExportOptions,
 } from '../types/police';
-import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from './pdfExportBus';
+import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation, getActivePdfFirmante } from './pdfExportBus';
 import { formatFechaDisplay, getLicenciaActivaPersonal } from './licenciaService';
 import {
   drawExecutiveKpiStrip,
@@ -47,9 +47,20 @@ export function drawRightSignatureBlock(doc: jsPDF, currentY: number, title: str
     y = 36;
   }
   const rightMargin = pageWidth - 16;
-  const lineWidth = Math.min(68, pageWidth * 0.34);
+  const lineWidth = Math.min(76, pageWidth * 0.36);
   const leftX = rightMargin - lineWidth;
   const centerX = leftX + lineWidth / 2;
+
+  const firmante = getActivePdfFirmante();
+  const displayTitle = firmante
+    ? (firmante.cargo || title).toUpperCase()
+    : title;
+  const displayName = firmante
+    ? `${firmante.jerarquia ? `${firmante.jerarquia} ` : ''}${firmante.nombreCompleto}`.trim().toUpperCase()
+    : '';
+  const displaySubtitle = firmante
+    ? `${firmante.dni ? `D.N.I. N° ${firmante.dni} — ` : ''}${subtitle}`
+    : subtitle;
 
   doc.setDrawColor(50, 60, 75);
   doc.setLineWidth(0.4);
@@ -57,10 +68,21 @@ export function drawRightSignatureBlock(doc: jsPDF, currentY: number, title: str
   doc.setFontSize(8);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(30, 41, 59);
-  doc.text(title, centerX, y + 16.5, { align: 'center' });
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
-  doc.text(subtitle, centerX, y + 20.5, { align: 'center' });
+  doc.text(displayTitle, centerX, y + 16.5, { align: 'center' });
+  if (displayName) {
+    doc.setFontSize(7.5);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(15, 23, 42);
+    doc.text(displayName, centerX, y + 20.2, { align: 'center' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(71, 85, 105);
+    doc.text(displaySubtitle, centerX, y + 23.8, { align: 'center' });
+  } else {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.text(displaySubtitle, centerX, y + 20.5, { align: 'center' });
+  }
 }
 
 // Dibuja membrete oficial policial estándar (soporta múltiples líneas personalizadas, logos y lemas)

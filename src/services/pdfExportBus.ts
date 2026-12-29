@@ -1,15 +1,35 @@
 import jsPDF from 'jspdf';
 import { PdfExportOptions, PdfOrientation, PdfPaperSize } from '../types/police';
 
+export interface FirmantePdfInfo {
+  id: string;
+  cargo: string;
+  nombreCompleto: string;
+  jerarquia?: string;
+  dni?: string;
+  delegacionId?: string;
+}
+
 export interface PdfPreviewRequest {
   title: string;
   fileName: string;
   defaultOrientation?: PdfOrientation;
   defaultPaperSize?: PdfPaperSize;
+  delegacionId?: string;
   /**
    * Función constructora que genera el jsPDF según la orientación y tamaño de papel elegidos por el usuario.
    */
   buildDoc: (options: PdfExportOptions) => jsPDF;
+}
+
+let activePdfFirmante: FirmantePdfInfo | null = null;
+
+export function setActivePdfFirmante(firmante: FirmantePdfInfo | null): void {
+  activePdfFirmante = firmante;
+}
+
+export function getActivePdfFirmante(): FirmantePdfInfo | null {
+  return activePdfFirmante;
 }
 
 type Listener = (req: PdfPreviewRequest) => void;

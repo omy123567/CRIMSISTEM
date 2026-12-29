@@ -1,7 +1,12 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { X, Download, Eye, Printer, FileText, RefreshCw } from 'lucide-react';
-import { PdfOrientation, PdfPaperSize } from '../../types/police';
-import { PdfPreviewRequest, subscribePdfPreviewRequests } from '../../services/pdfExportBus';
+import { X, Download, Eye, Printer, FileText, RefreshCw, PenTool, AlertCircle } from 'lucide-react';
+import { PdfOrientation, PdfPaperSize, Personal } from '../../types/police';
+import {
+  PdfPreviewRequest,
+  subscribePdfPreviewRequests,
+  setActivePdfFirmante,
+  FirmantePdfInfo,
+} from '../../services/pdfExportBus';
 import { PdfCanvasPreview, renderPdfToPrintImages } from './PdfCanvasPreview';
 
 const PAPER_OPTIONS: Array<{ id: PdfPaperSize; label: string; dimensions: string; widthMm: number; heightMm: number }> = [
@@ -11,13 +16,41 @@ const PAPER_OPTIONS: Array<{ id: PdfPaperSize; label: string; dimensions: string
   { id: 'letter', label: 'Carta', dimensions: '216 × 279 mm', widthMm: 216, heightMm: 279 },
 ];
 
-export const PdfPreviewModal: React.FC = () => {
+interface PdfPreviewModalProps {
+  personalList?: Personal[];
+  activeDelegacionId?: string;
+}
+
+export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
+  personalList = [],
+  activeDelegacionId,
+}) => {
   const [request, setRequest] = useState<PdfPreviewRequest | null>(null);
   const [orientation, setOrientation] = useState<PdfOrientation>('portrait');
   const [paperSize, setPaperSize] = useState<PdfPaperSize>('a4');
   const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [isPrinting, setIsPrinting] = useState(false);
+  // '' = aún no elegido (cuando hay más de 1), '__generico__' = sin nombre específico, id = personal firmante
+  const [selectedFirmanteId, setSelectedFirmanteId] = useState<string>('');
+
+  const firmantesDisponibles = useMemo<FirmantePdfInfo[]>(() => {
+    const targetDel = request?.delegacionId || activeDelegacionId;
+    const allFirmantes = personalList.filter((p) => Boolean(p.esFirmante));
+    const filtered =
+      targetDel && targetDel !== 'todas'
+        ? allFirmantes.filter((p) => p.delegacionId === targetDel)
+        : allFirmantes;
+    const source = filtered.length > 0 ? filtered : allFirmantes;
+    return source.map((p) => ({
+      id: p.id,
+      cargo: p.cargoFirmante || 'Jefe / Personal a Cargo',
+      nombreCompleto: p.apellidoYNombre,
+      jerarquia: p.jerarquia,
+      dni: p.dni,
+      delegacionId: p.delegacionId,
+    }));
+  }, [personalList, request?.delegacionId, activeDelegacionId]);
 
   useEffect(() => {
     return subscribePdfPreviewRequests((req) => {
@@ -25,19 +58,42 @@ export const PdfPreviewModal: React.FC = () => {
       setOrientation(req.defaultOrientation || 'portrait');
       setPaperSize(req.defaultPaperSize || 'a4');
       setBuildError(null);
+      setSelectedFirmanteId('');
     });
   }, []);
+
+  // Auto-seleccionar si hay exactamente 1 firmante; pedir confirmación si hay más de 1
+  useEffect(() => {
+    if (!request) {
+      setActivePdfFirmante(null);
+      return;
+    }
+    if (firmantesDisponibles.length === 1 && selectedFirmanteId === '') {
+      setSelectedFirmanteId(firmantesDisponibles[0].id);
+    } else if (firmantesDisponibles.length === 0 && selectedFirmanteId === '') {
+      setSelectedFirmanteId('__generico__');
+    }
+  }, [request, firmantesDisponibles, selectedFirmanteId]);
+
+  const needsFirmanteConfirmation =
+    Boolean(request) && firmantesDisponibles.length > 1 && selectedFirmanteId === '';
+
+  const activeFirmanteObj = useMemo(() => {
+    if (!selectedFirmanteId || selectedFirmanteId === '__generico__') return null;
+    return firmantesDisponibles.find((f) => f.id === selectedFirmanteId) || null;
+  }, [selectedFirmanteId, firmantesDisponibles]);
 
   const generatedDoc = useMemo(() => {
     if (!request) return null;
     try {
+      setActivePdfFirmante(activeFirmanteObj);
       const doc = request.buildDoc({ orientation, paperSize });
       return doc;
     } catch (err: any) {
       setBuildError(err?.message || 'No se pudo generar la vista previa del documento PDF.');
       return null;
     }
-  }, [request, orientation, paperSize]);
+  }, [request, orientation, paperSize, activeFirmanteObj]);
 
   useEffect(() => {
     if (!generatedDoc) {
@@ -57,13 +113,15 @@ export const PdfPreviewModal: React.FC = () => {
   if (!request) return null;
 
   const handleClose = () => {
+    setActivePdfFirmante(null);
     setRequest(null);
     setPdfBytes(null);
     setBuildError(null);
+    setSelectedFirmanteId('');
   };
 
   const handleDownload = () => {
-    if (!generatedDoc) return;
+    if (!generatedDoc || needsFirmanteConfirmation) return;
     generatedDoc.save(request.fileName);
   };
 
@@ -247,7 +305,7 @@ export const PdfPreviewModal: React.FC = () => {
             <button
               type="button"
               onClick={handlePrint}
-              disabled={!pdfBytes || isPrinting}
+              disabled={!pdfBytes || isPrinting || needsFirmanteConfirmation}
               className="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -256,7 +314,7 @@ export const PdfPreviewModal: React.FC = () => {
             <button
               type="button"
               onClick={handleDownload}
-              disabled={!generatedDoc}
+              disabled={!generatedDoc || needsFirmanteConfirmation}
               className="px-3.5 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-950 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
@@ -264,6 +322,60 @@ export const PdfPreviewModal: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Selector y Confirmación de Firmante Oficial */}
+        {firmantesDisponibles.length > 0 && (
+          <div
+            className={`px-4 py-2.5 border-b shrink-0 flex flex-wrap items-center gap-3 text-xs ${
+              needsFirmanteConfirmation
+                ? 'bg-amber-50 border-amber-300 text-amber-950'
+                : 'bg-blue-50/60 border-blue-200 text-blue-950'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 font-bold shrink-0">
+              {needsFirmanteConfirmation ? (
+                <AlertCircle className="w-4 h-4 text-amber-700" />
+              ) : (
+                <PenTool className="w-4 h-4 text-blue-800" />
+              )}
+              <span>
+                {needsFirmanteConfirmation
+                  ? '¿Quién firma este documento? Seleccione un firmante antes de descargar:'
+                  : 'Firmante:'}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {firmantesDisponibles.map((f) => {
+                const isSelected = selectedFirmanteId === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setSelectedFirmanteId(f.id)}
+                    className={`px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                      isSelected
+                        ? 'bg-blue-900 border-blue-900 text-white'
+                        : 'bg-white border-slate-300 text-slate-800 hover:border-blue-500'
+                    }`}
+                  >
+                    {f.cargo}: {f.jerarquia ? `${f.jerarquia} ` : ''}{f.nombreCompleto}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setSelectedFirmanteId('__generico__')}
+                className={`px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                  selectedFirmanteId === '__generico__'
+                    ? 'bg-slate-800 border-slate-800 text-white'
+                    : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Firma genérica
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Área de Vista Previa PDF renderizada en Canvas */}
         <div className="flex-1 bg-slate-200 relative overflow-hidden flex flex-col">

@@ -4060,7 +4060,10 @@ export default function App() {
         </div>
       )}
       {/* Visor Universal de Previsualización, Orientación y Tamaño de Papel PDF */}
-      <PdfPreviewModal />
+      <PdfPreviewModal
+        personalList={personalList}
+        activeDelegacionId={activeDelegacionId}
+      />
     </div>
   );
 }

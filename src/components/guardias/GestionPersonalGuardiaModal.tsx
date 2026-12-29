@@ -10,6 +10,7 @@ import {
 import { getLicenciaActivaPersonal, formatFechaDisplay } from '../../services/licenciaService';
 import { X, Users, Plus, Trash2, CheckCircle2, Sparkles, Shield, UserCheck, Calendar } from 'lucide-react';
 import { SearchableSelect } from '../common/SearchableSelect';
+import { dedupeStringList } from '../../utils/personalCatalogUtils';
 
 interface GestionPersonalGuardiaModalProps {
   parte: ParteNovedadesGuardia;
@@ -30,16 +31,18 @@ export const GestionPersonalGuardiaModal: React.FC<GestionPersonalGuardiaModalPr
   onSave,
   onClose,
 }) => {
-  const catalogoFunciones = config?.funcionesGuardiaCatalogo || [
-    'Oficial de Servicio',
-    'Oficial de Guardia',
-    'Chofer',
-    'Fotógrafo',
-    'Perito Auxiliar',
-    'Operador de Comunicaciones',
-    'Encargado de Guardia',
-    'Servicio de Prevención',
-  ];
+  const catalogoFunciones = dedupeStringList(
+    config?.funcionesGuardiaCatalogo || [
+      'Oficial de Servicio',
+      'Oficial de Guardia',
+      'Chofer',
+      'Fotógrafo',
+      'Perito Auxiliar',
+      'Operador de Comunicaciones',
+      'Encargado de Guardia',
+      'Servicio de Prevención',
+    ]
+  );
 
   const [funciones, setFunciones] = useState<AsignacionFuncionGuardia[]>(() => {
     return [...parte.funcionesPersonal];
@@ -80,7 +83,7 @@ export const GestionPersonalGuardiaModal: React.FC<GestionPersonalGuardiaModalPr
       ...prev,
       {
         id: 'f-' + Date.now(),
-        funcion: nuevaFuncion1.trim() || 'Oficial de Guardia',
+        funcion: nuevaFuncion1.trim(),
         funcionSecundaria: (nuevoConFuncionAdicional && nuevaFuncion2.trim()) ? nuevaFuncion2.trim() : undefined,
         personalNombre: nuevoEfectivo.trim(),
       },
@@ -99,7 +102,7 @@ export const GestionPersonalGuardiaModal: React.FC<GestionPersonalGuardiaModalPr
       setFunciones(
         grupo.funcionesSugeridas.map((fs, idx) => ({
           id: 'f-grp-' + Date.now() + '-' + idx,
-          funcion: fs.funcion,
+          funcion: '',
           personalNombre: fs.personalNombre,
         }))
       );
@@ -111,14 +114,7 @@ export const GestionPersonalGuardiaModal: React.FC<GestionPersonalGuardiaModalPr
       setFunciones(
         members.map((m, idx) => ({
           id: 'f-grp-' + Date.now() + '-' + idx,
-          funcion:
-            idx === 0
-              ? 'Oficial de Servicio'
-              : idx === 1
-              ? 'Oficial de Guardia'
-              : idx === 2
-              ? 'Chofer'
-              : 'Perito Auxiliar',
+          funcion: '',
           personalNombre: `${m.jerarquia} ${m.apellidoYNombre}`,
         }))
       );

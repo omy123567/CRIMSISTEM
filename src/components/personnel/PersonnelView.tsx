@@ -21,6 +21,7 @@ import {
   X,
   BarChart3,
   Lock,
+  ShieldCheck,
 } from 'lucide-react';
 import { PersonnelModal } from './PersonnelModal';
 import { UpcomingBirthdaysModal } from './UpcomingBirthdaysModal';
@@ -85,6 +86,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
   const [filtroEstado, setFiltroEstado] = useState<string>('todos');
   const [filtroArmamento, setFiltroArmamento] = useState<string>('todos');
   const [filtroEsLicenciado, setFiltroEsLicenciado] = useState<string>('todos');
+  const [soloFirmantes, setSoloFirmantes] = useState(false);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -109,6 +111,10 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
   // Alertas de Cumpleaños
   const todayBirthdays = useMemo(() => getTodayBirthdays(personalList), [personalList]);
   const upcomingBirthdays = useMemo(() => getUpcomingBirthdays(personalList, 7), [personalList]);
+  const firmantesCount = useMemo(
+    () => personalList.filter((p) => p.esFirmante).length,
+    [personalList]
+  );
 
   // Filtrado reactivo en tiempo real
   const filteredList = useMemo(() => {
@@ -144,9 +150,11 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
         filtroEsLicenciado === 'todos' ||
         (filtroEsLicenciado === 'si' ? Boolean(p.esLicenciado) : !p.esLicenciado);
 
-      return matchSearch && matchJerarquia && matchGrupo && matchEstado && matchArmamento && matchLicenciado;
+      const matchFirmante = !soloFirmantes || Boolean(p.esFirmante);
+
+      return matchSearch && matchJerarquia && matchGrupo && matchEstado && matchArmamento && matchLicenciado && matchFirmante;
     });
-  }, [personalList, searchTerm, filtroJerarquia, filtroGrupo, filtroEstado, filtroArmamento, filtroEsLicenciado, canViewDetails]);
+  }, [personalList, searchTerm, filtroJerarquia, filtroGrupo, filtroEstado, filtroArmamento, filtroEsLicenciado, soloFirmantes, canViewDetails]);
 
   const pagination = usePagination(filteredList, 20);
 
@@ -230,8 +238,9 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
     if (filtroEstado !== 'todos') count++;
     if (filtroArmamento !== 'todos') count++;
     if (filtroEsLicenciado !== 'todos') count++;
+    if (soloFirmantes) count++;
     return count;
-  }, [searchTerm, filtroJerarquia, filtroGrupo, filtroEstado, filtroArmamento, filtroEsLicenciado]);
+  }, [searchTerm, filtroJerarquia, filtroGrupo, filtroEstado, filtroArmamento, filtroEsLicenciado, soloFirmantes]);
 
   const handleClearFilters = () => {
     setSearchTerm('');
@@ -240,6 +249,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
     setFiltroEstado('todos');
     setFiltroArmamento('todos');
     setFiltroEsLicenciado('todos');
+    setSoloFirmantes(false);
   };
 
   // Exportar Nómina Completa a PDF con selector, gráficos y vista previa
@@ -432,6 +442,20 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                     {upcomingBirthdays.length}
                   </span>
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSoloFirmantes((prev) => !prev)}
+                className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  soloFirmantes
+                    ? 'bg-amber-600 text-white border-amber-600'
+                    : 'bg-white hover:bg-amber-50 text-amber-900 border-amber-300'
+                }`}
+                title="Filtrar autoridades y firmantes oficiales designados"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Firmantes ({firmantesCount})</span>
               </button>
 
               <button
@@ -746,9 +770,17 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                   {/* Header Tarjeta */}
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <span className="text-[10px] font-bold text-blue-900 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 uppercase">
-                        {p.jerarquia}
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-bold text-blue-900 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 uppercase">
+                          {p.jerarquia}
+                        </span>
+                        {p.esFirmante && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-900 bg-amber-50 px-2 py-0.5 rounded border border-amber-300">
+                            <ShieldCheck className="w-3 h-3 text-amber-700" />
+                            <span>Firmante: {p.cargoFirmante || 'Oficial'}</span>
+                          </span>
+                        )}
+                      </div>
                       <h3 className="font-bold text-slate-900 text-sm mt-1">
                         {p.apellidoYNombre}
                       </h3>
@@ -903,6 +935,12 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                         CP {p.cedulaProvincial}
                       </span>
                     )}
+                    {p.esFirmante && (
+                      <span className="inline-flex items-center gap-1 text-amber-900 text-[10px] font-bold bg-amber-50 px-1.5 py-0.2 rounded border border-amber-300">
+                        <ShieldCheck className="w-3 h-3 text-amber-700" />
+                        <span>Firmante: {p.cargoFirmante || 'Oficial'}</span>
+                      </span>
+                    )}
                   </div>
                   <div className="text-[11px] text-slate-500">
                     {p.seccionGrupo} • Plaza {p.plaza || 's/p'} • Antigüedad:{' '}
@@ -986,7 +1024,15 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               {pagination.paginatedItems.map((p) => (
                 <tr key={p.id} className="hover:bg-slate-50 transition-colors">
                   <td className="py-2.5 px-3 font-semibold text-blue-950">{p.jerarquia}</td>
-                  <td className="py-2.5 px-3 font-bold text-slate-900">{p.apellidoYNombre}</td>
+                  <td className="py-2.5 px-3 font-bold text-slate-900">
+                    <div>{p.apellidoYNombre}</div>
+                    {p.esFirmante && (
+                      <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-amber-900 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-300">
+                        <ShieldCheck className="w-2.5 h-2.5 text-amber-700" />
+                        <span>Firmante: {p.cargoFirmante || 'Oficial'}</span>
+                      </span>
+                    )}
+                  </td>
                   <td className="py-2.5 px-3 font-mono">
                     <div>{p.dni} <span className="text-slate-400 text-[10px]">({p.plaza})</span></div>
                     {p.cedulaProvincial && (
