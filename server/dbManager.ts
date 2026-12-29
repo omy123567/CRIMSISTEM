@@ -59,6 +59,7 @@ export interface SispolDatabase {
   actasCambioJefe: any[];
   reparacionesDependencia: any[];
   entregasElementos: any[];
+  elementosDisponibles: any[];
   _dbHmac?: string;
 }
 
@@ -135,6 +136,7 @@ function getInitialDatabase(): SispolDatabase {
     actasCambioJefe: [],
     reparacionesDependencia: [],
     entregasElementos: [],
+    elementosDisponibles: [],
   };
 }
 
@@ -610,6 +612,7 @@ export function wipeOperationalData(): SispolDatabase {
   db.actasCambioJefe = [];
   db.reparacionesDependencia = [];
   db.entregasElementos = [];
+  db.elementosDisponibles = [];
 
   saveDatabase(db);
   return db;

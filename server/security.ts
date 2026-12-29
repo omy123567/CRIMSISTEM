@@ -46,6 +46,7 @@ export const ALLOWED_COLLECTIONS: readonly (keyof SispolDatabase)[] = [
   'actasCambioJefe',
   'reparacionesDependencia',
   'entregasElementos',
+  'elementosDisponibles',
 ];
 
 let cachedSecret: string | null = null;
@@ -505,6 +506,7 @@ export const DELEGATION_SCOPED_COLLECTIONS = new Set<string>([
   'actasCambioJefe',
   'reparacionesDependencia',
   'entregasElementos',
+  'elementosDisponibles',
 ]);
 
 export type PerfilAccesoFolioServer = 'comun' | 'jefe' | 'mayoria_judicial';
@@ -698,6 +700,7 @@ export const COLLECTION_REQUIRED_MODULES: Record<string, string[]> = {
   actasCambioJefe: ['inventario'],
   reparacionesDependencia: ['reparaciones-dependencia', 'dashboard'],
   entregasElementos: ['entregas-elementos', 'dashboard'],
+  elementosDisponibles: ['elementos-disponibles', 'entregas-elementos', 'dashboard'],
   novedadesDelegaciones: ['novedades-delegaciones', 'guardias', 'dashboard'],
 };
 
@@ -727,6 +730,7 @@ const COLLECTION_WRITE_MODULES: Record<string, string[]> = {
   actasCambioJefe: ['inventario'],
   reparacionesDependencia: ['reparaciones-dependencia'],
   entregasElementos: ['entregas-elementos'],
+  elementosDisponibles: ['elementos-disponibles', 'entregas-elementos'],
   feriados: ['licencias'],
   novedadesDelegaciones: ['novedades-delegaciones', 'guardias'],
 };

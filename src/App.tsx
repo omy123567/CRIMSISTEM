@@ -2639,7 +2639,7 @@ export default function App() {
             updatedAt: new Date().toISOString(),
           };
           await db.elementosDisponibles.put(updatedStock);
-          await saveItemToServer('elementosDisponibles', updatedStock).catch(() => {});
+          await saveItemToServer('elementosDisponibles', updatedStock);
           setElementosDisponiblesList((prev) =>
             prev.map((x) => (x.id === updatedStock.id ? updatedStock : x))
           );
@@ -2685,7 +2685,7 @@ export default function App() {
           updatedAt: new Date().toISOString(),
         };
         await db.elementosDisponibles.put(updatedStock);
-        await saveItemToServer('elementosDisponibles', updatedStock).catch(() => {});
+        await saveItemToServer('elementosDisponibles', updatedStock);
         setElementosDisponiblesList((prev) =>
           prev.map((x) => (x.id === updatedStock.id ? updatedStock : x))
         );
@@ -2711,7 +2711,7 @@ export default function App() {
       creadoPorUsuario: item.creadoPorUsuario || currentUser?.apellidoYNombre || currentUser?.username,
     };
     await db.elementosDisponibles.put(entity);
-    await saveItemToServer('elementosDisponibles', entity).catch(() => {});
+    await saveItemToServer('elementosDisponibles', entity);
     setElementosDisponiblesList((prev) => {
       const idx = prev.findIndex((e) => e.id === entity.id);
       if (idx >= 0) {
@@ -2734,7 +2734,7 @@ export default function App() {
     if (!verificarPermisoEliminar()) return;
     const target = elementosDisponiblesList.find((e) => e.id === id);
     await db.elementosDisponibles.delete(id);
-    await deleteItemFromServer('elementosDisponibles', id).catch(() => {});
+    await deleteItemFromServer('elementosDisponibles', id);
     setElementosDisponiblesList((prev) => prev.filter((e) => e.id !== id));
     await registrarAuditoria({
       currentUser: currentUser || undefined,
