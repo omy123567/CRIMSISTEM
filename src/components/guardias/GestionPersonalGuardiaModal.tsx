@@ -8,7 +8,7 @@ import {
   LicenciaPolicial,
 } from '../../types/police';
 import { getLicenciaActivaPersonal, formatFechaDisplay } from '../../services/licenciaService';
-import { X, Users, Plus, Trash2, CheckCircle2, Sparkles, Shield, UserCheck, Calendar } from 'lucide-react';
+import { X, Users, Plus, Trash2, CheckCircle2, Sparkles, Shield, UserCheck, Calendar, ArrowUp, ArrowDown } from 'lucide-react';
 import { SearchableSelect } from '../common/SearchableSelect';
 import { dedupeStringList, normalizeCompareText } from '../../utils/personalCatalogUtils';
 import { readStoredGroupOrder, sortGruposByOrder } from './OrdenGruposGuardiaModal';
@@ -76,6 +76,24 @@ export const GestionPersonalGuardiaModal: React.FC<GestionPersonalGuardiaModalPr
 
   const handleRemove = (id: string) => {
     setFunciones((prev) => prev.filter((f) => f.id !== id));
+  };
+
+  const handleMove = (index: number, direction: -1 | 1) => {
+    setFunciones((prev) => {
+      const target = index + direction;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const temp = next[index];
+      next[index] = next[target];
+      next[target] = temp;
+      return next;
+    });
+  };
+
+  const handleToggleFirma = (id: string) => {
+    setFunciones((prev) =>
+      prev.map((f) => (f.id === id ? { ...f, firmaParte: !f.firmaParte } : f))
+    );
   };
 
   const handleAdd = () => {
@@ -315,17 +333,19 @@ export const GestionPersonalGuardiaModal: React.FC<GestionPersonalGuardiaModalPr
 
             {/* Encabezados de columnas */}
             <div className="hidden sm:grid sm:grid-cols-12 gap-2 text-[11px] font-bold text-slate-600 px-1">
-              <div className={habilitarFuncionAdicional ? 'col-span-4' : 'col-span-5'}>Personal / Efectivo Policial</div>
-              <div className={habilitarFuncionAdicional ? 'col-span-4' : 'col-span-6'}>Función Principal *</div>
+              <div className="col-span-1 text-center">Orden</div>
+              <div className={habilitarFuncionAdicional ? 'col-span-3' : 'col-span-4'}>Personal / Efectivo Policial</div>
+              <div className={habilitarFuncionAdicional ? 'col-span-3' : 'col-span-5'}>Función Principal *</div>
               {habilitarFuncionAdicional && (
                 <div className="col-span-3">Función Adicional</div>
               )}
+              <div className="col-span-1 text-center">Firma</div>
               <div className="col-span-1 text-center">Acción</div>
             </div>
 
             {/* Filas */}
             <div className="space-y-2.5">
-              {funciones.map((f) => {
+              {funciones.map((f, idx) => {
                 const condRow = f.personalNombre
                   ? getLicenciaActivaPersonal(
                       f.personalNombre,
@@ -338,11 +358,36 @@ export const GestionPersonalGuardiaModal: React.FC<GestionPersonalGuardiaModalPr
                 <div
                   key={f.id}
                   className={`grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 border rounded-xl shadow-2xs items-center ${
-                    condRow ? 'bg-amber-50/70 border-amber-300' : 'bg-white border-slate-200'
+                    condRow ? 'bg-amber-50/70 border-amber-300' : f.firmaParte ? 'bg-blue-50/50 border-blue-300' : 'bg-white border-slate-200'
                   }`}
                 >
+                  {/* Orden */}
+                  <div className="sm:col-span-1 flex items-center justify-start sm:justify-center gap-0.5">
+                    <span className="text-[10px] font-mono font-bold text-slate-400 mr-0.5">{idx + 1}°</span>
+                    <div className="flex sm:flex-col gap-0.5">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleMove(idx, -1)}
+                        className="p-0.5 rounded text-slate-500 hover:text-blue-900 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                        title="Subir en el orden"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === funciones.length - 1}
+                        onClick={() => handleMove(idx, 1)}
+                        className="p-0.5 rounded text-slate-500 hover:text-blue-900 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                        title="Bajar en el orden"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Efectivo */}
-                  <div className={habilitarFuncionAdicional ? 'sm:col-span-4' : 'sm:col-span-5'}>
+                  <div className={habilitarFuncionAdicional ? 'sm:col-span-3' : 'sm:col-span-4'}>
                     <label className="block sm:hidden text-[10px] font-bold text-slate-500 mb-0.5">
                       Efectivo
                     </label>
@@ -371,7 +416,7 @@ export const GestionPersonalGuardiaModal: React.FC<GestionPersonalGuardiaModalPr
                   </div>
 
                   {/* Función 1 */}
-                  <div className={habilitarFuncionAdicional ? 'sm:col-span-4' : 'sm:col-span-6'}>
+                  <div className={habilitarFuncionAdicional ? 'sm:col-span-3' : 'sm:col-span-5'}>
                     <label className="block sm:hidden text-[10px] font-bold text-slate-500 mb-0.5">
                       Función Principal
                     </label>
@@ -413,6 +458,22 @@ export const GestionPersonalGuardiaModal: React.FC<GestionPersonalGuardiaModalPr
                       </datalist>
                     </div>
                   )}
+
+                  {/* Firma */}
+                  <div className="sm:col-span-1 flex items-center justify-start sm:justify-center gap-1.5">
+                    <label
+                      className="inline-flex items-center gap-1 cursor-pointer select-none"
+                      title="Marcar si este efectivo firmará el Parte de Novedades"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(f.firmaParte)}
+                        onChange={() => handleToggleFirma(f.id)}
+                        className="w-4 h-4 text-blue-900 rounded border-slate-300 cursor-pointer"
+                      />
+                      <span className="sm:hidden text-[11px] font-semibold text-slate-700">Firma el parte</span>
+                    </label>
+                  </div>
 
                   {/* Eliminar */}
                   <div className="sm:col-span-1 flex justify-end sm:justify-center">

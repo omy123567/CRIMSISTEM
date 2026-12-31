@@ -689,37 +689,141 @@ function buildParteGuardiaPdfDoc(
     });
   }
 
-  // Firma oficial del Oficial de Servicio / Oficial de Guardia (Ubicada a la derecha y responsive al ancho de página)
+  // Bloque de firma(s): si se marcaron efectivos con "firmaParte", mostrar sus firmas; sino bloque genérico
   const incluirFirma =
     opts.incluirFirmaOficial !== false &&
     opts.incluirFirmaJefe !== false &&
     sec?.firmaOficial !== false &&
     sec?.firmaJefe !== false;
   if (incluirFirma) {
-    if (currentY > pageHeight - 45) {
-      doc.addPage();
-      currentY = 40;
+    const firmantesParte = (parte.funcionesPersonal || []).filter(
+      (f) => f.firmaParte && f.personalNombre && f.personalNombre.trim().length > 0
+    );
+
+    if (firmantesParte.length === 0) {
+      if (currentY > pageHeight - 45) {
+        doc.addPage();
+        currentY = 40;
+      }
+      const rightMargin = pageWidth - 20;
+      const signWidth = 76;
+      const signLeftX = rightMargin - signWidth;
+      const signCenterX = signLeftX + signWidth / 2;
+
+      doc.setDrawColor(50, 60, 75);
+      doc.setLineWidth(0.4);
+      doc.line(signLeftX, currentY + 14, rightMargin, currentY + 14);
+
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(30, 41, 59);
+      doc.text('OFICIAL DE SERVICIO / OFICIAL DE GUARDIA', signCenterX, currentY + 18, { align: 'center' });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.text('Firma, Aclaración y Sello Oficial', signCenterX, currentY + 22, { align: 'center' });
+    } else if (firmantesParte.length === 1) {
+      if (currentY > pageHeight - 48) {
+        doc.addPage();
+        currentY = 40;
+      }
+      const fm = firmantesParte[0];
+      const cargo = fm.funcionSecundaria
+        ? `${fm.funcion} / ${fm.funcionSecundaria}`
+        : fm.funcion || 'Firma del Parte';
+      const rightMargin = pageWidth - 20;
+      const signWidth = 82;
+      const signLeftX = rightMargin - signWidth;
+      const signCenterX = signLeftX + signWidth / 2;
+
+      doc.setDrawColor(50, 60, 75);
+      doc.setLineWidth(0.4);
+      doc.line(signLeftX, currentY + 14, rightMargin, currentY + 14);
+
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text(fm.personalNombre.toUpperCase(), signCenterX, currentY + 18, {
+        align: 'center',
+        maxWidth: signWidth,
+      });
+      doc.setFontSize(7.3);
+      doc.setTextColor(30, 41, 59);
+      doc.text(cargo.toUpperCase(), signCenterX, currentY + 22, {
+        align: 'center',
+        maxWidth: signWidth,
+      });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7);
+      doc.setTextColor(71, 85, 105);
+      doc.text('Firma, Aclaración y Sello Oficial', signCenterX, currentY + 25.5, { align: 'center' });
+    } else {
+      const cols = Math.min(3, firmantesParte.length);
+      const marginX = 16;
+      const usableWidth = pageWidth - marginX * 2;
+      const gap = 8;
+      const signWidth = Math.min(76, (usableWidth - gap * (cols - 1)) / cols);
+      const rowHeight = 32;
+
+      for (let i = 0; i < firmantesParte.length; i += cols) {
+        if (currentY > pageHeight - 44) {
+          doc.addPage();
+          currentY = 30;
+        }
+        const rowItems = firmantesParte.slice(i, i + cols);
+        const totalRowW = rowItems.length * signWidth + (rowItems.length - 1) * gap;
+        const startX = (pageWidth - totalRowW) / 2;
+
+        rowItems.forEach((fm, idxInRow) => {
+          const leftX = startX + idxInRow * (signWidth + gap);
+          const centerX = leftX + signWidth / 2;
+          const cargo = fm.funcionSecundaria
+            ? `${fm.funcion} / ${fm.funcionSecundaria}`
+            : fm.funcion || 'Firma del Parte';
+
+          doc.setDrawColor(50, 60, 75);
+          doc.setLineWidth(0.4);
+          doc.line(leftX, currentY + 14, leftX + signWidth, currentY + 14);
+
+          doc.setFontSize(7.5);
+          doc.setFont('helvetica', 'bold');
+          doc.setTextColor(15, 23, 42);
+          doc.text(fm.personalNombre.toUpperCase(), centerX, currentY + 18, {
+            align: 'center',
+            maxWidth: signWidth,
+          });
+          doc.setFontSize(6.8);
+          doc.setTextColor(30, 41, 59);
+          doc.text(cargo.toUpperCase(), centerX, currentY + 21.8, {
+            align: 'center',
+            maxWidth: signWidth,
+          });
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(6.5);
+          doc.setTextColor(71, 85, 105);
+          doc.text('Firma, Aclaración y Sello', centerX, currentY + 25.2, { align: 'center' });
+        });
+
+        currentY += rowHeight;
+      }
     }
-    const rightMargin = pageWidth - 20;
-    const signWidth = 76;
-    const signLeftX = rightMargin - signWidth;
-    const signCenterX = signLeftX + signWidth / 2;
-
-    doc.setDrawColor(50, 60, 75);
-    doc.setLineWidth(0.4);
-    doc.line(signLeftX, currentY + 14, rightMargin, currentY + 14);
-
-    doc.setFontSize(8);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(30, 41, 59);
-    doc.text('OFICIAL DE SERVICIO / OFICIAL DE GUARDIA', signCenterX, currentY + 18, { align: 'center' });
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.text('Firma, Aclaración y Sello Oficial', signCenterX, currentY + 22, { align: 'center' });
   }
 
   drawPoliceFooter(doc, config);
   return doc;
+}
+
+/**
+ * Devuelve los bytes Uint8Array del Parte de Novedades de Guardia para vista previa
+ * directa en canvas sin depender de fetch() sobre URLs blob:.
+ */
+export function generarPdfParteGuardiaBytes(
+  parte: ParteNovedadesGuardia,
+  config: ConfiguracionSistema,
+  opts?: OpcionesPdfParte
+): Uint8Array {
+  const doc = buildParteGuardiaPdfDoc(parte, config, opts || {});
+  const arr = doc.output('arraybuffer');
+  return new Uint8Array(arr);
 }
 
 /**
@@ -746,7 +850,7 @@ export function generarPdfParteGuardia(
   if (opts.orientacion || opts.tamano || opts.secciones) {
     const doc = buildParteGuardiaPdfDoc(parte, config, opts);
     doc.save(filename);
-    return doc.output('bloburl').toString();
+    return '';
   }
 
   requestPdfExport({

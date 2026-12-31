@@ -29,6 +29,9 @@ import {
   Lock,
   UserCheck,
   ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  PenTool,
 } from 'lucide-react';
 import { db } from '../../db/database';
 import { SearchableSelect } from '../common/SearchableSelect';
@@ -249,8 +252,9 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
     });
   }, [personalList, selectedDelegacionId, grupoSeleccionadoObj]);
 
-  // Búsqueda individual por DNI, apellido o jerarquía (por defecto busca en todo el personal)
+  // Búsqueda individual por DNI, apellido o jerarquía (con filtro por grupo de guardia)
   const [agregarDeOtroGrupo, setAgregarDeOtroGrupo] = useState(true);
+  const [filtroGrupoIndividual, setFiltroGrupoIndividual] = useState<string>('__ALL__');
   const [incluirAdministrativos, setIncluirAdministrativos] = useState(false);
   const [avisoIndividual, setAvisoIndividual] = useState<string | null>(null);
   const [habilitarForenses, setHabilitarForenses] = useState(() => {
@@ -315,6 +319,69 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
     return combined;
   }, [agregarDeOtroGrupo, personalOtrosGrupos, personalDelegacionYGrupo, incluirAdministrativos, personalAdministrativoDelegacion]);
 
+  // Resolver el nombre del grupo de guardia al que pertenece cada efectivo
+  const getNombreGrupoPersonal = (p: Personal): string => {
+    const grupoPorMiembro = gruposList.find(
+      (g) => g.personalIds?.includes(p.id) || g.nombre === p.seccionGrupo || g.id === p.seccionGrupo
+    );
+    if (grupoPorMiembro) return grupoPorMiembro.nombre;
+    if (p.seccionGrupo?.trim()) return p.seccionGrupo.trim();
+    if (esPersonalAdministrativo(p)) return 'Administrativos';
+    return 'Sin grupo asignado';
+  };
+
+  // Resumen de grupos y su nómina para el selector de "+ Cargar Efectivo de Forma Individual"
+  const gruposIndividualResumen = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of personalList) {
+      const grp = getNombreGrupoPersonal(p);
+      map.set(grp, (map.get(grp) || 0) + 1);
+    }
+    const rawNames = Array.from(map.keys()).filter(
+      (k) => k !== 'Administrativos' && k !== 'Sin grupo asignado'
+    );
+    const ordered = sortGroupNamesByOrder(rawNames, groupOrder);
+    if (map.has('Administrativos')) ordered.push('Administrativos');
+    if (map.has('Sin grupo asignado')) ordered.push('Sin grupo asignado');
+    return ordered.map((nombre) => ({ nombre, count: map.get(nombre) || 0 }));
+  }, [personalList, gruposList, groupOrder]);
+
+  // Opciones agrupadas por Grupo de Guardia para el buscador individual
+  const opcionesEfectivosAgrupadas = useMemo(() => {
+    const pool =
+      filtroGrupoIndividual === '__ALL__'
+        ? personalList
+        : personalList.filter((p) => getNombreGrupoPersonal(p) === filtroGrupoIndividual);
+
+    const orderNames = gruposIndividualResumen.map((g) => g.nombre);
+    const sorted = [...pool].sort((a, b) => {
+      const ga = getNombreGrupoPersonal(a);
+      const gb = getNombreGrupoPersonal(b);
+      const ia = orderNames.indexOf(ga);
+      const ib = orderNames.indexOf(gb);
+      if (ia !== ib) return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+      return `${a.apellidoYNombre}`.localeCompare(`${b.apellidoYNombre}`, 'es');
+    });
+
+    return sorted.map((p) => {
+      const grpName = getNombreGrupoPersonal(p);
+      const condOpt = getLicenciaActivaPersonal(
+        p.id,
+        formData.fechaInicio,
+        licenciasPoliciales,
+        personalList
+      );
+      const esAdm = esPersonalAdministrativo(p);
+      return {
+        value: `${p.jerarquia} ${p.apellidoYNombre}`,
+        label: `${p.jerarquia} ${p.apellidoYNombre}`,
+        sublabel: `DNI ${p.dni || 's/d'} • ${grpName}${esAdm && grpName !== 'Administrativos' ? ' • Admin.' : ''}${p.plaza ? ` • ${p.plaza}` : ''}`,
+        badge: condOpt ? `LICENCIA: ${condOpt.tipoLicencia}` : undefined,
+        group: grpName,
+      };
+    });
+  }, [personalList, gruposList, filtroGrupoIndividual, gruposIndividualResumen, formData.fechaInicio, licenciasPoliciales]);
+
   const handleSumarAdministrativos = () => {
     if (personalAdministrativoDelegacion.length === 0) return;
     setFormData((prev) => {
@@ -357,7 +424,7 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
   }, [personalList, selectedDelegacionId, formData.fechaInicio, licenciasPoliciales]);
 
   // Asignar nueva función / carga individual por DNI, apellido o jerarquía
-  const [nuevaFuncion, setNuevaFuncion] = useState({ funcion: '', personalNombre: '' });
+  const [nuevaFuncion, setNuevaFuncion] = useState({ funcion: '', personalNombre: '', firmaParte: false });
 
   const handleAddFuncion = () => {
     const raw = nuevaFuncion.personalNombre.trim();
@@ -404,10 +471,11 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
           funcion: fnLimpia,
           personalNombre: resolvedNombre,
           personalId: resolvedId,
+          firmaParte: nuevaFuncion.firmaParte,
         },
       ],
     }));
-    setNuevaFuncion({ funcion: '', personalNombre: '' });
+    setNuevaFuncion({ funcion: '', personalNombre: '', firmaParte: false });
     setAvisoIndividual(null);
   };
 
@@ -416,6 +484,26 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
       ...prev,
       funcionesPersonal: prev.funcionesPersonal.filter((f) => f.id !== id),
     }));
+  };
+
+  const handleMoveFuncion = (index: number, direction: -1 | 1) => {
+    setFormData((prev) => {
+      const target = index + direction;
+      if (target < 0 || target >= prev.funcionesPersonal.length) return prev;
+      const list = [...prev.funcionesPersonal];
+      const temp = list[index];
+      list[index] = list[target];
+      list[target] = temp;
+      return { ...prev, funcionesPersonal: list };
+    });
+  };
+
+  const handleToggleFirmaFuncion = (index: number) => {
+    setFormData((prev) => {
+      const list = [...prev.funcionesPersonal];
+      list[index] = { ...list[index], firmaParte: !list[index].firmaParte };
+      return { ...prev, funcionesPersonal: list };
+    });
   };
 
   const cargarNominaDeGrupo = (grupoNombre: string) => {
@@ -848,8 +936,10 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
             {/* Filas de Funciones asignadas */}
             <div className="space-y-2">
               <div className="hidden sm:grid sm:grid-cols-12 gap-2 text-[10px] font-bold text-slate-500 uppercase px-1">
-                <div className="col-span-6">Efectivo Policial</div>
-                <div className="col-span-5">Función *</div>
+                <div className="col-span-1 text-center">Orden</div>
+                <div className="col-span-5">Efectivo Policial</div>
+                <div className="col-span-4">Función *</div>
+                <div className="col-span-1 text-center">Firma</div>
                 <div className="col-span-1 text-center">Acción</div>
               </div>
 
@@ -863,8 +953,45 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
                     )
                   : null;
                 return (
-                <div key={f.id} className={`grid grid-cols-1 sm:grid-cols-12 gap-2 p-2 rounded-xl border shadow-2xs items-center ${condRow ? 'bg-amber-50/70 border-amber-300' : 'bg-white border-slate-200'}`}>
-                  <div className="sm:col-span-6">
+                <div
+                  key={f.id}
+                  className={`grid grid-cols-1 sm:grid-cols-12 gap-2 p-2 rounded-xl border shadow-2xs items-center ${
+                    condRow
+                      ? 'bg-amber-50/70 border-amber-300'
+                      : f.firmaParte
+                      ? 'bg-blue-50/50 border-blue-300'
+                      : 'bg-white border-slate-200'
+                  }`}
+                >
+                  {/* Orden con flechas */}
+                  <div className="sm:col-span-1 flex items-center justify-start sm:justify-center gap-0.5">
+                    <span className="text-[10px] font-mono font-bold text-slate-400 mr-0.5">
+                      {idx + 1}°
+                    </span>
+                    <div className="flex sm:flex-col gap-0.5">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleMoveFuncion(idx, -1)}
+                        className="p-0.5 rounded text-slate-500 hover:text-blue-900 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                        title="Subir en el orden"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === formData.funcionesPersonal.length - 1}
+                        onClick={() => handleMoveFuncion(idx, 1)}
+                        className="p-0.5 rounded text-slate-500 hover:text-blue-900 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                        title="Bajar en el orden"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Efectivo */}
+                  <div className="sm:col-span-5">
                     <input
                       type="text"
                       list="catalogo-efectivos-guardia-filtrado"
@@ -885,7 +1012,8 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
                     )}
                   </div>
 
-                  <div className="sm:col-span-5">
+                  {/* Función */}
+                  <div className="sm:col-span-4">
                     <SearchableSelect
                       size="sm"
                       allowCustom={true}
@@ -902,6 +1030,25 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
                     />
                   </div>
 
+                  {/* Check firma el parte */}
+                  <div className="sm:col-span-1 flex items-center justify-start sm:justify-center">
+                    <label
+                      className="inline-flex items-center gap-1.5 cursor-pointer select-none"
+                      title="Marcar si este efectivo firmará el Parte de Novedades"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(f.firmaParte)}
+                        onChange={() => handleToggleFirmaFuncion(idx)}
+                        className="w-4 h-4 text-blue-900 rounded border-slate-300 cursor-pointer"
+                      />
+                      <span className="sm:hidden text-[11px] font-semibold text-slate-700">
+                        Firma el parte
+                      </span>
+                    </label>
+                  </div>
+
+                  {/* Eliminar */}
                   <div className="sm:col-span-1 flex justify-end sm:justify-center">
                     <button
                       type="button"
@@ -915,10 +1062,36 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
                 </div>
                 );
               })}
+
+              {/* Resumen de firmantes seleccionados */}
+              {(() => {
+                const firmantes = formData.funcionesPersonal.filter(
+                  (f) => f.firmaParte && f.personalNombre.trim()
+                );
+                return (
+                  <div className={`px-3 py-1.5 rounded-lg border text-[11px] flex items-center gap-2 ${
+                    firmantes.length > 0
+                      ? 'bg-blue-50 border-blue-200 text-blue-950 font-semibold'
+                      : 'bg-white border-slate-200 text-slate-500'
+                  }`}>
+                    <PenTool className={`w-3.5 h-3.5 shrink-0 ${firmantes.length > 0 ? 'text-blue-800' : 'text-slate-400'}`} />
+                    {firmantes.length > 0 ? (
+                      <span>
+                        Firmará{firmantes.length > 1 ? 'n' : ''} el parte ({firmantes.length}):{' '}
+                        <strong>{firmantes.map((x) => x.personalNombre).join('  •  ')}</strong>
+                      </span>
+                    ) : (
+                      <span>
+                        Marque la casilla <strong>Firma</strong> para indicar quién firmará el parte (si no marca ninguno, se imprimirá el bloque genérico de Oficial de Servicio / Oficial de Guardia).
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
-            {/* Carga individual de efectivo (por DNI, apellido o jerarquía) */}
-            <div className="pt-3 border-t border-slate-200 space-y-2">
+            {/* Carga individual de efectivo (por DNI, apellido o jerarquía) agrupada por grupo de guardia */}
+            <div className="pt-3 border-t border-slate-200 space-y-2.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
@@ -926,37 +1099,35 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
                     <span>+ Cargar Efectivo de Forma Individual</span>
                   </span>
                   <span className="text-[11px] text-slate-500">
-                    Busque e ingrese el efectivo por <strong>DNI</strong>, <strong>apellido</strong> o <strong>jerarquía</strong>.
+                    Filtre por <strong>Grupo de Guardia</strong> para ver su nómina, o busque por <strong>DNI</strong>, <strong>apellido</strong> o <strong>jerarquía</strong>.
                   </span>
                 </div>
-                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] font-semibold self-start sm:self-auto">
-                  <button
-                    type="button"
-                    onClick={() => setAgregarDeOtroGrupo(true)}
-                    className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
-                      agregarDeOtroGrupo
-                        ? 'bg-blue-900 text-white'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
+                <div className="flex items-center gap-1.5">
+                  <label className="text-[10px] font-bold text-slate-600 uppercase shrink-0">
+                    Grupo:
+                  </label>
+                  <select
+                    value={filtroGrupoIndividual}
+                    onChange={(e) => {
+                      setFiltroGrupoIndividual(e.target.value);
+                      setAgregarDeOtroGrupo(e.target.value !== formData.grupoGuardia);
+                    }}
+                    className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 cursor-pointer"
                   >
-                    Todo el personal ({personalList.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAgregarDeOtroGrupo(false)}
-                    className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
-                      !agregarDeOtroGrupo
-                        ? 'bg-blue-900 text-white'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    Solo {formData.grupoGuardia} ({personalDelegacionYGrupo.length})
-                  </button>
+                    <option value="__ALL__">
+                      Todos los grupos ({personalList.length} efectivos)
+                    </option>
+                    {gruposIndividualResumen.map((g) => (
+                      <option key={g.nombre} value={g.nombre}>
+                        {g.nombre} ({g.count} {g.count === 1 ? 'efectivo' : 'efectivos'})
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-start">
-                <div className="sm:col-span-6">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                <div className="sm:col-span-5">
                   <SearchableSelect
                     size="sm"
                     allowCustom={true}
@@ -965,21 +1136,7 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
                       setNuevaFuncion({ ...nuevaFuncion, personalNombre: val });
                       if (avisoIndividual) setAvisoIndividual(null);
                     }}
-                    options={efectivosDisponibles.map((p) => {
-                      const condOpt = getLicenciaActivaPersonal(
-                        p.id,
-                        formData.fechaInicio,
-                        licenciasPoliciales,
-                        personalList
-                      );
-                      const esAdm = esPersonalAdministrativo(p);
-                      return {
-                        value: `${p.jerarquia} ${p.apellidoYNombre}`,
-                        label: `${p.jerarquia} ${p.apellidoYNombre}`,
-                        sublabel: `DNI ${p.dni || 's/d'} • ${p.seccionGrupo || 'Sin grupo'}${esAdm ? ' • Admin.' : ''}${p.plaza ? ` • ${p.plaza}` : ''}`,
-                        badge: condOpt ? `LICENCIA: ${condOpt.tipoLicencia}` : undefined,
-                      };
-                    })}
+                    options={opcionesEfectivosAgrupadas}
                     placeholder="Buscar por DNI, apellido o jerarquía..."
                   />
                 </div>
@@ -994,6 +1151,22 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
                     addOptionLabel="Guardar función en catálogo"
                     placeholder="Función (opcional)..."
                   />
+                </div>
+                <div className="sm:col-span-1 flex items-center justify-start sm:justify-center">
+                  <label
+                    className="inline-flex items-center gap-1 cursor-pointer select-none text-[11px] font-semibold text-slate-700"
+                    title="Marcar si firmará el Parte de Novedades"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={nuevaFuncion.firmaParte}
+                      onChange={(e) =>
+                        setNuevaFuncion({ ...nuevaFuncion, firmaParte: e.target.checked })
+                      }
+                      className="w-4 h-4 text-blue-900 rounded border-slate-300 cursor-pointer"
+                    />
+                    <span className="sm:hidden">Firma</span>
+                  </label>
                 </div>
                 <div className="sm:col-span-2">
                   <button
@@ -1018,7 +1191,7 @@ export const ParteGuardiaModal: React.FC<ParteGuardiaModalProps> = ({
             <datalist id="catalogo-efectivos-guardia-filtrado">
               {efectivosDisponibles.map((p) => (
                 <option key={p.id} value={`${p.jerarquia} ${p.apellidoYNombre}`}>
-                  {`DNI ${p.dni || 's/d'} - ${p.seccionGrupo || 'Sin grupo'}`}
+                  {`DNI ${p.dni || 's/d'} - ${getNombreGrupoPersonal(p)}`}
                 </option>
               ))}
             </datalist>

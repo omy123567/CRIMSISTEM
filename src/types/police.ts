@@ -542,6 +542,7 @@ export interface AsignacionFuncionGuardia {
   funcionSecundaria?: string; // Función secundaria opcional (ej: "Chofer", "Fotógrafo", "Perito Auxiliar")
   personalNombre: string;
   personalId?: string;
+  firmaParte?: boolean; // Si está marcado, este efectivo firma el Parte de Novedades
 }
 
 export interface MovilAfectadoGuardia {

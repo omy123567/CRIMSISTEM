@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useId } from 'react';
 import { Search, ChevronDown, Check, X, Plus, BookmarkPlus } from 'lucide-react';
 
 export interface SearchableOption {
@@ -6,7 +6,10 @@ export interface SearchableOption {
   label: string;
   sublabel?: string;
   badge?: string;
+  group?: string;
 }
+
+const SEARCHABLE_OPEN_EVENT = 'sispol:searchable-select-open';
 
 interface SearchableSelectProps {
   label?: string;
@@ -50,11 +53,39 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   id,
   icon,
 }) => {
+  const instanceId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [isFiltering, setIsFiltering] = useState(false);
   const [savingNew, setSavingNew] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const openPopover = () => {
+    setIsOpen(true);
+    window.dispatchEvent(new CustomEvent(SEARCHABLE_OPEN_EVENT, { detail: instanceId }));
+  };
+
+  const closePopover = (restoreSelected = true) => {
+    setIsOpen(false);
+    setIsFiltering(false);
+    if (restoreSelected) {
+      if (!allowCustom) {
+        const match = normalizedOptions.find(
+          (o) =>
+            normalizeSearch(o.label) === normalizeSearch(query) ||
+            o.value === value
+        );
+        if (match && normalizeSearch(match.label) === normalizeSearch(query)) {
+          onChange(match.value);
+          setQuery(match.label);
+        } else {
+          setQuery(selectedLabel);
+        }
+      } else if (query !== selectedLabel) {
+        onChange(query);
+      }
+    }
+  };
 
   // Normalizar opciones y evitar duplicados por value
   const normalizedOptions: SearchableOption[] = useMemo(() => {
@@ -94,9 +125,32 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
       (opt) =>
         normalizeSearch(opt.label).includes(q) ||
         normalizeSearch(opt.sublabel).includes(q) ||
-        normalizeSearch(opt.badge).includes(q)
+        normalizeSearch(opt.badge).includes(q) ||
+        normalizeSearch(opt.group).includes(q)
     );
   }, [normalizedOptions, query, isFiltering]);
+
+  const hasGroups = useMemo(
+    () => filteredOptions.some((opt) => Boolean(opt.group)),
+    [filteredOptions]
+  );
+
+  const groupedSections = useMemo(() => {
+    if (!hasGroups) {
+      return [{ groupName: '', items: filteredOptions }];
+    }
+    const order: string[] = [];
+    const map = new Map<string, SearchableOption[]>();
+    for (const opt of filteredOptions) {
+      const g = opt.group || 'Otros';
+      if (!map.has(g)) {
+        map.set(g, []);
+        order.push(g);
+      }
+      map.get(g)!.push(opt);
+    }
+    return order.map((g) => ({ groupName: g, items: map.get(g)! }));
+  }, [filteredOptions, hasGroups]);
 
   const exactOptionExists = useMemo(() => {
     const q = normalizeSearch(query);
@@ -106,33 +160,38 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     );
   }, [normalizedOptions, query]);
 
-  // Click outside listener
+  // Cerrar si se abre otro SearchableSelect en la pantalla
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+    const handleOtherOpen = (e: Event) => {
+      const ce = e as CustomEvent<string>;
+      if (ce.detail !== instanceId && isOpen) {
         setIsOpen(false);
         setIsFiltering(false);
         if (!allowCustom) {
-          const match = normalizedOptions.find(
-            (o) =>
-              normalizeSearch(o.label) === normalizeSearch(query) ||
-              o.value === value
-          );
-          if (match && normalizeSearch(match.label) === normalizeSearch(query)) {
-            onChange(match.value);
-            setQuery(match.label);
-          } else {
-            setQuery(selectedLabel);
-          }
-        } else if (query !== selectedLabel) {
-          onChange(query);
+          setQuery(selectedLabel);
         }
       }
     };
+    window.addEventListener(SEARCHABLE_OPEN_EVENT, handleOtherOpen);
+    return () => window.removeEventListener(SEARCHABLE_OPEN_EVENT, handleOtherOpen);
+  }, [instanceId, isOpen, allowCustom, selectedLabel]);
 
+  // Click/pointer outside listener
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent | PointerEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        if (!isOpen) return;
+        closePopover(true);
+      }
+    };
+
+    document.addEventListener('pointerdown', handleClickOutside);
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [query, value, selectedLabel, allowCustom, normalizedOptions, onChange]);
+    return () => {
+      document.removeEventListener('pointerdown', handleClickOutside);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isOpen, query, value, selectedLabel, allowCustom, normalizedOptions, onChange]);
 
   const handleSelect = (optionValue: string, optionLabel: string) => {
     onChange(optionValue);
@@ -160,23 +219,26 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     const val = e.target.value;
     setQuery(val);
     setIsFiltering(true);
-    setIsOpen(true);
+    openPopover();
     if (allowCustom) {
       onChange(val);
     }
   };
 
   const handleFocus = () => {
-    setIsOpen(true);
+    openPopover();
     // Permitir ver todas las opciones si el usuario abre el selector
     setIsFiltering(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
       setIsOpen(false);
       setIsFiltering(false);
       setQuery(selectedLabel);
+      inputRef.current?.blur();
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (filteredOptions.length > 0) {
@@ -187,7 +249,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         setIsOpen(false);
       }
     } else if (e.key === 'ArrowDown' && !isOpen) {
-      setIsOpen(true);
+      openPopover();
     }
   };
 
@@ -196,7 +258,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     onChange('');
     setQuery('');
     setIsFiltering(false);
-    setIsOpen(true);
+    openPopover();
     inputRef.current?.focus();
   };
 
@@ -258,14 +320,17 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
             type="button"
             disabled={disabled}
             onClick={() => {
-              const next = !isOpen;
-              setIsOpen(next);
-              if (next) {
+              if (isOpen) {
+                setIsOpen(false);
+                setIsFiltering(false);
+              } else {
+                openPopover();
                 setIsFiltering(false);
                 inputRef.current?.focus();
               }
             }}
             className="p-1 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
+            title={isOpen ? 'Cerrar opciones' : 'Abrir opciones'}
             tabIndex={-1}
           >
             <ChevronDown
@@ -283,12 +348,24 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
       {/* Popover con Opciones Filtradas */}
       {isOpen && !disabled && (
-        <div className="absolute z-50 mt-1 w-full min-w-[220px] bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 max-h-64 overflow-y-auto animate-in fade-in duration-100">
-          <div className="px-2.5 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between border-b border-slate-100 mb-1">
+        <div className="absolute z-50 mt-1 w-full min-w-[240px] bg-white rounded-xl shadow-xl border border-slate-200 max-h-72 overflow-y-auto animate-in fade-in duration-100">
+          <div className="sticky top-0 z-10 bg-white px-2.5 py-1.5 text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between gap-2 border-b border-slate-200">
             <span>
               {isFiltering ? `Coincidencias (${filteredOptions.length})` : `Opciones (${filteredOptions.length})`}
             </span>
-            <span className="text-slate-400">Escriba para filtrar</span>
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false);
+                setIsFiltering(false);
+                inputRef.current?.blur();
+              }}
+              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] normal-case cursor-pointer transition-colors"
+              title="Cerrar lista de opciones"
+            >
+              <X className="w-3 h-3" />
+              <span>Cerrar</span>
+            </button>
           </div>
 
           {onAddOption && query.trim() && !exactOptionExists && (
@@ -326,50 +403,64 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
               )}
             </div>
           ) : (
-            <div className="space-y-0.5 px-1">
-              {filteredOptions.map((opt) => {
-                const isSelected = opt.value === value || opt.label === value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => handleSelect(opt.value, opt.label)}
-                    className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-blue-900 text-white font-bold'
-                        : 'text-slate-700 hover:bg-blue-50/70 hover:text-blue-900'
-                    }`}
-                  >
-                    <div className="flex flex-col min-w-0 pr-2">
-                      <span className="truncate">{opt.label}</span>
-                      {opt.sublabel && (
-                        <span
-                          className={`text-[10px] truncate ${
-                            isSelected ? 'text-blue-200' : 'text-slate-400'
-                          }`}
-                        >
-                          {opt.sublabel}
-                        </span>
-                      )}
+            <div className="py-1 space-y-1">
+              {groupedSections.map((section) => (
+                <div key={section.groupName || '__default__'} className="px-1">
+                  {hasGroups && section.groupName && (
+                    <div className="px-2 py-1 mb-0.5 rounded bg-slate-100 text-[10px] font-extrabold text-blue-950 uppercase tracking-wide flex items-center justify-between">
+                      <span className="truncate">{section.groupName}</span>
+                      <span className="text-[9px] font-semibold text-slate-500 normal-case ml-2 shrink-0">
+                        {section.items.length} {section.items.length === 1 ? 'efectivo' : 'efectivos'}
+                      </span>
                     </div>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      {opt.badge && (
-                        <span
-                          className={`text-[9px] px-1.5 py-0.5 rounded font-semibold ${
+                  )}
+                  <div className="space-y-0.5">
+                    {section.items.map((opt) => {
+                      const isSelected = opt.value === value || opt.label === value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => handleSelect(opt.value, opt.label)}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between transition-colors cursor-pointer ${
                             isSelected
-                              ? 'bg-white/20 text-white'
-                              : 'bg-slate-100 text-slate-600'
+                              ? 'bg-blue-900 text-white font-bold'
+                              : 'text-slate-700 hover:bg-blue-50/70 hover:text-blue-900'
                           }`}
                         >
-                          {opt.badge}
-                        </span>
-                      )}
-                      {isSelected && <Check className="w-3.5 h-3.5" />}
-                    </div>
-                  </button>
-                );
-              })}
+                          <div className="flex flex-col min-w-0 pr-2">
+                            <span className="truncate">{opt.label}</span>
+                            {opt.sublabel && (
+                              <span
+                                className={`text-[10px] truncate ${
+                                  isSelected ? 'text-blue-200' : 'text-slate-400'
+                                }`}
+                              >
+                                {opt.sublabel}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            {opt.badge && (
+                              <span
+                                className={`text-[9px] px-1.5 py-0.5 rounded font-semibold ${
+                                  isSelected
+                                    ? 'bg-white/20 text-white'
+                                    : 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                {opt.badge}
+                              </span>
+                            )}
+                            {isSelected && <Check className="w-3.5 h-3.5" />}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

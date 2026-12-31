@@ -8,10 +8,9 @@ import {
 } from '../../types/police';
 import { getLicenciaActivaPersonal, formatFechaDisplay } from '../../services/licenciaService';
 import { Download, Printer, Plus, Edit2, Trash2, X, Eye, AlertTriangle } from 'lucide-react';
-import { generarPdfParteGuardia } from '../../services/pdfService';
+import { generarPdfParteGuardia, generarPdfParteGuardiaBytes } from '../../services/pdfService';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { ModalOpcionesImpresion, OpcionesImpresion } from '../common/ModalOpcionesImpresion';
-import { PdfCanvasPreview } from '../common/PdfCanvasPreview';
 import {
   esTipoLesionADeterminar,
   getResumenLesionADeterminarIntervencion,
@@ -50,7 +49,7 @@ export const ParteVisualPreview: React.FC<ParteVisualPreviewProps> = ({
     isOpen: boolean;
     interv: IntervencionParte | null;
   }>({ isOpen: false, interv: null });
-  const [pdfPreviewUrl, setPdfPreviewUrl] = React.useState<string | null>(null);
+  const [pdfPreviewBytes, setPdfPreviewBytes] = React.useState<Uint8Array | null>(null);
   const [isOpcionesModalOpen, setIsOpcionesModalOpen] = React.useState<boolean>(false);
 
   const handlePrint = () => {
@@ -58,17 +57,19 @@ export const ParteVisualPreview: React.FC<ParteVisualPreviewProps> = ({
   };
 
   const handleGenerarPdfConOpciones = (opciones: OpcionesImpresion) => {
-    const url = generarPdfParteGuardia(parte, config, {
+    const opts = {
       orientacion: opciones.orientacion,
       tamano: opciones.tamano,
       secciones: opciones.secciones,
       incluirFirmaOficial: opciones.incluirFirmaOficial ?? opciones.incluirFirmaJefe,
-      previewOnly: opciones.esVistaPrevia,
       personalList,
       licenciasPoliciales,
-    });
+    };
     if (opciones.esVistaPrevia) {
-      setPdfPreviewUrl(url);
+      const bytes = generarPdfParteGuardiaBytes(parte, config, opts);
+      setPdfPreviewBytes(bytes);
+    } else {
+      generarPdfParteGuardia(parte, config, { ...opts, previewOnly: false });
     }
   };
 
@@ -691,19 +692,49 @@ export const ParteVisualPreview: React.FC<ParteVisualPreviewProps> = ({
           </div>
         )}
 
-        {/* Firma oficial del Oficial de Servicio / Oficial de Guardia */}
-        <div className="pt-10 pb-2 flex justify-end">
-          <div className="w-72 text-center">
-            <div className="border-t border-slate-800 pt-1.5">
-              <p className="font-bold text-[11px] text-slate-900 uppercase tracking-wide">
-                OFICIAL DE SERVICIO / OFICIAL DE GUARDIA
-              </p>
-              <p className="text-[10px] text-slate-600 mt-0.5">
-                Firma, Aclaración y Sello Oficial
-              </p>
+        {/* Bloque de firma(s): efectivos marcados con firmaParte o bloque genérico */}
+        {(() => {
+          const firmantes = (parte.funcionesPersonal || []).filter(
+            (f) => f.firmaParte && f.personalNombre?.trim()
+          );
+          if (firmantes.length === 0) {
+            return (
+              <div className="pt-10 pb-2 flex justify-end">
+                <div className="w-72 text-center">
+                  <div className="border-t border-slate-800 pt-1.5">
+                    <p className="font-bold text-[11px] text-slate-900 uppercase tracking-wide">
+                      OFICIAL DE SERVICIO / OFICIAL DE GUARDIA
+                    </p>
+                    <p className="text-[10px] text-slate-600 mt-0.5">
+                      Firma, Aclaración y Sello Oficial
+                    </p>
+                  </div>
+                </div>
+              </div>
+            );
+          }
+          return (
+            <div className={`pt-10 pb-2 flex flex-wrap gap-8 ${firmantes.length === 1 ? 'justify-end' : 'justify-center'}`}>
+              {firmantes.map((fm) => (
+                <div key={fm.id} className="w-64 text-center">
+                  <div className="border-t border-slate-800 pt-1.5">
+                    <p className="font-bold text-[11px] text-slate-900 uppercase tracking-wide">
+                      {fm.personalNombre}
+                    </p>
+                    <p className="font-semibold text-[10px] text-slate-700 uppercase mt-0.5">
+                      {fm.funcionSecundaria
+                        ? `${fm.funcion} / ${fm.funcionSecundaria}`
+                        : fm.funcion || 'Firma del Parte'}
+                    </p>
+                    <p className="text-[9.5px] text-slate-500 mt-0.5">
+                      Firma, Aclaración y Sello Oficial
+                    </p>
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Botón de cierre inferior */}
         {onClose && (
@@ -735,67 +766,21 @@ export const ParteVisualPreview: React.FC<ParteVisualPreviewProps> = ({
         onClose={() => setDeleteIntervConfirm({ isOpen: false, interv: null })}
       />
 
-      {/* MODAL VISTA PRELIMINAR DEL DOCUMENTO PDF INTERACTIVO */}
-      {pdfPreviewUrl && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-xs overflow-hidden"
-          onClick={() => setPdfPreviewUrl(null)}
-        >
-          <div
-            className="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-5xl h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header del visor PDF */}
-            <div className="bg-slate-900 text-white px-5 py-3 flex items-center justify-between border-b border-slate-800 shrink-0">
-              <div className="flex items-center gap-2">
-                <Eye className="w-4 h-4 text-indigo-400" />
-                <span className="font-bold text-xs sm:text-sm text-slate-100">
-                  Vista Preliminar de Impresión PDF Oficial
-                </span>
-                <span className="bg-blue-800 text-blue-100 text-[10px] px-2 py-0.5 rounded font-mono">
-                  {parte.tipoGuardia || parte.grupoGuardia}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    generarPdfParteGuardia(parte, config, { personalList, licenciasPoliciales });
-                  }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-lg shadow-sm transition-colors cursor-pointer"
-                  title="Descargar archivo PDF"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Descargar PDF</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPdfPreviewUrl(null)}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-                  title="Cerrar visor"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Visor interactivo en canvas del PDF */}
-            <div className="flex-1 w-full bg-slate-200 overflow-hidden">
-              <PdfCanvasPreview src={pdfPreviewUrl} className="w-full h-full" />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal interactivo de opciones de impresión y exportación PDF */}
+      {/* Modal interactivo de opciones de impresión, tamaño de papel y vista preliminar PDF */}
       <ModalOpcionesImpresion
         isOpen={isOpcionesModalOpen}
         titulo={`Opciones PDF - ${parte.grupoGuardia} (${parte.fechaInicio})`}
-        firmaLabel="Bloque de Firma (Oficial de Servicio / Oficial de Guardia)"
-        previewUrl={pdfPreviewUrl}
+        firmaLabel={
+          (parte.funcionesPersonal || []).some((f) => f.firmaParte && f.personalNombre?.trim())
+            ? `Bloque de Firma (${(parte.funcionesPersonal || []).filter((f) => f.firmaParte && f.personalNombre?.trim()).length} firmante/s marcado/s)`
+            : 'Bloque de Firma (Oficial de Servicio / Oficial de Guardia)'
+        }
+        previewBytes={pdfPreviewBytes}
         onGenerar={handleGenerarPdfConOpciones}
-        onClose={() => setIsOpcionesModalOpen(false)}
+        onClose={() => {
+          setIsOpcionesModalOpen(false);
+          setPdfPreviewBytes(null);
+        }}
       />
     </div>
   );

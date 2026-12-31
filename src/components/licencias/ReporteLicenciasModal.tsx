@@ -1197,9 +1197,10 @@ export const ReporteLicenciasModal: React.FC<ReporteLicenciasModalProps> = ({
               onChange={(e) => setTamanoPapel(e.target.value as PdfPaperSize)}
               className="px-2 py-1 rounded border border-slate-300 bg-white font-semibold"
             >
-              <option value="a4">A4</option>
-              <option value="legal">Oficio / Legal</option>
-              <option value="letter">Carta</option>
+              <option value="a4">A4 (210 × 297 mm)</option>
+              <option value="oficio">Oficio (216 × 330 mm)</option>
+              <option value="legal">Legal (216 × 356 mm)</option>
+              <option value="letter">Carta (216 × 279 mm)</option>
             </select>
           </div>
 

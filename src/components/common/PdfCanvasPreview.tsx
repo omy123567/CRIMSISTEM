@@ -40,9 +40,32 @@ async function resolvePdfBytes(
     return new TextEncoder().encode(decodeURIComponent(body));
   }
 
-  const resp = await fetch(src);
-  const buf = await resp.arrayBuffer();
-  return new Uint8Array(buf);
+  try {
+    const resp = await fetch(src);
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    const buf = await resp.arrayBuffer();
+    return new Uint8Array(buf);
+  } catch (fetchErr) {
+    if (src.startsWith('blob:')) {
+      return await new Promise<Uint8Array>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', src, true);
+        xhr.responseType = 'arraybuffer';
+        xhr.onload = () => {
+          if (xhr.response) {
+            resolve(new Uint8Array(xhr.response as ArrayBuffer));
+          } else {
+            reject(fetchErr);
+          }
+        };
+        xhr.onerror = () => reject(fetchErr);
+        xhr.send();
+      });
+    }
+    throw fetchErr;
+  }
 }
 
 /**

@@ -33,6 +33,7 @@ interface ModalOpcionesImpresionProps {
   orientacionDefault?: OrientacionPapel;
   tamanoDefault?: TamanoPapel;
   previewUrl?: string | null;
+  previewBytes?: Uint8Array | null;
   onGenerar: (opciones: OpcionesImpresion) => void;
   onClose: () => void;
 }
@@ -44,6 +45,7 @@ export const ModalOpcionesImpresion: React.FC<ModalOpcionesImpresionProps> = ({
   orientacionDefault = 'portrait',
   tamanoDefault = 'a4',
   previewUrl,
+  previewBytes,
   onGenerar,
   onClose,
 }) => {
@@ -64,14 +66,42 @@ export const ModalOpcionesImpresion: React.FC<ModalOpcionesImpresionProps> = ({
   });
 
   const [activePreview, setActivePreview] = useState<string | null>(previewUrl || null);
+  const [activeBytes, setActiveBytes] = useState<Uint8Array | null>(previewBytes || null);
 
   React.useEffect(() => {
-    if (previewUrl) {
+    if (previewBytes && previewBytes.byteLength > 0) {
+      setActiveBytes(previewBytes);
+      setActivePreview(null);
+    } else if (previewUrl) {
       setActivePreview(previewUrl);
     }
-  }, [previewUrl]);
+  }, [previewUrl, previewBytes]);
+
+  React.useEffect(() => {
+    if (!isOpen) {
+      setActivePreview(null);
+      setActiveBytes(null);
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
+
+  const hasPreview = Boolean(activeBytes && activeBytes.byteLength > 0) || Boolean(activePreview);
+
+  const regenerarVistaPrevia = (nextOrientacion: OrientacionPapel, nextTamano: TamanoPapel) => {
+    setOrientacion(nextOrientacion);
+    setTamano(nextTamano);
+    if (hasPreview) {
+      onGenerar({
+        orientacion: nextOrientacion,
+        tamano: nextTamano,
+        incluirFirmaJefe: secciones.firmaJefe,
+        incluirFirmaOficial: secciones.firmaJefe,
+        secciones,
+        esVistaPrevia: true,
+      });
+    }
+  };
 
   const toggleSeccion = (key: keyof SeccionesImpresion) => {
     setSecciones((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -117,7 +147,7 @@ export const ModalOpcionesImpresion: React.FC<ModalOpcionesImpresionProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/80 backdrop-blur-xs overflow-y-auto">
       <div className={`bg-white rounded-xl shadow-2xl border border-slate-300 overflow-hidden animate-in fade-in duration-200 flex flex-col ${
-        activePreview ? 'max-w-5xl w-full max-h-[95vh]' : 'max-w-xl w-full'
+        hasPreview ? 'max-w-5xl w-full max-h-[95vh]' : 'max-w-xl w-full'
       }`}>
         <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-2">
@@ -133,20 +163,62 @@ export const ModalOpcionesImpresion: React.FC<ModalOpcionesImpresionProps> = ({
         </div>
 
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
-          {activePreview ? (
+          {hasPreview ? (
             <div className="space-y-3">
-              <div className="flex items-center justify-between bg-slate-100 p-2 rounded-lg border border-slate-200">
-                <span className="font-bold text-slate-800 flex items-center gap-1.5">
-                  <Eye className="w-4 h-4 text-blue-700" />
-                  <span>Vista Preliminar en Vivo del Documento</span>
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-100 p-2.5 rounded-lg border border-slate-200">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                    <Eye className="w-4 h-4 text-blue-700" />
+                    <span>Vista Preliminar</span>
+                  </span>
+                  <div className="flex items-center gap-1.5 pl-2 border-l border-slate-300">
+                    <label className="text-[10px] font-bold text-slate-600 uppercase">Papel:</label>
+                    <select
+                      value={tamano}
+                      onChange={(e) => regenerarVistaPrevia(orientacion, e.target.value as TamanoPapel)}
+                      className="px-2 py-1 rounded border border-slate-300 bg-white text-[11px] font-bold text-slate-800 cursor-pointer"
+                    >
+                      <option value="a4">A4 (210 × 297 mm)</option>
+                      <option value="oficio">Oficio (216 × 330 mm)</option>
+                      <option value="legal">Legal (216 × 356 mm)</option>
+                      <option value="letter">Carta (216 × 279 mm)</option>
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => regenerarVistaPrevia('portrait', tamano)}
+                      className={`px-2 py-1 rounded border text-[11px] font-bold cursor-pointer ${
+                        orientacion === 'portrait'
+                          ? 'bg-blue-900 text-white border-blue-900'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      Vertical
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => regenerarVistaPrevia('landscape', tamano)}
+                      className={`px-2 py-1 rounded border text-[11px] font-bold cursor-pointer ${
+                        orientacion === 'landscape'
+                          ? 'bg-blue-900 text-white border-blue-900'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      Horizontal
+                    </button>
+                  </div>
+                </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setActivePreview(null)}
+                    onClick={() => {
+                      setActivePreview(null);
+                      setActiveBytes(null);
+                    }}
                     className="text-[11px] text-slate-600 hover:text-slate-900 font-bold px-2.5 py-1 bg-white border border-slate-300 rounded cursor-pointer"
                   >
-                    Ajustar Opciones
+                    Ajustar Secciones
                   </button>
                   <button
                     type="button"
@@ -160,7 +232,11 @@ export const ModalOpcionesImpresion: React.FC<ModalOpcionesImpresionProps> = ({
               </div>
 
               <div className="h-[65vh] w-full rounded-lg border border-slate-300 overflow-hidden bg-slate-200 shadow-inner">
-                <PdfCanvasPreview src={activePreview} className="w-full h-full" />
+                <PdfCanvasPreview
+                  pdfBytes={activeBytes}
+                  src={activeBytes ? null : activePreview}
+                  className="w-full h-full"
+                />
               </div>
             </div>
           ) : (
