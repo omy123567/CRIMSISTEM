@@ -686,6 +686,7 @@ export interface ConfiguracionSistema {
   causasReferencia?: string[]; // "S/ Robo Calificado", "S/ Siniestro Vial Grave", "S/ Averiguación de Causal de Muerte", etc.
   tiposLesionCatalogo?: string[]; // "Sin Lesiones", "Leves", "Graves", "Gravísimas", "A Determinar / En Observación"
   ordenColumnasGuardia?: string[]; // Orden personalizable: ['personal', 'moviles', 'lc', 'forense', 'segVial', 'cibercrimen']
+  ordenGruposGuardia?: string[]; // Orden personalizable de los grupos/secciones de guardia
   tiposLicenciaCatalogo?: TipoLicenciaConfig[]; // Catálogo de tipos de licencia policial (Anual, Invernal, Extraordinaria, otros)
   tiposMemoCatalogo?: TipoMemoCatalogoItem[]; // Catálogo de tipos de Memos y Notas (Memorándum, Nota V, Nota, personalizados)
   sectoresDependenciaCatalogo?: string[]; // Catálogo de sectores edilicios para Reparaciones y Mantenimiento

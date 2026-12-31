@@ -10,7 +10,8 @@ import {
 import { getLicenciaActivaPersonal, formatFechaDisplay } from '../../services/licenciaService';
 import { X, Users, Plus, Trash2, CheckCircle2, Sparkles, Shield, UserCheck, Calendar } from 'lucide-react';
 import { SearchableSelect } from '../common/SearchableSelect';
-import { dedupeStringList } from '../../utils/personalCatalogUtils';
+import { dedupeStringList, normalizeCompareText } from '../../utils/personalCatalogUtils';
+import { readStoredGroupOrder, sortGruposByOrder } from './OrdenGruposGuardiaModal';
 
 interface GestionPersonalGuardiaModalProps {
   parte: ParteNovedadesGuardia;
@@ -78,14 +79,34 @@ export const GestionPersonalGuardiaModal: React.FC<GestionPersonalGuardiaModalPr
   };
 
   const handleAdd = () => {
-    if (!nuevaFuncion1.trim() && !nuevoEfectivo.trim()) return;
+    const raw = nuevoEfectivo.trim();
+    if (!nuevaFuncion1.trim() && !raw) return;
+
+    const normRaw = normalizeCompareText(raw);
+    const digitsOnly = raw.replace(/\D/g, '');
+    let resolvedNombre = raw;
+    let resolvedId: string | undefined;
+    const matchByVal = personalList.find(
+      (p) => normalizeCompareText(`${p.jerarquia} ${p.apellidoYNombre}`) === normRaw
+    );
+    const matchByDni =
+      !matchByVal && digitsOnly.length >= 6
+        ? personalList.find((p) => (p.dni || '').replace(/\D/g, '') === digitsOnly)
+        : undefined;
+    const matched = matchByVal || matchByDni;
+    if (matched) {
+      resolvedNombre = `${matched.jerarquia} ${matched.apellidoYNombre}`;
+      resolvedId = matched.id;
+    }
+
     setFunciones((prev) => [
       ...prev,
       {
         id: 'f-' + Date.now(),
         funcion: nuevaFuncion1.trim(),
         funcionSecundaria: (nuevoConFuncionAdicional && nuevaFuncion2.trim()) ? nuevaFuncion2.trim() : undefined,
-        personalNombre: nuevoEfectivo.trim(),
+        personalNombre: resolvedNombre,
+        personalId: resolvedId,
       },
     ]);
     setNuevaFuncion1('');
@@ -228,7 +249,10 @@ export const GestionPersonalGuardiaModal: React.FC<GestionPersonalGuardiaModalPr
                   onChange={(val) => {
                     if (val) handleCargarDesdeGrupo(val);
                   }}
-                  options={gruposList.map((g) => ({
+                  options={sortGruposByOrder(
+                    gruposList,
+                    readStoredGroupOrder(config?.ordenGruposGuardia)
+                  ).map((g) => ({
                     value: g.id,
                     label: `${g.nombre} (${g.personalIds.length} integrantes)`,
                   }))}
@@ -425,22 +449,27 @@ export const GestionPersonalGuardiaModal: React.FC<GestionPersonalGuardiaModalPr
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                 <div className={nuevoConFuncionAdicional ? 'sm:col-span-4' : 'sm:col-span-5'}>
-                  <input
-                    type="text"
-                    list="pers-list-add"
+                  <SearchableSelect
+                    size="sm"
+                    allowCustom={true}
                     value={nuevoEfectivo}
-                    onChange={(e) => setNuevoEfectivo(e.target.value)}
-                    placeholder="Efectivo designado..."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-xs font-semibold focus:ring-2 focus:ring-blue-600"
+                    onChange={setNuevoEfectivo}
+                    options={personalList.map((p) => {
+                      const condOpt = getLicenciaActivaPersonal(
+                        p.id,
+                        parte.fechaInicio,
+                        licenciasPoliciales,
+                        personalList
+                      );
+                      return {
+                        value: `${p.jerarquia} ${p.apellidoYNombre}`,
+                        label: `${p.jerarquia} ${p.apellidoYNombre}`,
+                        sublabel: `DNI ${p.dni || 's/d'} • ${p.seccionGrupo || 'Sin grupo'}`,
+                        badge: condOpt ? `LICENCIA` : undefined,
+                      };
+                    })}
+                    placeholder="Buscar por DNI, apellido o jerarquía..."
                   />
-                  <datalist id="pers-list-add">
-                    {personalList.map((p) => (
-                      <option
-                        key={p.id}
-                        value={`${p.jerarquia} ${p.apellidoYNombre}`}
-                      />
-                    ))}
-                  </datalist>
                 </div>
 
                 <div className={nuevoConFuncionAdicional ? 'sm:col-span-4' : 'sm:col-span-6'}>

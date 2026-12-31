@@ -25,7 +25,10 @@ import {
   Building2,
   Lock,
   Tags,
+  ArrowLeft,
 } from 'lucide-react';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import {
   ResponsiveContainer,
   BarChart,
@@ -63,7 +66,6 @@ import {
 } from '../../services/licenciaService';
 import {
   generarPdfConstanciaLicencia,
-  generarPdfReporteLicencias,
 } from '../../services/pdfService';
 import {
   ImportedFeriadoCandidate,
@@ -76,6 +78,9 @@ import { PaginationBar, usePagination } from '../common/PaginationBar';
 import { SearchableSelect } from '../common/SearchableSelect';
 import { LicenciaModal } from './LicenciaModal';
 import { InterrumpirLicenciaModal } from './InterrumpirLicenciaModal';
+import { ReporteLicenciasModal } from './ReporteLicenciasModal';
+import { drawPoliceHeader, drawPoliceFooter } from '../../services/pdfService';
+import { requestPdfExport, resolveJsPdfFormat, resolveJsPdfOrientation } from '../../services/pdfExportBus';
 import { getCrudPermissions } from '../../utils/permisosUtils';
 
 interface LicenciasPolicialesViewProps {
@@ -117,6 +122,8 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
 }) => {
   const { canCreate, canEdit, canDelete } = getCrudPermissions(currentUser);
   const [activeTab, setActiveTab] = useState<'registro' | 'saldos' | 'feriados' | 'reportes'>('registro');
+  const [soloDiasDisponibles, setSoloDiasDisponibles] = useState(false);
+  const [isReporteModalOpen, setIsReporteModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedPersonalFilter, setSelectedPersonalFilter] = useState<string>('todos');
   const [filtroTipo, setFiltroTipo] = useState('todos');
@@ -691,20 +698,101 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
   };
 
   const handleExportPdfReporte = () => {
-    generarPdfReporteLicencias(
-      filteredLicencias,
-      saldosMatrix.map((r) => ({
-        jerarquia: r.personal.jerarquia,
-        apellidoYNombre: r.personal.apellidoYNombre,
-        dni: r.personal.dni,
-        antiguedadAnios: r.antiguedadAnios,
-        escalaArt7: r.escalaArt7,
-        totalDisponibles: r.totalDisponibles,
-        totalUsados: r.totalUsados,
-        aniosVencidos: r.aniosVencidos,
-      })),
-      config
-    );
+    setIsReporteModalOpen(true);
+  };
+
+  const handleExportSoloDiasPdf = () => {
+    requestPdfExport({
+      title: `Días Disponibles por Personal (${aniosDisponibles[0]}–${aniosDisponibles[aniosDisponibles.length - 1]})`,
+      fileName: `Dias_Disponibles_Licencias_${todayYmd}.pdf`,
+      defaultOrientation: 'landscape',
+      defaultPaperSize: 'a4',
+      buildDoc: ({ orientation, paperSize }) => {
+        const doc = new jsPDF({
+          orientation: resolveJsPdfOrientation(orientation),
+          unit: 'mm',
+          format: resolveJsPdfFormat(paperSize),
+        });
+        const y = drawPoliceHeader(
+          doc,
+          config,
+          `DÍAS DISPONIBLES DE LICENCIA ANUAL (${aniosDisponibles[0]}–${aniosDisponibles[aniosDisponibles.length - 1]})`,
+          10
+        );
+        const head = [
+          'Jerarquía',
+          'Apellido y Nombre',
+          'DNI',
+          'Delegación',
+          'Antigüedad',
+          ...aniosDisponibles.map((a) => `Año ${a} (Disp.)`),
+          'Total Disp.',
+        ];
+        const body = saldosMatrix.map((row) => [
+          row.personal.jerarquia,
+          row.personal.apellidoYNombre,
+          row.personal.dni,
+          row.delegacionNombre,
+          `${row.antiguedadAnios} a.`,
+          ...aniosDisponibles.map((a) => {
+            const b = row.balances.find((item) => item.anio === a);
+            if (!b || !b.enServicio) return 'S/I';
+            if (b.vencido) return 'VENCIDO';
+            return `${b.diasDisponibles} d.`;
+          }),
+          `${row.totalDisponibles} d.`,
+        ]);
+        autoTable(doc, {
+          startY: y,
+          head: [head],
+          body: body.length > 0 ? body : [['—', 'Sin personal en vista filtrada', '', '', '', ...aniosDisponibles.map(() => ''), '']],
+          theme: 'grid',
+          styles: { fontSize: 7.5, cellPadding: 2 },
+          headStyles: { fillColor: [15, 118, 110], textColor: 255, fontStyle: 'bold' },
+          margin: { left: 10, right: 10 },
+        });
+        drawPoliceFooter(doc, config);
+        return doc;
+      },
+    });
+  };
+
+  const handleExportSoloDiasCsv = () => {
+    const headers = [
+      'Jerarquia',
+      'Apellido y Nombre',
+      'DNI',
+      'Delegacion',
+      'Antiguedad Anios',
+      ...aniosDisponibles.map((a) => `Disponible ${a}`),
+      'Total Disponible',
+    ];
+    const rows = saldosMatrix.map((row) => [
+      row.personal.jerarquia,
+      row.personal.apellidoYNombre,
+      row.personal.dni,
+      row.delegacionNombre,
+      String(row.antiguedadAnios),
+      ...aniosDisponibles.map((a) => {
+        const b = row.balances.find((item) => item.anio === a);
+        if (!b || !b.enServicio) return 'S/I';
+        if (b.vencido) return 'VENCIDO';
+        return String(b.diasDisponibles);
+      }),
+      String(row.totalDisponibles),
+    ]);
+    const csvContent =
+      '\uFEFF' +
+      [headers, ...rows]
+        .map((row) => row.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';'))
+        .join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Dias_Disponibles_Licencias_${todayYmd}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleExportCsv = () => {
@@ -792,131 +880,189 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
   return (
     <div className="space-y-5">
       {/* Header Principal */}
-      <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Régimen de Licencias Policiales
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            {activeDelegacionLabel} — Cómputo automático en días hábiles administrativos, Escala progresiva Art. 7, Traslado Art. 11, Imputación Multi-Año e Interrupción Art. 15.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {canEdit && (
+      {soloDiasDisponibles ? (
+        <div className="bg-emerald-950 text-white p-4 sm:p-5 rounded-xl border border-emerald-800 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Layers className="w-5 h-5 text-emerald-300" />
+              <h1 className="text-xl font-bold tracking-tight">
+                Días Disponibles de Licencia por Personal
+              </h1>
+            </div>
+            <p className="text-xs text-emerald-200 mt-1">
+              {activeDelegacionLabel} — Vista exclusiva de saldos disponibles (Escala Art. 7) por año.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setIsTiposModalOpen(true)}
-              className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer"
+              onClick={handleExportSoloDiasCsv}
+              className="flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer"
             >
-              <Tags className="w-3.5 h-3.5 text-blue-800" />
-              <span>Tipos de Licencia</span>
+              <Download className="w-3.5 h-3.5" />
+              <span>CSV Disponibles</span>
             </button>
-          )}
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>CSV</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleExportPdfReporte}
-            className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer"
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Reporte PDF</span>
-          </button>
-          {canCreate && (
+            <button
+              type="button"
+              onClick={handleExportSoloDiasPdf}
+              className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-2 rounded-lg cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>PDF Disponibles</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSoloDiasDisponibles(false)}
+              className="flex items-center gap-1.5 bg-white text-emerald-950 hover:bg-emerald-50 text-xs font-bold px-3.5 py-2 rounded-lg shadow-xs cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Volver a Licencias</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+              Régimen de Licencias Policiales
+            </h1>
+            <p className="text-xs text-slate-500 mt-1">
+              {activeDelegacionLabel} — Cómputo automático en días hábiles administrativos, Escala progresiva Art. 7, Traslado Art. 11, Imputación Multi-Año e Interrupción Art. 15.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
-                setEditingLicencia(null);
-                setPreselectedPersonalId(
-                  selectedPersonalFilter !== 'todos' ? selectedPersonalFilter : undefined
-                );
-                setIsModalOpen(true);
+                setSoloDiasDisponibles(true);
+                setActiveTab('saldos');
               }}
-              className="flex items-center gap-1.5 bg-blue-900 hover:bg-blue-950 text-white text-xs font-bold px-3.5 py-2 rounded-lg shadow-sm cursor-pointer"
+              className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3 py-2 rounded-lg shadow-xs cursor-pointer"
+              title="Ver exclusivamente los días disponibles de cada efectivo"
             >
-              <Plus className="w-4 h-4" />
-              <span>Registrar Licencia</span>
+              <Layers className="w-3.5 h-3.5" />
+              <span>Días Disponibles</span>
             </button>
-          )}
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setIsTiposModalOpen(true)}
+                className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer"
+              >
+                <Tags className="w-3.5 h-3.5 text-blue-800" />
+                <span>Tipos de Licencia</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportPdfReporte}
+              className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Reporte de Licencias</span>
+            </button>
+            {canCreate && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingLicencia(null);
+                  setPreselectedPersonalId(
+                    selectedPersonalFilter !== 'todos' ? selectedPersonalFilter : undefined
+                  );
+                  setIsModalOpen(true);
+                }}
+                className="flex items-center gap-1.5 bg-blue-900 hover:bg-blue-950 text-white text-xs font-bold px-3.5 py-2 rounded-lg shadow-sm cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Registrar Licencia</span>
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* KPIs: ÚNICAMENTE Personal Activo, Personal en Licencia e Interrumpidas */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
-          <div>
-            <div className="text-xs font-semibold text-slate-500">Personal Activo</div>
-            <div className="text-2xl font-extrabold text-emerald-800 tabular-nums mt-0.5">
-              {kpis.personalActivo}
+      {!soloDiasDisponibles && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
+            <div>
+              <div className="text-xs font-semibold text-slate-500">Personal Activo</div>
+              <div className="text-2xl font-extrabold text-emerald-800 tabular-nums mt-0.5">
+                {kpis.personalActivo}
+              </div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-emerald-50 text-emerald-700">
+              <UserCheck className="w-5 h-5" />
             </div>
           </div>
-          <div className="p-2.5 rounded-lg bg-emerald-50 text-emerald-700">
-            <UserCheck className="w-5 h-5" />
-          </div>
-        </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
-          <div>
-            <div className="text-xs font-semibold text-slate-500">Personal en Licencia</div>
-            <div className="text-2xl font-extrabold text-blue-900 tabular-nums mt-0.5">
-              {kpis.personalEnLicencia}
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
+            <div>
+              <div className="text-xs font-semibold text-slate-500">Personal en Licencia</div>
+              <div className="text-2xl font-extrabold text-blue-900 tabular-nums mt-0.5">
+                {kpis.personalEnLicencia}
+              </div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-blue-50 text-blue-800">
+              <Users className="w-5 h-5" />
             </div>
           </div>
-          <div className="p-2.5 rounded-lg bg-blue-50 text-blue-800">
-            <Users className="w-5 h-5" />
-          </div>
-        </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
-          <div>
-            <div className="text-xs font-semibold text-slate-500">Interrumpidas</div>
-            <div className="text-2xl font-extrabold text-red-700 tabular-nums mt-0.5">
-              {kpis.interrumpidas}
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
+            <div>
+              <div className="text-xs font-semibold text-slate-500">Interrumpidas</div>
+              <div className="text-2xl font-extrabold text-red-700 tabular-nums mt-0.5">
+                {kpis.interrumpidas}
+              </div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-red-50 text-red-700">
+              <ShieldAlert className="w-5 h-5" />
             </div>
           </div>
-          <div className="p-2.5 rounded-lg bg-red-50 text-red-700">
-            <ShieldAlert className="w-5 h-5" />
-          </div>
         </div>
-      </div>
+      )}
 
       {/* Tabs de Navegación */}
-      <div className="bg-white rounded-xl border border-slate-200 p-1.5 flex flex-wrap gap-1 shadow-2xs text-xs">
-        {[
-          { id: 'registro', label: 'Licencias Registradas', icon: Calendar },
-          { id: 'saldos', label: `Días Disponibles por Personal (${currentYear - 2}–${currentYear})`, icon: Layers },
-          { id: 'feriados', label: `Feriados y Días No Laborables (${feriados.length})`, icon: Globe },
-          { id: 'reportes', label: 'Reportes y Gráficos', icon: BarChart3 },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
-                active
-                  ? 'bg-slate-900 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {!soloDiasDisponibles && (
+        <div className="bg-white rounded-xl border border-slate-200 p-1.5 flex flex-wrap gap-1 shadow-2xs text-xs">
+          {[
+            { id: 'registro', label: 'Licencias Registradas', icon: Calendar },
+            { id: 'saldos', label: `Días Disponibles por Personal (${currentYear - 2}–${currentYear})`, icon: Layers },
+            { id: 'feriados', label: `Feriados y Días No Laborables (${feriados.length})`, icon: Globe },
+            { id: 'reportes', label: 'Reportes y Gráficos', icon: BarChart3 },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id as any)}
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* TAB 1: LICENCIAS REGISTRADAS */}
-      {activeTab === 'registro' && (
+      {!soloDiasDisponibles && activeTab === 'registro' && (
         <div className="space-y-4">
           {/* Filtros de búsqueda por Personal, Delegación, Tipo y Estado (Plegable) */}
           <CollapsibleFilterBar
@@ -1205,7 +1351,7 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
       )}
 
       {/* TAB 2: DÍAS DISPONIBLES POR PERSONAL (AÑO ACTUAL HASTA DOS ANTERIORES) */}
-      {activeTab === 'saldos' && (
+      {(soloDiasDisponibles || activeTab === 'saldos') && (
         <div className="space-y-4">
           {/* Referencia oficial Escala Art. 7 + agregar año adicional si se necesita */}
           <div className="bg-slate-900 text-white rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -1556,7 +1702,7 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
       )}
 
       {/* TAB 3: FERIADOS Y DÍAS NO LABORABLES */}
-      {activeTab === 'feriados' && (
+      {!soloDiasDisponibles && activeTab === 'feriados' && (
         <div className="space-y-4">
           {canCreate && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1892,7 +2038,7 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
       )}
 
       {/* TAB 4: REPORTES Y GRÁFICOS */}
-      {activeTab === 'reportes' && (
+      {!soloDiasDisponibles && activeTab === 'reportes' && (
         <div className="space-y-4">
           <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
@@ -2474,6 +2620,30 @@ export const LicenciasPolicialesView: React.FC<LicenciasPolicialesViewProps> = (
           }
         }}
         onClose={() => setDeleteFeriadoConfirm(null)}
+      />
+      {/* Modal Generador de Reporte de Licencias por Período y Campos Seleccionables */}
+      <ReporteLicenciasModal
+        isOpen={isReporteModalOpen}
+        onClose={() => setIsReporteModalOpen(false)}
+        licencias={allowedLicencias}
+        personalList={allowedPersonal}
+        saldosResumen={saldosMatrix.map((r) => ({
+          personalId: r.personal.id,
+          delegacionId: r.personal.delegacionId,
+          jerarquia: r.personal.jerarquia,
+          apellidoYNombre: r.personal.apellidoYNombre,
+          dni: r.personal.dni,
+          antiguedadAnios: r.antiguedadAnios,
+          escalaArt7: r.escalaArt7,
+          totalDisponibles: r.totalDisponibles,
+          totalUsados: r.totalUsados,
+          aniosVencidos: r.aniosVencidos,
+        }))}
+        delegacionesPermitidas={delegacionesPermitidas}
+        initialDelegacionFilter={effectiveDelegacionFilter}
+        tiposLicencia={tiposLicencia}
+        config={config}
+        currentUser={currentUser}
       />
     </div>
   );

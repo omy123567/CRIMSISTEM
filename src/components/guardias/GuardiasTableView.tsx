@@ -43,10 +43,15 @@ import { ConfirmModal } from '../common/ConfirmModal';
 import { CollapsibleFilterBar } from '../common/CollapsibleFilterBar';
 import { PaginationBar, usePagination } from '../common/PaginationBar';
 import { SearchableSelect } from '../common/SearchableSelect';
-import { Cpu, ArrowLeftRight } from 'lucide-react';
+import { Cpu, ArrowLeftRight, ArrowUpDown } from 'lucide-react';
 import { generarPdfParteGuardia } from '../../services/pdfService';
 import { getResumenLesionADeterminarParte } from '../../utils/lesionesUtils';
 import { getCrudPermissions } from '../../utils/permisosUtils';
+import {
+  OrdenGruposGuardiaModal,
+  readStoredGroupOrder,
+  sortGroupNamesByOrder,
+} from './OrdenGruposGuardiaModal';
 
 interface GuardiasTableViewProps {
   partesList: ParteNovedadesGuardia[];
@@ -108,6 +113,35 @@ export const GuardiasTableView: React.FC<GuardiasTableViewProps> = ({
     isOpen: boolean;
     parte: ParteNovedadesGuardia | null;
   }>({ isOpen: false, parte: null });
+
+  // Orden personalizable de grupos de guardia
+  const [groupOrder, setGroupOrder] = useState<string[]>(() =>
+    readStoredGroupOrder(config.ordenGruposGuardia)
+  );
+  const [showOrdenGruposModal, setShowOrdenGruposModal] = useState(false);
+  const [ordenarPorGrupo, setOrdenarPorGrupo] = useState(false);
+
+  const gruposOrdenadosItems = useMemo(() => {
+    const names = Array.from(
+      new Set([
+        ...gruposList.map((g) => g.nombre),
+        ...(config.gruposGuardia || []),
+        ...partesList.map((p) => p.grupoGuardia).filter(Boolean),
+      ])
+    );
+    const sortedNames = sortGroupNamesByOrder(names, groupOrder);
+    return sortedNames.map((nombre) => {
+      const grp = gruposList.find((g) => g.nombre === nombre);
+      return { nombre, cantidadEfectivos: grp?.personalIds?.length };
+    });
+  }, [gruposList, config.gruposGuardia, partesList, groupOrder]);
+
+  const handleSaveGroupOrder = (newOrder: string[]) => {
+    setGroupOrder(newOrder);
+    if (onSaveConfig) {
+      onSaveConfig({ ...config, ordenGruposGuardia: newOrder });
+    }
+  };
 
   // Orden dinámico de columnas (Requerimiento: "permite cambiar el orden de las columnas")
   const defaultColOrder = ['personal', 'moviles', 'lc', 'forense', 'segVial', 'cibercrimen'];
@@ -392,7 +426,7 @@ export const GuardiasTableView: React.FC<GuardiasTableViewProps> = ({
 
   // Filtrado reactivo de turnos de guardia
   const filteredPartes = useMemo(() => {
-    return partesList.filter((p) => {
+    const filtered = partesList.filter((p) => {
       const term = searchTerm.toLowerCase();
 
       // Búsqueda por personal asignado a la guardia
@@ -478,6 +512,19 @@ export const GuardiasTableView: React.FC<GuardiasTableViewProps> = ({
         matchFallecido
       );
     });
+
+    if (ordenarPorGrupo && groupOrder.length > 0) {
+      const norm = (s: string) => (s || '').trim().toLowerCase();
+      const idxMap = new Map<string, number>();
+      groupOrder.forEach((name, idx) => idxMap.set(norm(name), idx));
+      return [...filtered].sort((a, b) => {
+        const ia = idxMap.has(norm(a.grupoGuardia)) ? idxMap.get(norm(a.grupoGuardia))! : Number.MAX_SAFE_INTEGER;
+        const ib = idxMap.has(norm(b.grupoGuardia)) ? idxMap.get(norm(b.grupoGuardia))! : Number.MAX_SAFE_INTEGER;
+        if (ia !== ib) return ia - ib;
+        return (b.fechaInicio || '').localeCompare(a.fechaInicio || '');
+      });
+    }
+    return filtered;
   }, [
     partesList,
     searchTerm,
@@ -488,6 +535,8 @@ export const GuardiasTableView: React.FC<GuardiasTableViewProps> = ({
     filtroGrupo,
     filtroTipoLesion,
     soloFallecidos,
+    ordenarPorGrupo,
+    groupOrder,
   ]);
 
   const partesConLesionPendiente = useMemo(() => {
@@ -644,6 +693,29 @@ export const GuardiasTableView: React.FC<GuardiasTableViewProps> = ({
                 <span className="hidden sm:inline">Columnas</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => setShowOrdenGruposModal(true)}
+              className="px-2.5 py-1 border border-slate-300 bg-white rounded-lg text-slate-700 hover:bg-blue-50 hover:border-blue-300 flex items-center gap-1 text-[11px] font-semibold cursor-pointer"
+              title="Cambiar el orden de los grupos de guardia"
+            >
+              <ArrowUpDown className="w-3 h-3 text-blue-700" />
+              <span className="hidden sm:inline">Ordenar Grupos</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setOrdenarPorGrupo((prev) => !prev)}
+              className={`px-2.5 py-1 border rounded-lg flex items-center gap-1 text-[11px] font-semibold cursor-pointer transition-colors ${
+                ordenarPorGrupo
+                  ? 'bg-blue-900 text-white border-blue-900'
+                  : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-100'
+              }`}
+              title="Ordenar las guardias mostradas según el orden personalizado de grupos"
+            >
+              <span>{ordenarPorGrupo ? 'Orden: Grupos' : 'Orden: Fecha'}</span>
+            </button>
 
             {canCreate && (
               <button
@@ -804,9 +876,9 @@ export const GuardiasTableView: React.FC<GuardiasTableViewProps> = ({
                   onChange={(val) => setFiltroGrupo(val || 'todos')}
                   options={[
                     { value: 'todos', label: 'Todos los Grupos' },
-                    ...Array.from(new Set([...gruposList.map((g) => g.nombre), ...config.gruposGuardia])).map((g) => ({
-                      value: g,
-                      label: g,
+                    ...gruposOrdenadosItems.map((g) => ({
+                      value: g.nombre,
+                      label: g.nombre,
                     })),
                   ]}
                   placeholder="Grupo..."
@@ -1308,6 +1380,14 @@ export const GuardiasTableView: React.FC<GuardiasTableViewProps> = ({
           onClose={() => setCibercrimenModalParte(null)}
         />
       )}
+      {/* Modal Ordenar Grupos de Guardia */}
+      <OrdenGruposGuardiaModal
+        isOpen={showOrdenGruposModal}
+        items={gruposOrdenadosItems}
+        currentOrder={groupOrder}
+        onSaveOrder={handleSaveGroupOrder}
+        onClose={() => setShowOrdenGruposModal(false)}
+      />
     </div>
   );
 };
